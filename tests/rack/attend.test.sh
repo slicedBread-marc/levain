@@ -23,7 +23,7 @@ trap cleanup EXIT
 fails=0
 ok()   { printf '  ok   %s\n' "$1"; }
 bad()  { printf '  FAIL %s\n' "$1"; fails=$((fails + 1)); }
-says() { if grep -qF "$3" "$2"; then ok "$1"; else bad "$1 — expected: $3"; fi; }
+says() { if grep -qF -- "$3" "$2"; then ok "$1"; else bad "$1 — expected: $3"; fi; }
 
 CLIENT="$FIX/alpha"
 mkdir -p "$CLIENT/scripts"
@@ -89,7 +89,7 @@ says "t on a plan's own level attends that plan" "$ATTEND_LOG" "|/wf-attend PLN-
 # 3. No id anywhere: the whole queue.
 seed
 printf 't \x1b' | drill_browse 0 "ideas" "row ideas" > "$FIX/none.txt" 2>&1
-if grep -qx "$CLIENT|/wf-attend" "$ATTEND_LOG"; then ok "no id attends the whole queue"
+if grep -qE "^$CLIENT\|/wf-attend( --append-system-prompt|$)" "$ATTEND_LOG"; then ok "no id attends the whole queue"
 else bad "no id — expected a bare /wf-attend, got: $(cat "$ATTEND_LOG")"; fi
 
 # 4. A missing claude binary is reported, not crashed on.
@@ -169,6 +169,13 @@ if $USE_COLLECTOR; then
   if [ -e "$LV_BOARD_CACHE/requests/refresh-all" ]; then ok "and the collector is asked for a full refresh"
   else bad "and the collector is asked for a full refresh"; fi
 fi
+
+# 11. LVI-064: every session the board opens is told it is temporary — the
+# operator gets back to the board only by ending it.
+seed
+printf 't \x1b' | drill_browse 0 "gates" "row gates" > /dev/null 2>&1
+says "a skill session carries the temporary-session note" "$ATTEND_LOG" "--append-system-prompt You were opened from the coordinator's rack"
+says "which tells it to hand long work to a dedicated session" "$ATTEND_LOG" "ready-to-paste prompt for a dedicated session"
 
 [ "$fails" -eq 0 ] && { echo "all passed"; exit 0; }
 echo "$fails failed"; exit 1

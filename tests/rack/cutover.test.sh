@@ -58,7 +58,7 @@ is "a 14.0.0 client has one" "0" "$(has_harness "$FIX/new"; echo $?)"
 is "a bare dir has none"     "1" "$(has_harness "$FIX/none"; echo $?)"
 
 echo "attend opens the skill the client has"
-printf '#!/usr/bin/env bash\necho "$*" > "%s/attend.out"\n' "$FIX" > "$FIX/claude-stub"; chmod +x "$FIX/claude-stub"
+printf '#!/usr/bin/env bash\necho "$1" > "%s/attend.out"\n' "$FIX" > "$FIX/claude-stub"; chmod +x "$FIX/claude-stub"
 LV_ATTEND_CMD="$FIX/claude-stub" attend_session "$FIX/new" PLN-001 </dev/null >/dev/null 2>&1
 is "/lv-attend on a 14.0.0 client" "/lv-attend PLN-001" "$(cat "$FIX/attend.out" 2>/dev/null)"
 LV_ATTEND_CMD="$FIX/claude-stub" attend_session "$FIX/old" PLN-002 </dev/null >/dev/null 2>&1

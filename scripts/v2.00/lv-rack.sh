@@ -3441,6 +3441,26 @@ attend_id() {
   printf '%s\n' "$*" | grep -oE "($LV_WORK_RE)-[0-9]+" | head -1
 }
 
+# rack_session_note — appended to the system prompt of every Claude session
+# the board opens (LVI-064). The board is suspended while that session runs and
+# the operator gets back to it only by ending the session, so the session has
+# to know it is a short detour, not the operator's working terminal: a suite, a
+# deploy or a multi-step change run from here strands them away from the
+# board until it finishes.
+rack_session_note() {
+  cat <<'NOTE'
+You were opened from the coordinator's rack (lv-rack), and you are TEMPORARY.
+The rack is suspended while you run, and the operator gets back to it only by
+ending this session. So keep it short: answer, make the small change, and hand
+back. Do not start anything long-running here: a full test suite, a deploy, a
+daemon, a sweep, or a change of more than a few steps. For anything like that,
+write a ready-to-paste prompt for a dedicated session (the project directory
+it should run in, and the task in full, since that session starts with none of
+this context). On macOS, offer to open it yourself in a new Terminal window
+with osascript. Then tell the operator they can exit to return to the rack.
+NOTE
+}
+
 # skill_session <path> <lv-skill> [<arg>] — hand the terminal to an
 # interactive Claude session in that project on /<lv-skill> (its wf- name on a
 # 13.x client), and take it back when it exits.
@@ -3453,7 +3473,7 @@ skill_session() {
     printf '  %s%s not found on PATH%s\n' "$DIM" "$cmd" "$R"
   else
     [ -d "$path/.claude/skills/$skill" ] || skill="wf-${skill#lv-}"
-    ( cd "$path" && "$cmd" "/$skill${arg:+ $arg}" ) || true
+    ( cd "$path" && "$cmd" "/$skill${arg:+ $arg}" --append-system-prompt "$(rack_session_note)" ) || true
   fi
   printf '\n  (press any key to return to the board) '; read_key k
   back_to_board=true; to_main=true
