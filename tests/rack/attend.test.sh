@@ -177,5 +177,21 @@ printf 't \x1b' | drill_browse 0 "gates" "row gates" > /dev/null 2>&1
 says "a skill session carries the temporary-session note" "$ATTEND_LOG" "--append-system-prompt You were opened from the coordinator's rack"
 says "which tells it to hand long work to a dedicated session" "$ATTEND_LOG" "ready-to-paste prompt for a dedicated session"
 
+# 12. LVI-063: c opens a ready-to-type session in the highlighted project, C in
+# the coordinator — no skill and no first message, only the note.
+seed
+printf ' ' | chat_session "$CLIENT" > "$FIX/chat.txt" 2>&1
+if grep -qE "^$CLIENT\|--append-system-prompt You were opened from the coordinator's rack" "$ATTEND_LOG" \
+   && ! grep -q "|/" "$ATTEND_LOG"; then ok "chat_session starts a bare session in that project, with the note"
+else bad "chat_session starts a bare session in that project — got: $(head -1 "$ATTEND_LOG")"; fi
+says "and says how to get back" "$FIX/chat.txt" "exit to return to the board"
+seed; LV_ATTEND_CMD="$FIX/does-not-exist"
+printf ' ' | chat_session "$CLIENT" > "$FIX/chat-missing.txt" 2>&1
+says "a missing claude is reported by chat_session too" "$FIX/chat-missing.txt" "not found on PATH"
+LV_ATTEND_CMD="$FIX/fake-claude"
+if grep -q 'c|C)' "$BOARD" && grep -q 'chat_session "\$COORD_DIR"' "$BOARD" \
+   && grep -q 'c/C claude here/coordinator' "$BOARD"; then ok "the board binds c/C to it and its legend says so"
+else bad "the board binds c/C to it and its legend says so"; fi
+
 [ "$fails" -eq 0 ] && { echo "all passed"; exit 0; }
 echo "$fails failed"; exit 1

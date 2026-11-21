@@ -2502,7 +2502,7 @@ render_frame() {
     # The legend is the three shades themselves, drawn in the shades they
     # name: "fresh → aging → stale" spelled out in white, grey and dark grey
     # explains the tint in less space than a sentence about it would.
-    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, W heal, X restart, , settings, q quit%s' \
+    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
       "$DIM" "$watch_secs" \
       "$AGE0" "$R" "$AGE1" "$R" "$AGE2" "$R" "$DIM" \
       "$([ "${f_daemon[$sel_idx]}" = "running" ] && echo "stops" || echo "starts")" \
@@ -3477,6 +3477,24 @@ skill_session() {
   fi
   printf '\n  (press any key to return to the board) '; read_key k
   back_to_board=true; to_main=true
+}
+
+# chat_session <path> — a fresh interactive Claude session in <path>, with no
+# first message, so it is ready for whatever the operator types (LVI-063). The
+# board's `c` opens one in the highlighted project, `C` in the coordinator.
+chat_session() {
+  local path="$1" k
+  local cmd="${LV_ATTEND_CMD:-${WF_ATTEND_CMD:-claude}}"
+  printf '\033[?25h\033[2J\033[H'
+  printf '%sclaude%s %s %s— exit to return to the board%s\n\n' "$B" "$R" "$(basename "$path")" "$DIM" "$R"
+  if [ ! -d "$path" ]; then
+    printf '  %sno directory at %s%s\n' "$DIM" "$path" "$R"
+  elif ! command -v "$cmd" >/dev/null 2>&1; then
+    printf '  %s%s not found on PATH%s\n' "$DIM" "$cmd" "$R"
+  else
+    ( cd "$path" && "$cmd" --append-system-prompt "$(rack_session_note)" ) || true
+  fi
+  printf '\n  (press any key to return to the board) '; read_key k
 }
 
 # attend_session <path> [<ID>] — skill_session on /lv-attend.
@@ -4504,6 +4522,11 @@ if $watch_mode; then
         ;;
       X)                                # restart on the newest deployed version
         restart_board
+        ;;
+      c|C)                              # a ready-to-type Claude session: c in the highlighted project, C in the coordinator (LVI-063)
+        if [ "$key" = C ]; then chat_session "$COORD_DIR"; else chat_session "${paths[$sel_idx]:-$COORD_DIR}"; fi
+        resume_board
+        age_sig=$(age_signature)
         ;;
       ,)                                # the board's settings: auto-heal
         printf '\033[?25h'
