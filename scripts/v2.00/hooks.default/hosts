@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# kind: decide
+#
+# hosts — the machines the owner runs things on, for the rack's hosts screen (`h`, --hosts).
+# The library knows no host by name; a pack answers for its own.
+#
+#   hosts list                  stdout: <id>\t<state>\t<summary>, one line per host.
+#                               state: up | locked | down | warn. summary: one short line.
+#   hosts detail <id>           stdout: short lines shown under the selected host (optional).
+#   hosts actions <id>          stdout: <key>\t<label>\t<mode>, one line per action. key is one
+#                               lowercase letter not used by the screen (j k m r); mode is `run`
+#                               or `confirm` (asks y/N first).
+#   hosts run <id> <key>        runs that action in the rack's own terminal, so it may prompt
+#                               (an SSH passphrase) and print. Exit 0 done, else a failure.
+#
+# Exit 3 from any of them means no hosts. Nothing secret may reach stdout or argv; an action
+# that needs a secret asks for it on the terminal or reads it itself.
+#
+# This default knows no hosts.
+exit 3

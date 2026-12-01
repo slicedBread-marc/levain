@@ -48,6 +48,7 @@ contributor never sees it.
 | `dev-port` | decide | `lv-plan-port.sh` (and so every step that sets `FEATURE_PORT`) | `<project_slug> <plan-folder> <worktree-path>` → stdout: one port. Must be idempotent per project and plan. Exit 3 means no allocator; any other non-zero exit is a refusal, and `lv-plan-port.sh` fails rather than fall back | exit 3: `8100 + N` |
 | `dev-port-release` | observe | `lv-registry-update.sh` at a terminal state, `lv-bug-close.sh` | `<project_slug> <plan-folder>`: the plan or bug is finished, so free the port `dev-port` gave it. Needed by any allocator whose leases outlive their worktree, as a lease taken from the develop root does | nothing to release |
 | `library-publish` | decide | `lv-library-sweep.sh` after a sweep deploys, the rack's `U` after a deploy | `<library-dir>`: publish the library somewhere public (a scrubbed copy, a mirror). Exit 0 published, 3 no publisher; any other exit is reported and never undoes the deploy | exit 3: publishes nothing |
+| `hosts` | decide | `lv-rack.sh` (`h`, `--hosts`) | `list` → `<id><TAB><state><TAB><summary>` (state `up`, `locked`, `down` or `warn`); `detail <id>` → short lines; `actions <id>` → `<key><TAB><label><TAB><run\|confirm>`; `run <id> <key>` runs it in the rack's own terminal, so it may prompt | exit 3: no hosts |
 
 The format of every add-deny rule is in `hooks.default/secrets-deny-patterns`. The permission
 baseline is described in [autonomy.md](autonomy.md#permission-baseline-what-an-unattended-worker-may-never-do). A rule-id from a

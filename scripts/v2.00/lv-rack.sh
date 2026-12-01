@@ -11,6 +11,7 @@
 #   lv-rack.sh --sleep <name>    make a project dormant: no column, no scan
 #   lv-rack.sh --wake <name>     put a dormant project back on the board
 #   lv-rack.sh --services        every project's services: state, checkout, how long up
+#   lv-rack.sh --hosts           the hosts the owner runs things on, from the hosts hook (`h` live)
 #   lv-rack.sh --decide          the issues a blind sweep left for the operator (LVI-051)
 #   lv-rack.sh --collect         the collector: keep the snapshot every board reads (LVI-048)
 #
@@ -400,6 +401,7 @@ while [ $# -gt 0 ]; do
     --list-daemons) mode="list-daemons"; shift ;;
     --dormant) mode="dormant"; shift ;;
     --services) mode="services"; shift ;;
+    --hosts) mode="hosts"; shift ;;
     --decide) mode="decide"; shift ;;
     --collect) mode="collect"; shift ;;
     --sleep|--wake)
@@ -2502,7 +2504,7 @@ render_frame() {
     # The legend is the three shades themselves, drawn in the shades they
     # name: "fresh → aging → stale" spelled out in white, grey and dark grey
     # explains the tint in less space than a sentence about it would.
-    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
+    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
       "$DIM" "$watch_secs" \
       "$AGE0" "$R" "$AGE1" "$R" "$AGE2" "$R" "$DIM" \
       "$([ "${f_daemon[$sel_idx]}" = "running" ] && echo "stops" || echo "starts")" \
@@ -3561,6 +3563,9 @@ menu_loop() {
       v) services_screen
          if $to_main; then $watch_mode && break; to_main=false; fi
          printf '\033[2J\033[H'; render ;;
+      h) hosts_screen
+         if $to_main; then $watch_mode && break; to_main=false; fi
+         printf '\033[2J\033[H'; render ;;
       U) printf '\033[2J\033[H'; deploy_library; printf '\n  (press enter to continue) '; IFS= read -r _
          printf '\033[2J\033[H'; render ;;
       W) printf '\033[2J\033[H'; sweep_library; printf '\n  (press enter to continue) '; IFS= read -r _
@@ -4155,6 +4160,107 @@ services_screen() {
   return 0
 }
 
+# ── Hosts ───────────────────────────────────────────────────────────────────
+#
+# The machines the owner runs things on (a home server: is it up, is its disk unlocked), and
+# what can be done to each. The library knows no host: every fact and action comes from the
+# `hosts` hook (hooks.default/hosts), which a pack answers. `h` on the board, or --hosts.
+# Actions run in the rack's own terminal, so one may prompt (an SSH passphrase) — never under
+# an agent, which has no terminal to answer from.
+
+hk() { CLAUDE_PROJECT_DIR="$COORD_DIR" "$HERE/lv-hook.sh" hosts "$@"; }
+
+HS_ID=(); HS_STATE=(); HS_SUM=()
+hs_collect() {
+  local out id st sum
+  HS_ID=(); HS_STATE=(); HS_SUM=()
+  out=$(hk list </dev/null 2>/dev/null) || return 0
+  while IFS=$'\t' read -r id st sum; do
+    [ -n "$id" ] || continue
+    HS_ID+=("$id"); HS_STATE+=("${st:-down}"); HS_SUM+=("${sum:-}")
+  done <<< "$out"
+}
+
+hs_color() {
+  case "$1" in up) printf '%s' "$GRN" ;; locked|warn) printf '%s' "$YEL" ;; *) printf '%s' "$RED" ;; esac
+}
+
+hs_table() {
+  local i
+  if [ "${#HS_ID[@]}" -eq 0 ]; then
+    printf '  %sno hosts — a pack answers the hosts hook (lv-hook.sh --which hosts)%s\n' "$DIM" "$R"; return 0
+  fi
+  for i in "${!HS_ID[@]}"; do
+    printf '    %-16s %s%-8s%s %s\n' "${HS_ID[$i]}" "$(hs_color "${HS_STATE[$i]}")" "${HS_STATE[$i]}" "$R" "${HS_SUM[$i]}"
+  done
+}
+
+# hosts_screen — ↑↓ pick a host; its detail lines and actions show under it, and each action's
+# key runs it here. r refresh, esc back, m main.
+hosts_screen() {
+  local key sel=0 n i acts detail line k label md note="" ans
+  printf '\033[2J\033[H  %sasking the hosts…%s\n' "$DIM" "$R"
+  hs_collect
+  while true; do
+    n="${#HS_ID[@]}"
+    [ "$sel" -lt "$n" ] || sel=0
+    acts=""; detail=""
+    if [ "$n" -gt 0 ]; then
+      acts=$(hk actions "${HS_ID[$sel]}" </dev/null 2>/dev/null || true)
+      detail=$(hk detail "${HS_ID[$sel]}" </dev/null 2>/dev/null || true)
+    fi
+    printf '\033[2J\033[H%sHOSTS%s  %s↑↓ move · r refresh · esc back · m main%s\n\n' "$B" "$R" "$DIM" "$R"
+    if [ "$n" -eq 0 ]; then hs_table
+    else
+      for i in "${!HS_ID[@]}"; do
+        if [ "$i" -eq "$sel" ]; then
+          printf '  %s> %-16s%s %s%-8s%s %s\n' "$REV" "${HS_ID[$i]}" "$R" "$(hs_color "${HS_STATE[$i]}")" "${HS_STATE[$i]}" "$R" "${HS_SUM[$i]}"
+        else
+          printf '    %-16s %s%-8s%s %s\n' "${HS_ID[$i]}" "$(hs_color "${HS_STATE[$i]}")" "${HS_STATE[$i]}" "$R" "${HS_SUM[$i]}"
+        fi
+      done
+      if [ -n "$detail" ]; then
+        printf '\n'
+        while IFS= read -r line; do printf '      %s%s%s\n' "$DIM" "$line" "$R"; done <<< "$detail"
+      fi
+      if [ -n "$acts" ]; then
+        printf '\n  %s%s%s\n' "$B" "${HS_ID[$sel]}" "$R"
+        while IFS=$'\t' read -r k label md; do
+          [ -n "$k" ] && printf '    %s%s%s  %s%s\n' "$B" "$k" "$R" "$label" "$([ "$md" = confirm ] && printf ' %s(asks first)%s' "$DIM" "$R")"
+        done <<< "$acts"
+      fi
+    fi
+    [ -n "$note" ] && printf '\n  %s\n' "$note"
+    note=""
+    read_key key 30
+    $key_eof && break
+    if [ "$key_rc" -ne 0 ]; then hs_collect; continue; fi
+    case "$key" in
+      $'\x1b[A'|k) [ "$n" -gt 0 ] && sel=$(( (sel - 1 + n) % n )) ;;
+      $'\x1b[B'|j) [ "$n" -gt 0 ] && sel=$(( (sel + 1) % n )) ;;
+      r) printf '\033[2J\033[H  %sasking the hosts…%s\n' "$DIM" "$R"; hs_collect ;;
+      $'\x1b') break ;;
+      m|M) to_main=true; break ;;
+      *)
+        [ "$n" -gt 0 ] || continue
+        md=$(printf '%s\n' "$acts" | awk -F'\t' -v k="$key" '$1 == k { print $3; exit }')
+        label=$(printf '%s\n' "$acts" | awk -F'\t' -v k="$key" '$1 == k { print $2; exit }')
+        [ -n "$label" ] || continue
+        if [ -n "${CLAUDECODE:-}" ]; then note="${YEL}refused under an agent${R}: host actions run in the owner's terminal"; continue; fi
+        printf '\033[?25h\033[2J\033[H%s%s%s — %s\n\n' "$B" "${HS_ID[$sel]}" "$R" "$label"
+        if [ "$md" = confirm ]; then
+          printf '  %s on %s? [y/N] ' "$label" "${HS_ID[$sel]}"; IFS= read -r ans
+          case "$ans" in y|Y|yes) ;; *) note="${DIM}not done${R}"; continue ;; esac
+        fi
+        if hk run "${HS_ID[$sel]}" "$key"; then note="${GRN}done${R} $label"
+        else note="${RED}failed${R} $label (exit $?)"; fi
+        printf '\n  (press any key to continue) '; read_key key
+        printf '\033[2J\033[H  %sasking the hosts…%s\n' "$DIM" "$R"; hs_collect ;;
+    esac
+  done
+  return 0
+}
+
 # daemon_alive <project_path> — is that client's orchestrator daemon live?
 # Reads the pidfile rather than asking lv-tray.sh --fields, because this has
 # to stay truthful for a client whose harness is broken, half-deployed, or too
@@ -4307,6 +4413,7 @@ case "$mode" in
   list-daemons) list_daemons; exit $? ;;
   dormant)      list_dormant; exit 0 ;;
   services)     sv_collect; sv_table; exit 0 ;;
+  hosts)        hs_collect; hs_table; exit 0 ;;
   collect)      collector_main; exit $? ;;
   decide)       refresh_library_count; decide_list; exit 0 ;;
   sleep|wake)
@@ -4503,6 +4610,12 @@ if $watch_mode; then
       v|V)                              # every project's services, and where each runs from
         printf '\033[?25h'
         services_screen
+        resume_board
+        age_sig=$(age_signature)
+        ;;
+      h|H)                              # the hosts the owner runs things on, and their actions
+        printf '\033[?25h'
+        hosts_screen
         resume_board
         age_sig=$(age_signature)
         ;;
