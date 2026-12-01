@@ -123,6 +123,22 @@ printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/docker-args"; echo c1\n
 sed -i.bak 's|compose: "alpha-nothing-runs-here"|compose: "alpha-hh/cloudflared"|' "$P/levain.yml"; rm -f "$P/levain.yml.bak"
 ck "compose: project/service probes one container" "$(PATH="$FIX/bin:$PATH" svc "$P" status | awk -F'\t' '$1=="probe"{print $2}')" "up"
 has "filtered by the compose service" "$(cat "$FIX/docker-args")" "com.docker.compose.service=cloudflared"
+# host: probes the compose project on that docker context, and says so (a home host).
+: > "$FIX/docker-args"
+sed -i.bak 's|    compose: "alpha-hh/cloudflared"|    compose: "alpha-hh/cloudflared"\n    host: "hh"|' "$P/levain.yml"; rm -f "$P/levain.yml.bak"
+row=$(DOCKER_HOST=tcp://elsewhere PATH="$FIX/bin:$PATH" svc "$P" status | awk -F'\t' '$1=="probe"')
+ck "host: a container there is up" "$(printf '%s' "$row" | cut -f2)" "up"
+ck "host: the detail names the host" "$(printf '%s' "$row" | cut -f3)" "1 containers on hh"
+ck "host: status carries it as field 16" "$(printf '%s' "$row" | cut -f16)" "hh"
+has "host: docker is asked on that context" "$(cat "$FIX/docker-args")" "--context hh ps"
+printf '#!/usr/bin/env bash\n[ -z "${DOCKER_HOST:-}" ] || echo host-leaked >> "%s/docker-args"; exit 1\n' "$FIX" > "$FIX/bin/docker"
+row=$(DOCKER_HOST=tcp://elsewhere PATH="$FIX/bin:$PATH" svc "$P" status | awk -F'\t' '$1=="probe"')
+ck "host: unreachable is down" "$(printf '%s' "$row" | cut -f2)" "down"
+ck "host: and says the host is unreachable" "$(printf '%s' "$row" | cut -f3)" "hh unreachable"
+case "$(cat "$FIX/docker-args")" in *host-leaked*) bad "host: DOCKER_HOST is dropped for a context" ;; *) ok "host: DOCKER_HOST is dropped for a context" ;; esac
+ck "no host: field 16 is -" "$(svc "$P" status | awk -F'\t' '$1=="web"{print $16}')" "-"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/docker-args"; echo c1\n' "$FIX" > "$FIX/bin/docker"
+sed -i.bak '/^    host: "hh"$/d' "$P/levain.yml"; rm -f "$P/levain.yml.bak"
 sed -i.bak 's|compose: "alpha-hh/cloudflared"|compose: "alpha-nothing-runs-here"|' "$P/levain.yml"; rm -f "$P/levain.yml.bak"
 svc "$P" start web >/dev/null 2>&1
 ck "an inline start runs from main's worktree" "$(cat "$MAIN/started.txt" 2>/dev/null)" "web-up"

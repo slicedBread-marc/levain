@@ -64,6 +64,29 @@ What this means for a launcher:
 
 `LV_SERVICES_OPENER` replaces Terminal in tests. It receives the window's command line.
 
+## On another machine (`host:`)
+
+A service whose containers run on another Docker host names that host's **docker context**:
+
+```yaml
+services:
+  household:
+    start: "tools/run-household.sh up --host homehost"
+    stop: "tools/run-household.sh down --host homehost"
+    compose: "myapp-household"
+    host: homehost
+```
+
+- `compose:` is probed with `docker --context <host> ps`, and the deployed commit is read from
+  that host's containers. A `DOCKER_HOST` in the environment is dropped for those calls, because it
+  would override the context.
+- The detail reads `N containers on <host>`. When `docker ps` fails there, the service is down
+  and the detail reads `<host> unreachable`, so a dark host is not mistaken for a stopped service.
+  Give the host a short SSH `ConnectTimeout`, or every status waits for the default.
+- `start:` and `stop:` still run on this machine, in the operator's terminal, so a launcher that
+  reads keys keeps doing so here. They name the host themselves; `LV_SERVICE_HOST` carries it too.
+- `status` appends the host as field 16 (`-` without one).
+
 ## Redeploy (the coordinator's LVI-057)
 
 A service that runs from main serves the build it was started from. A release that moves main

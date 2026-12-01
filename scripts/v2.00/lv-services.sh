@@ -40,6 +40,10 @@
 #                                        # defaults to health:'s origin
 #       compose: "myapp-web"             # or: up while this compose project has containers;
 #                                        # "myapp-web/cloudflared" narrows it to one compose service
+#       host: "homehost"                 # the docker context compose: is probed on (and the
+#                                        # deployed commit read from); absent = this machine.
+#                                        # start:/stop: name the host themselves; they get it
+#                                        # as LV_SERVICE_HOST too
 #       heartbeat: 120                   # a beacon not refreshed for this long is stale
 #       needs: "web"                     # ids that must be up before this one starts
 #       redeploy: auto                   # with checkout: main — restarted once main moves past
@@ -85,7 +89,8 @@
 #     \t<progress>\t<p.age>\t<summary>\t<control>\t<reported>
 #
 #   state     up | down | stale (heartbeat older than heartbeat:)
-#   detail    the health code, `N containers`, or the heartbeat age (`♥12s`)
+#   detail    the health code, `N containers` (`N containers on <host>` with host:),
+#             `<host> unreachable`, or the heartbeat age (`♥12s`)
 #   since     seconds since the beacon's up; `-` with no beacon
 #   flags     comma-separated: offmain (not main's worktree), behind=N (commits behind main)
 #   url       url:, else health:'s scheme://host[:port]/, else `-`
@@ -96,6 +101,7 @@
 #   control   the control file's state (run | pause | stop-for-day), `run` with no control
 #             file, `-` with no throttle: declared
 #   reported  the progress file's own `state` (what the service says it is doing), else `-`
+#   host      host: (the docker context it runs on), else `-`
 #
 # Fields are only ever appended: the rack reads them by position. `progress <id>` prints the
 # same five, after a `file` line, followed by the progress file's detail lines.
@@ -157,6 +163,13 @@ slug() {
 svc() { wf_cfg "services.$1.$2" "${3:-}"; }
 svc_ids() { wf_cfg_keys services; }
 has_svc() { svc_ids | grep -qxF -- "$1"; }
+
+# sdocker <id> <args>... — docker for this service: on its host: context when it names one. A
+# DOCKER_HOST in the operator's environment would override the context, so it is dropped there.
+sdocker() {
+  local h; h=$(svc "$1" host); shift
+  if [ -n "$h" ]; then env -u DOCKER_HOST docker --context "$h" "$@"; else docker "$@"; fi
+}
 
 # main_worktree — the worktree with main checked out, else nothing (exit 1).
 main_worktree() {
@@ -265,8 +278,16 @@ probe() {
     case "$compose" in */*) filt+=(--filter "label=com.docker.compose.service=${compose#*/}") ;; esac
     # Docker not running is a down service, not a failed status: under pipefail a failing
     # `docker ps` would end the whole listing at this service.
-    n=$(docker ps -q "${filt[@]}" 2>/dev/null | wc -l | tr -d ' ') || n=0
-    P_DETAIL="$n containers"
+    local host out
+    host=$(svc "$1" host)
+    if out=$(sdocker "$1" ps -q "${filt[@]}" 2>/dev/null); then
+      n=$(printf '%s' "$out" | grep -c . || true)
+      P_DETAIL="$n containers${host:+ on $host}"
+    else
+      n=0
+      # On a remote host a failed `docker ps` is the host, not the service: say which.
+      if [ -n "$host" ]; then P_DETAIL="$host unreachable"; else P_DETAIL="0 containers"; fi
+    fi
     if [ "${n:-0}" -gt 0 ]; then P_STATE=up; else P_STATE=down; fi
   fi
 }
@@ -300,6 +321,7 @@ status_of() {
   now=$(date +%s)
   probe "$id"
   facts=$(facts_line "$id")
+  facts="$facts	$(svc "$id" host -)"
   recs=$(live_records "$id")
   if [ -z "$recs" ]; then
     case "$P_STATE" in none) state=down ;; *) state="$P_STATE" ;; esac
@@ -564,6 +586,7 @@ start() {
   has_svc "$id" || die 7 "no service '$id' in levain.yml services:"
   cmd=$(svc "$id" start)
   [ -n "$cmd" ] || die 7 "$id is status-only (no start:)"
+  LV_SERVICE_HOST=$(svc "$id" host); export LV_SERVICE_HOST
   mode=$(svc "$id" checkout main)
   main=$(main_worktree || true)
   if [ -z "$co" ]; then
@@ -674,6 +697,7 @@ stop() {
   refuse_agent "stop"
   has_svc "$id" || die 7 "no service '$id' in levain.yml services:"
   cmd=$(svc "$id" stop)
+  LV_SERVICE_HOST=$(svc "$id" host); export LV_SERVICE_HOST
   # Status-only: nothing here started it, so nothing here stops it (a tunnel sidecar goes
   # down with the service whose launcher brought it up).
   [ -n "$cmd" ] || [ -n "$(svc "$id" start)" ] || die 7 "$id is status-only (no start: or stop:) — stop whatever starts it"
@@ -738,8 +762,8 @@ deployed_commit() {
     local -a filt=(--filter "label=com.docker.compose.project=${compose%%/*}")
     case "$compose" in */*) filt+=(--filter "label=com.docker.compose.service=${compose#*/}") ;; esac
     local cid
-    for cid in $(docker ps -q "${filt[@]}" 2>/dev/null || true); do
-      c=$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$cid" 2>/dev/null || true)
+    for cid in $(sdocker "$id" ps -q "${filt[@]}" 2>/dev/null || true); do
+      c=$(sdocker "$id" inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$cid" 2>/dev/null || true)
       case "$c" in ""|"<no value>") continue ;; esac
       printf '%s' "$c"; return 0
     done
