@@ -98,12 +98,15 @@ assert_eq "80 columns fit 3 fifteen-wide cells" "$(cols_at LV_RACK_COLS=80)" "3"
 assert_eq "200 columns fit 11" "$(cols_at LV_RACK_COLS=200)" "11"
 if command -v python3 >/dev/null 2>&1; then
   # A real pty, 200 wide, with term_cols captured by $() as every caller does.
+  # The child gets its own session with the pty as its controlling terminal, so term_size's
+  # /dev/tty read is the pty, not whatever terminal ran the suite (an 81x40 one held a sweep).
   w=$(python3 - "$RACK" <<'PY' 2>/dev/null
 import pty, os, struct, fcntl, termios, subprocess, sys
 m, s = pty.openpty()
 fcntl.ioctl(s, termios.TIOCSWINSZ, struct.pack('HHHH', 50, 200, 0, 0))
 p = subprocess.Popen(['bash', '-c', 'f=$1; set --; source "$f"; w=$(term_cols); h=$(term_rows); echo "W=$w H=$h"', '_', sys.argv[1]],
-                     stdin=s, stdout=s, stderr=s, close_fds=True, env=dict(os.environ, LV_RACK_LIB='1'))
+                     stdin=s, stdout=s, stderr=s, close_fds=True, env=dict(os.environ, LV_RACK_LIB='1'),
+                     preexec_fn=lambda: (os.setsid(), fcntl.ioctl(0, termios.TIOCSCTTY, 0)))
 os.close(s); out = b''
 while True:
     try: d = os.read(m, 65536)
