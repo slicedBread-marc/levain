@@ -2167,14 +2167,70 @@ decide_list() {
   printf 'the next sweep takes the issue again.%s\n' "$R"
 }
 
-# decide_screen — Enter on decide (N): the listing; W heals from here too.
+# decide_issues_file <client> — that client's WORKFLOW-ISSUES.md, from the
+# board's own project list (a client is named by its directory's basename, as
+# sweep-issues.sh names it). Nothing when the board does not list it.
+decide_issues_file() {
+  local p
+  for p in ${paths[@]+"${paths[@]}"} "$COORD_DIR"; do
+    [ "$(basename "$p")" = "$1" ] && { printf '%s/WORKFLOW-ISSUES.md\n' "$p"; return 0; }
+  done
+  return 1
+}
+
+# decide_prompt — the first message of the session `a` opens on the decide
+# screen (LVI-065): every needs-operator issue a sweep left, with the file it
+# lives in, and how an agreed answer is written. One issue at a time, so
+# several decisions go through one session.
+decide_prompt() {
+  local f="$SWEEP_STATE/left.tsv" client id cls date reason file
+  printf 'Walk me through the issues a blind library sweep left for me to decide, one at a time.\n\n'
+  while IFS=$'\t' read -r client id cls date reason; do
+    [ "$cls" = needs-operator ] || continue
+    file=$(decide_issues_file "$client") \
+      || file="(not on the board: find $client in the library's project registry${LIB_DIR:+, which $LIB_DIR/sweep-issues.sh walks})"
+    printf -- '- %s, client %s, in %s\n  The sweep'"'"'s question (left %s): %s\n' "$id" "$client" "$file" "${date%%T*}" "$reason"
+  done < "$f"
+  cat <<'HOW'
+
+For each one: read the whole entry in that file (the issue, every earlier
+**Sweep:** note and **Answer:** line under it), tell me in a few lines what is
+being asked and what each choice would mean, and talk it through with me. Write
+nothing until I agree an answer. Then write it as one line,
+`**Answer:** <the decision, in my words>`, directly under that entry's LAST
+**Sweep:** line, with nothing between them, and commit only that file in that
+client's repository (`chore(workflow): <id> answered`). An answer below the note
+is what makes the issue sweepable again. If I skip one, write nothing for it.
+After the last one, tell me I can exit to return to the rack.
+HOW
+}
+
+# decide_session — `a` on the decide screen: a Claude session in the
+# coordinator, opened on decide_prompt, and the board back when it exits.
+decide_session() {
+  local k
+  local cmd="${LV_ATTEND_CMD:-${WF_ATTEND_CMD:-claude}}"
+  printf '\033[?25h\033[2J\033[H'
+  printf '%sdecide%s %s %s— exit to return to the board%s\n\n' "$B" "$R" "$(basename "$COORD_DIR")" "$DIM" "$R"
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    printf '  %s%s not found on PATH%s\n' "$DIM" "$cmd" "$R"
+  else
+    ( cd "$COORD_DIR" && "$cmd" "$(decide_prompt)" --append-system-prompt "$(rack_session_note)" ) || true
+  fi
+  printf '\n  (press any key to return to the board) '; read_key k
+  back_to_board=true
+}
+
+# decide_screen — Enter on decide (N): the listing; a talks the decisions
+# through in a Claude session (LVI-065); W heals from here too.
 decide_screen() {
   local key
   printf '\033[2J\033[H'
   decide_list
-  printf '\n  %sW%s heal · any other key back ' "$B" "$R"
+  printf '\n  %sa%s answer them in a Claude session · %sW%s heal · any other key back ' "$B" "$R" "$B" "$R"
   read_key key
   case "$key" in
+    a) decide_session ;;
     W) printf '\033[2J\033[H'; sweep_library; printf '\n  (press any key to continue) '; read_key key ;;
   esac
 }
