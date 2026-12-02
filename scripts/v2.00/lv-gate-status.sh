@@ -184,7 +184,7 @@ if [ -f "$resolved_file" ]; then
   # hash; fall back to it so an upgrade does not invalidate them wholesale.
   was_fp=$(wf_gate_field "$resolved_file" GATE_PLAN_BODY_FP)
   if [ -n "$was_fp" ]; then
-    now_fp=$(wf_plan_body_fingerprint "$id")
+    now_fp=$(wf_plan_body_fingerprint_as "$was_fp" "$id")   # its own version (LVI-033)
   else
     was_fp=$(wf_gate_field "$resolved_file" GATE_PLAN_FP)
     now_fp=$(wf_plan_fingerprint "$id")
@@ -262,7 +262,7 @@ fi
 # (WFI-180/181/182). This says only that the text and the plan have parted.
 question_stale=false
 if [ "$open" = "true" ] && [ -n "$open_fp" ]; then
-  now_fp=$(wf_plan_body_fingerprint "$id" || true)
+  now_fp=$(wf_plan_body_fingerprint_as "$open_fp" "$id" || true)
   if [ -n "$now_fp" ] && [ "$now_fp" != "$open_fp" ]; then
     question_stale=true
   fi

@@ -2533,6 +2533,62 @@ eval "$("$SCRIPT_DIR/lv-review-status.sh" PLN-904)"
 assert_eq "a real consistency amendment still goes stale" "true" "$REVIEW_STALE"
 
 # ═══════════════════════════════════════════════════════════════════════
+section "The plan hash is versioned: layout before an excluded section is not a change, and old stamps still read (LVI-033)"
+
+# a client's PLN-160: one blank line between an empty `## Amendments` and the
+# `## Consistency` record appended after it counted as Amendments body, so a
+# clean pass made the verdict read stale. The fixed algorithm is v2 and says
+# so in what it stores; a v1 value already stored is compared by v1.
+registry_add_row PLN-963 hash-version ready
+plan963="plans/PLN-963-hash-version/plan.md"
+{
+  printf '## Goal\nProve layout is not a revision\n\n'
+  printf '## Review\n> **Result:** Approved\n\n'
+  printf '## Amendments\n'
+} > "$plan963"
+"$SCRIPT_DIR/lv-gate-open.sh" PLN-963 spec-approval "approve?" >/dev/null 2>&1
+"$SCRIPT_DIR/lv-gate-close.sh" PLN-963 "approved" >/dev/null 2>&1
+"$SCRIPT_DIR/lv-review-stamp.sh" PLN-963 --no-commit >/dev/null 2>&1
+assert_eq "a new stamp carries its version" "1" "$(grep -c 'Plan-Hash:\*\* v2:[0-9a-f]\{40\}' "$plan963")"
+eval "$("$SCRIPT_DIR/lv-review-status.sh" PLN-963)"
+assert_eq "a v2 stamp reads as current" "false" "$REVIEW_STALE"
+
+printf '\n## Consistency\n> **Checked:** 2026-12-01 — closure: — docs: —\n> **Result:** clean\n' >> "$plan963"
+eval "$("$SCRIPT_DIR/lv-review-status.sh" PLN-963)"
+assert_eq "a blank line before the appended record leaves the verdict current" "false" "$REVIEW_STALE"
+eval "$("$SCRIPT_DIR/lv-gate-status.sh" PLN-963 spec-approval)"
+assert_eq "and leaves the approval gate answered" "false" "$GATE_STALE"
+
+printf '\n## Amendments\n2026-12-01 — a real change\n' >> "$plan963"
+eval "$("$SCRIPT_DIR/lv-review-status.sh" PLN-963)"
+assert_eq "a real amendment still goes stale under v2" "true" "$REVIEW_STALE"
+
+# A stamp and a gate record written before v2: unprefixed, v1 values. They must
+# keep reading as current — an upgrade may not stale every review at once.
+registry_add_row PLN-964 hash-legacy ready
+plan964="plans/PLN-964-hash-legacy/plan.md"
+{
+  printf '## Goal\nProve an old stamp still reads\n\n'
+  printf '## Review\n> **Result:** Approved\n'
+} > "$plan964"
+"$SCRIPT_DIR/lv-gate-open.sh" PLN-964 spec-approval "approve?" >/dev/null 2>&1
+"$SCRIPT_DIR/lv-gate-close.sh" PLN-964 "approved" >/dev/null 2>&1
+v1=$(bash -c "source '$SCRIPT_DIR/lv-orch-lib.sh'; wf_plan_body_hash_v1 < '$plan964'")
+printf '> **Plan-Hash:** %s    <!-- lv-review-stamp -->\n' "$v1" >> "$plan964"
+for f in "$(git rev-parse --show-toplevel)"/.claude/orchestrator/gates/resolved/PLN-964.*; do
+  [ -f "$f" ] || continue
+  sed -E "s/^(GATE_PLAN_BODY_FP(_AT_OPEN)?=)'v2:[0-9a-f]+'/\1'$v1'/" "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+done
+eval "$("$SCRIPT_DIR/lv-review-status.sh" PLN-964)"
+assert_eq "an unprefixed (v1) stamp is read as stamped" "true" "$REVIEW_STAMPED"
+assert_eq "and is compared by v1, so it reads current" "false" "$REVIEW_STALE"
+eval "$("$SCRIPT_DIR/lv-gate-status.sh" PLN-964 spec-approval)"
+assert_eq "a v1 gate record still reads answered" "false" "$GATE_STALE"
+printf '\n## Steps\n1. Something new\n' >> "$plan964"
+eval "$("$SCRIPT_DIR/lv-review-status.sh" PLN-964)"
+assert_eq "an edit still stales a v1 stamp" "true" "$REVIEW_STALE"
+
+# ═══════════════════════════════════════════════════════════════════════
 section "The write guard refuses a write into a claimed artifact"
 
 # The claim was only ever read at DISPATCH, so it answered "should I launch a

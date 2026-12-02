@@ -132,7 +132,7 @@ gate_fit() {
 question_fit() {
   local qid="$1" was="$2" ctx="${3:-}" now
   if [ -n "$was" ]; then
-    now=$(wf_plan_body_fingerprint "$qid" 2>/dev/null || true)
+    now=$(wf_plan_body_fingerprint_as "$was" "$qid" 2>/dev/null || true)
     if [ -n "$now" ] && [ "$now" != "$was" ]; then
       printf 'stale'; return 0
     fi

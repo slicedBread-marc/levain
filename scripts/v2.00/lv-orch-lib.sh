@@ -21,6 +21,7 @@
 #   wf_gate_field <file> <KEY> [--unescape] → one field of a gate file
 #   wf_restore_harness               → re-copy the gitignored runtime files after a merge
 #   wf_plan_fingerprint <PLN-NNN>    → hash of that plan's plan.md (may be empty)
+#   wf_plan_hash_matches <stored> <plan.md> → 0 if the plan still hashes to <stored>, in its version
 #   wf_session_pid                   → PID of the long-lived session, not the shell
 #   wf_artifacts_with_number <num>   → "<PREFIX> <where>" per artifact using it
 #   wf_claim_dir <artifact>          → the directory that holds this artifact's claim
@@ -1302,8 +1303,40 @@ wf_plan_body_fingerprint() {
 # on stdin. Split out so a caller can fingerprint a plan as it stood at a past
 # commit (`git show <sha>:<path> | wf_plan_body_hash`) and compare like with
 # like.
+#
+# VERSIONED, BECAUSE THE HASH IS STORED (a client's LVI-033)
+#
+# The value lands in files that outlive the library that wrote them: the
+# review stamp (`Plan-Hash:`) in every reviewed plan.md, and the at-open and
+# at-close fingerprints in every gate record. v1 hashed the blank lines in
+# front of an excluded section, so appending `## Consistency` after an empty
+# `## Amendments` with one blank line between made a clean pass read as a spec
+# change (REVIEW_STALE=true). v2 drops the blank lines that sit in front of a
+# heading or at the end of the file — layout no reviewer read — so adding or
+# removing an excluded section, and the spacing around it, moves nothing.
+#
+# Fixing the algorithm in place would have made every stored value in every
+# client stale at once. So a v2 value carries its version (`v2:<sha>`), a value
+# with no prefix is a v1 value, and NOTHING compares a stored value with a
+# string test: wf_plan_hash_as / wf_plan_hash_matches recompute the plan in
+# the stored value's own version. Plans migrate when next stamped. v1 can go
+# once no client holds an unprefixed stamp or gate on a plan not yet complete.
 wf_plan_body_hash() {
-  awk '
+  local sha
+  sha=$(_wf_plan_body_lines v2 | shasum 2>/dev/null | awk '{print $1}') || true
+  [ -n "$sha" ] && printf 'v2:%s\n' "$sha"
+  return 0
+}
+
+# wf_plan_body_hash_v1 — the legacy algorithm, bare sha. Read only through
+# wf_plan_hash_as for unprefixed stored values, and by wf_plan_context, whose
+# stored words are hashes OF this and carry no version of their own.
+wf_plan_body_hash_v1() {
+  _wf_plan_body_lines v1 | shasum 2>/dev/null | awk '{print $1}' || true
+}
+
+_wf_plan_body_lines() {
+  awk -v ver="$1" '
     /^## /  { inside = ($0 ~ /^## (Review|Consistency|Lane|Post-ship checklist)([ \t]|$)/) ? 1 : 0 }
     /^### / { hist   = ($0 ~ /^### Goal History([ \t]|$)/) ? 1 : 0 }
     /^## /  { hist = 0 }
@@ -1313,9 +1346,48 @@ wf_plan_body_hash() {
       line = $0
       gsub(/\[[xX]\]/, "[ ]", line)     # a ticked box is not a spec change
       sub(/[ \t]+$/, "", line)
+      if (ver == "v1") { print line; next }
+      # v2: a blank line is held until the next hashed line that is not a
+      # heading, and dropped in front of a heading or at the end of the file.
+      if (line == "") { held++; next }
+      if (line ~ /^#+ /) { held = 0 }
+      while (held > 0) { print ""; held-- }
       print line
     }
-  ' | shasum 2>/dev/null | awk '{print $1}' || true
+  '
+}
+
+# wf_plan_hash_as <stored> <plan.md> → that plan's body hash, in the version
+# <stored> was written in: `v2:<sha>` for a v2 value, a bare sha for an
+# unprefixed (v1) one. Empty when the file is missing. For callers that need
+# the value itself — to compare, and to say what changed.
+wf_plan_hash_as() {
+  local stored="$1" plan_md="$2"
+  [ -f "$plan_md" ] || return 0
+  case "$stored" in
+    v2:*) wf_plan_body_hash < "$plan_md" ;;
+    *)    wf_plan_body_hash_v1 < "$plan_md" ;;
+  esac
+}
+
+# wf_plan_hash_matches <stored> <plan.md> → 0 when the plan's body still hashes
+# to <stored> under <stored>'s own version; 1 when it does not, or when either
+# side is missing.
+wf_plan_hash_matches() {
+  local now
+  [ -n "$1" ] || return 1
+  now=$(wf_plan_hash_as "$1" "$2")
+  [ -n "$now" ] && [ "$now" = "$1" ]
+}
+
+# wf_plan_body_fingerprint_as <stored> <PLN-NNN> → wf_plan_hash_as, by plan id.
+# Empty for a plan with no row or no plan.md — "cannot tell", as above.
+wf_plan_body_fingerprint_as() {
+  local stored="$1" id="$2" root slug
+  root="$(wf_develop_root)"
+  slug=$(wf_registry_field "$id" slug "$root/plans/REGISTRY.md")
+  [ -n "$slug" ] || return 0
+  wf_plan_hash_as "$stored" "$root/plans/${id}-${slug}/plan.md"
 }
 
 # ── Reading a review verdict ──────────────────────────────────────────────
@@ -2711,7 +2783,10 @@ wf_plan_context() {
   local id="$1" words="" cid _slug _state h d
   while IFS=$'\t' read -r cid _slug _state; do
     [ -n "$cid" ] || continue
-    h=$(printf '%s|%s|%s' "$(wf_plan_body_fingerprint "$cid")" "$(wf_directives_hash "$cid")" \
+    # v1, not the versioned fingerprint: every stored context is words hashed
+    # from v1 values and carries no version, so a v2 word would read as a
+    # change in every open gate's context (LVI-033).
+    h=$(printf '%s|%s|%s' "$(wf_plan_body_fingerprint_as "" "$cid")" "$(wf_directives_hash "$cid")" \
           "$(wf_gate_answers_stamp "$cid")" | shasum | awk '{print substr($1, 1, 12)}')
     words="$words $cid=$h"
   done < <("$(dirname "${BASH_SOURCE[0]}")/lv-list-closure.sh" "$id" 2>/dev/null || true)

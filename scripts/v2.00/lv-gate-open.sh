@@ -464,7 +464,7 @@ if ! $force && wf_gate_revision_scoped "$gate_name"; then
   # here. Records written before this existed have no at-open fingerprint, and
   # fall back to the close-time comparison lv-gate-status.sh already did.
   if [ -n "${GATE_PLAN_BODY_FP_AT_OPEN:-}" ]; then
-    now_fp=$(wf_plan_body_fingerprint "$id" || true)
+    now_fp=$(wf_plan_body_fingerprint_as "$GATE_PLAN_BODY_FP_AT_OPEN" "$id" || true)
     if [ -n "$now_fp" ] && [ "$now_fp" != "$GATE_PLAN_BODY_FP_AT_OPEN" ]; then
       echo "$id: '$gate_name' was answered, but the plan has changed since the question was ASKED." >&2
       echo "  The answer of record is about the earlier text; opening a fresh gate on the plan as it now stands." >&2

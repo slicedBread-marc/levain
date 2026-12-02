@@ -193,10 +193,12 @@ stamped=false
 if [ "$review_location" != "none" ]; then
   stamp=$(printf '%s\n' "$review_body" \
           | { grep -m1 -iE 'plan-hash:' || true; } \
-          | sed -E 's/.*[Pp]lan-[Hh]ash:[ \t]*//; s/\*+//g; s/[ \t]*<!--.*$//; s/[^0-9a-fA-F]//g')
+          | sed -E 's/.*[Pp]lan-[Hh]ash:[ \t]*//; s/\*+//g; s/[ \t]*<!--.*$//' \
+          | { grep -oE '(v[0-9]+:)?[0-9a-fA-F]{40}' || true; } | head -1)
   if [ -n "$stamp" ]; then
     stamped=true
-    now_fp=$(wf_plan_body_fingerprint "$plan_id")
+    # In the stamp's own version: `v2:<sha>` or a bare v1 sha (LVI-033).
+    now_fp=$(wf_plan_body_fingerprint_as "$stamp" "$plan_id")
     if [ -n "$now_fp" ]; then
       if [ "$stamp" = "$now_fp" ]; then stale=false; else stale=true; fi
     fi
