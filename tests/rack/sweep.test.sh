@@ -158,6 +158,14 @@ has "the full output is kept beside the run's log" "$(cat "$STATE/logs/R.suite/b
 ck "for every test, green ones too" "$(ls "$STATE/logs/R.suite" 2>/dev/null | tr '\n' ' ')" "a.out b.out c.out "
 has "and the run log says where" "$out" "(full output: $STATE/logs/R.suite/b.out)"
 
+echo "── the suite runs without the caller's session identity (LVI-066) ──"
+new_lib
+printf '[ -z "${LV_UNATTENDED:-}${LV_SESSION_PID:-}${WF_UNATTENDED:-}${WF_SESSION_PID:-}" ] || { echo "  FAIL inherited"; exit 1; }\n' > "$LIB/tests/env.sh"
+git -C "$LIB" add -A && git -C "$LIB" -c user.name=t -c user.email=t@t commit -qm tests
+out=$(LV_UNATTENDED=1 LV_SESSION_PID=$$ WF_UNATTENDED=1 WF_SESSION_PID=$$ LV_RACK_SUITE= STUB_TOUCH=scripts/v2.00/lv-foo.sh "$SWEEP" run "$LIB" "$STATE" 2>&1)
+case "$out" in *"FAILED tests/env.sh"*) bad "an inherited LV_UNATTENDED/LV_SESSION_PID does not turn the suite red" ;; *) ok "an inherited LV_UNATTENDED/LV_SESSION_PID does not turn the suite red" ;; esac
+case "$(cat "$STATE/result")" in *"suite is red"*) bad "so a green fix is not held" ;; *) ok "so a green fix is not held" ;; esac
+
 echo "── refusals ──"
 new_lib
 STUB_COUNT=0 "$SWEEP" start "$LIB" "$STATE" >/dev/null 2>&1; rc=$?

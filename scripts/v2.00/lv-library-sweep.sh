@@ -317,6 +317,12 @@ publish() {
 # (LVI-061: three sweeps were held "the suite is red" and nothing recorded which
 # check failed, so nobody could tell why). A red test also puts its ✗ / FAIL
 # lines, or its last lines when it has none, into the run log under == suite.
+# The suite runs without the session identity of whatever started the sweep
+# (LVI-066): a sweep started from a Claude session inherits LV_UNATTENDED=1 and
+# its LV_SESSION_PID, and tests that exercise attended paths or claims then fail
+# on the caller's environment, not the fix. WF_* are their pre-14.0.0 seeds.
+SUITE_ENV_UNSET=(-u LV_UNATTENDED -u LV_SESSION_PID -u WF_UNATTENDED -u WF_SESSION_PID)
+
 suite() {
   if [ -n "${LV_RACK_SUITE:-}" ]; then (cd "$LIB" && bash -c "$LV_RACK_SUITE"); return; fi
   local t red=0 dir log="" out marks
@@ -326,7 +332,7 @@ suite() {
   for t in "$LIB"/tests/*.sh; do
     [ -f "$t" ] || continue
     out="${dir:+$dir/$(basename "$t" .sh).out}"
-    if (cd "$LIB" && bash "$t") > "${out:-/dev/null}" 2>&1 < /dev/null; then continue; fi
+    if (cd "$LIB" && env "${SUITE_ENV_UNSET[@]}" bash "$t") > "${out:-/dev/null}" 2>&1 < /dev/null; then continue; fi
     printf '  FAILED %s\n' "${t#$LIB/}"; red=1
     [ -n "$out" ] && [ -f "$out" ] || continue
     marks=$(sed $'s/\033\\[[0-9;]*m//g' "$out" | grep -E '✗|(^|[[:space:]])FAIL([[:space:]]|$)' | head -20)

@@ -2509,7 +2509,9 @@ run_library_suite() {
     [ -f "$t" ] || continue
     i=$((i+1)); name=${t#$LIB_DIR/tests/}; start=$(date +%s)
     if [ -n "${SUITE_LOG_DIR:-}" ] && [ -d "$SUITE_LOG_DIR" ]; then out="$SUITE_LOG_DIR/${name%.sh}.log"; else out=$tmp; fi
-    if (cd "$LIB_DIR" && bash "$t") > "$out" 2>&1 < /dev/null; then
+    # Without the caller's session identity, as lv-library-sweep.sh's suite
+    # runs it (LVI-066): a board opened from a Claude session carries one.
+    if (cd "$LIB_DIR" && env -u LV_UNATTENDED -u LV_SESSION_PID -u WF_UNATTENDED -u WF_SESSION_PID bash "$t") > "$out" 2>&1 < /dev/null; then
       secs=$(( $(date +%s) - start ))
       printf '    [%d/%d] %s %s✓%s %ss\n' "$i" "$n" "$name" "$GRN" "$R" "$secs"
     else

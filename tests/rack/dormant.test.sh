@@ -131,6 +131,12 @@ out=$(LIB_DIR="$FIX/suite" SUITE_LOG_DIR="$FIX/suite-logs" run_library_suite 2>&
 ck "the suite names each test with a counter" "$(printf '%s\n' "$out" | grep -c '\[[12]/2\]')" "2"
 ck "a failing test shows its ✗ line" "$rc:$(printf '%s\n' "$out" | grep -c 'the thing broke')" "1:1"
 ck "and keeps its full output" "$(cat "$FIX/suite-logs/b.log" 2>/dev/null | grep -c broke)" "1"
+# LVI-066: a board opened from a Claude session carries its LV_UNATTENDED and
+# LV_SESSION_PID; the suite runs without them.
+mkdir -p "$FIX/suite-env/tests"
+printf '[ -z "${LV_UNATTENDED:-}${LV_SESSION_PID:-}" ] || { echo "  ✗ inherited"; exit 1; }\n' > "$FIX/suite-env/tests/env.sh"
+out=$(LV_UNATTENDED=1 LV_SESSION_PID=$$ LIB_DIR="$FIX/suite-env" run_library_suite 2>&1); rc=$?
+ck "the suite runs without the caller's session identity" "$rc" "0"
 export LV_RACK_SUITE="exit 0"
 LIB_DIR=""
 deploy_library >/dev/null 2>&1; ck "no library, no deploy" "$?" "3"
