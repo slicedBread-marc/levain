@@ -71,7 +71,11 @@ found=0
 # A deferral ticks a criterion and appends its DC id. The tick is already
 # ignored by the fingerprint; the suffix is not, and a dependency deferring a
 # criterion at test time has not changed a contract anyone consumes.
-body_of() { sed -E 's/ — deferred as [A-Za-z]+-[0-9]+//' | wf_plan_body_hash; }
+# Blank lines are dropped too (a client's LVI-034): removing one blank line
+# before `## Consistency` after the entry was committed re-dispatched a whole
+# second pass. This fingerprint is compared only with itself, then against
+# now, so it can ignore layout without touching any stored Plan-Hash.
+body_of() { sed -E 's/ — deferred as [A-Za-z]+-[0-9]+//' | grep -vE '^[[:space:]]*$' | wf_plan_body_hash; }
 
 closure_moved() {
   local id="$1" file="$2" line="$3" at moved="" cid cslug cfile then now

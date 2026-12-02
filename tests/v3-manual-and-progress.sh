@@ -638,6 +638,16 @@ PY
 git add -A >/dev/null && git commit -qm "consistency: re-checked after A-2" >/dev/null
 assert_exit "a Lane section's Checked line below it is not the pass" 1 "$SCRIPT_DIR/lv-list-consistency.sh" PLN-013
 
+# A client's LVI-034: a blank line removed before `## Consistency`, after the
+# entry was committed, re-dispatched a full pass over a one-blank-line diff.
+# Blank lines are layout, not a contract anyone consumes.
+python3 - plans/PLN-004-cli/plan.md <<'PY2'
+import sys; p=sys.argv[1]; s=open(p).read()
+s=s.replace("\n\n### A-2", "\n\n\n### A-2", 1); open(p,"w").write(s)
+PY2
+git add -A >/dev/null && git commit -qm "spec: whitespace only" >/dev/null
+assert_exit "a blank-line-only change does not reopen the pass" 1 "$SCRIPT_DIR/lv-list-consistency.sh" PLN-013
+
 # ── config reads ───────────────────────────────────────────────────────
 section "lv-config-get"
 
