@@ -845,15 +845,39 @@ printf '%s\t%s\t%s\t%s\n' "$(wf_now)" "$gate_name" "${gate_state:-—}" \
 # findings.md, not plan.md: this is a record of something that happened, and the
 # plan is a specification. Deliberately no `- [ ]` items — an unchecked box in
 # findings.md is what lv-list-specable.sh reads as "this plan needs replanning".
+#
+# A bug or brief has no findings.md, so its answers go into the artifact
+# itself, under `## Decisions of record` — the file /lv-spec reads as its
+# input. Before, they went nowhere tracked: the ledger slot holds only the
+# latest answer per gate name, and a client's BUG-164 lost its first
+# needs-input answer to a second, differently-worded one (LVI-036).
+artifact_record() {   # → the tracked file a bug's or brief's answers go into
+  local root="$1" f
+  if [[ "$id" =~ ^($LV_BUG_RE)- ]]; then
+    wf_bug_md "$id" | cut -f2
+  elif [[ "$id" =~ ^($LV_BRF_RE)- ]]; then
+    for f in "$root"/plans/briefs/"$id"-*.md "$root"/plans/briefs/"$id".md; do
+      [ -f "$f" ] && { printf '%s' "$f"; return 0; }
+    done
+  fi
+  return 0
+}
+
 transcribe_resolution() {
-  local root plan_dir findings
+  local root plan_dir findings heading='## Decisions' commit_path
   root="$(wf_develop_root)"
   plan_dir=$(ls -d "$root"/plans/"${id}"-* 2>/dev/null | head -1 || true)
-  [ -n "$plan_dir" ] && [ -d "$plan_dir" ] || return 0
-  findings="$plan_dir/findings.md"
+  if [ -n "$plan_dir" ] && [ -d "$plan_dir" ]; then
+    findings="$plan_dir/findings.md"
+    [ -f "$findings" ] || printf '# Findings — %s\n' "$id" > "$findings"
+  else
+    findings=$(artifact_record "$root")
+    [ -n "$findings" ] && [ -f "$findings" ] || return 0
+    heading='## Decisions of record'
+  fi
+  commit_path="${findings#"$root"/}"
 
-  [ -f "$findings" ] || printf '# Findings — %s\n' "$id" > "$findings"
-  grep -q '^## Decisions' "$findings" 2>/dev/null || printf '\n## Decisions\n' >> "$findings"
+  grep -q "^$heading" "$findings" 2>/dev/null || printf '\n%s\n' "$heading" >> "$findings"
 
   {
     printf '\n### %s — %s\n' "$gate_name" "$(wf_now)"
@@ -872,8 +896,8 @@ transcribe_resolution() {
   # Committed here for the same reason wf_registry_commit commits: a decision
   # left dirty on the shared develop root belongs to whoever commits next.
   ( cd "$root" && "$SELF_DIR/lv-commit.sh" \
-      "gate($id): $gate_name resolved — recorded in findings" \
-      --add "plans/$(basename "$plan_dir")/findings.md" >/dev/null 2>&1 ) \
+      "gate($id): $gate_name resolved — recorded in $(basename "$findings")" \
+      --add "$commit_path" >/dev/null 2>&1 ) \
     || echo "lv-gate-close: the resolution is written to $findings but could not be committed" >&2
 }
 transcribe_resolution || true

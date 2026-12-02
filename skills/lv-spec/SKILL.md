@@ -267,6 +267,8 @@ If the user picks a bug BUG-NNN:
    ```bash
    eval "$(scripts/lv-exec.sh lv-gate-status.sh <BUG-NNN|BRF-NNN> needs-input)"
    ```
+   That slot holds only the **latest** answer per gate name. Every answer — including earlier, differently-worded `needs-input` questions on the same artifact — is also transcribed into the bug's `bug.md` or the brief's own file under `## Decisions of record` (a client's LVI-036: a second self-answered question on BUG-164 replaced the first in the slot). Read that section too; each entry there binds you exactly as `GATE_RESOLUTION` does.
+
    `GATE_RESOLUTION` non-empty → `GATE_QUESTION` was asked about this artifact and that is the answer. It is part of the input and outranks your own reading of it: if it says "write a plan, with Deps PLN-X", that is the plan you write. Quote it in the plan's Design Decisions (question, answer, `GATE_RESOLVED_AT`) so the decision travels with the tracked plan, and never re-ask it. `GATE_OPEN=true` → the question is still parked; stop and unclaim, as for any open gate. A client's LVI-032: an operator answered BUG-054's `needs-input` with "write a plan, with deps", and the unattended `/lv-spec` worker dispatched onto the bug had no instruction to look — the operator had to paste the decision into `bug.md` by hand.
 
 1y. **Read the directives and what this work depends on — before you read anything else about the design.** An overseer (the operator, or the coordinator acting for them) can steer a plan without editing it, through `lv-direct.sh`. Those directives live in the plan's own `directives.md`, and a decision a human made on a plan *this one depends on* lives on that plan, not here:

@@ -491,6 +491,32 @@ out=$("$S/lv-gate-close.sh" PLN-001 "hold" --gate needs-input --hold-until PLN-9
 assert_eq "a hold on nothing is refused" 1 "$rc"
 assert_has "…before anything is closed" "Nothing was closed" "$out"
 
+# ── 10. Every answer on a bug or brief survives the next one (LVI-036) ─────
+#
+# A client's BUG-164: an unattended /lv-spec self-answered a second needs-input
+# on the same bug, and the slot lv-gate-status.sh reads was overwritten — the
+# first answer survived only in events.log, so the next spec worker could not
+# read it. A bug or brief has no findings.md, so the answers go into the
+# artifact itself, where /lv-spec reads its input.
+echo ""
+echo "10. a second needs-input on a bug keeps the first answer readable"
+new_client "$PRE"
+mkdir -p bugs/open/BUG-003-names plans/briefs
+printf '# names\n\n> **Status:** Open\n> **ID:** BUG-003\n\n## Description\nx\n' > bugs/open/BUG-003-names/bug.md
+printf '# brief\n\n> **ID:** BRF-004\n> **Status:** Decided\n\n## Idea\nx\n' > plans/briefs/BRF-004-idea.md
+git add -A; git commit -qm "bug and brief"
+LV_UNATTENDED=1 "$S/lv-gate-open.sh" BUG-003 needs-input "Where does FirstName come from?" --recommend "the profile" >/dev/null 2>&1
+LV_UNATTENDED=1 "$S/lv-gate-open.sh" BUG-003 needs-input "Is LastName shown at all?" --recommend "no, first name only" >/dev/null 2>&1
+b=$(cat bugs/open/BUG-003-names/bug.md)
+assert_has "the first answer is in bug.md" "the profile" "$b"
+assert_has "…with its question" "Where does FirstName come from?" "$b"
+assert_has "the second answer is there too" "no, first name only" "$b"
+assert_eq "…under one Decisions of record heading" 1 "$(grep -c '^## Decisions of record' bugs/open/BUG-003-names/bug.md)"
+assert_eq "…committed, not left dirty" "" "$(git status --porcelain bugs/)"
+LV_UNATTENDED=1 "$S/lv-gate-open.sh" BRF-004 needs-input "One plan or two?" --recommend "one plan" >/dev/null 2>&1
+assert_has "a brief records its answer the same way" "one plan" "$(cat plans/briefs/BRF-004-idea.md)"
+assert_eq "…committed" "" "$(git status --porcelain plans/briefs/)"
+
 echo ""
 echo "Passed: $PASS  Failed: $FAIL"
 [ "$FAIL" -eq 0 ]
