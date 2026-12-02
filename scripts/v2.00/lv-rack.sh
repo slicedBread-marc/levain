@@ -3507,7 +3507,23 @@ attend_id() {
 # to know it is a short detour, not the operator's working terminal: a suite, a
 # deploy or a multi-step change run from here strands them away from the
 # board until it finishes.
+#
+# A promotion skill is the exception (LVI-070): /lv-release and /lv-deploy are
+# opened from a release or deploy cell to run the promotion, suite and all, so
+# "do not start a deploy" told them not to do the one job they were opened for.
+# `rack_session_note task <skill>` says the skill IS the task instead.
 rack_session_note() {
+  if [ "${1:-}" = task ]; then
+    cat <<NOTE
+You were opened from the coordinator's rack (lv-rack) to run /${2:-the skill}.
+That skill IS your task: the operator opened this session for it, so run it
+to completion, including the test suites, merges and deploy steps it calls
+for. Do not hand it off to another session or write a prompt for one instead.
+The rack is suspended while you run; when the skill is finished, tell the
+operator they can exit to return to the rack.
+NOTE
+    return 0
+  fi
   cat <<'NOTE'
 You were opened from the coordinator's rack (lv-rack), and you are TEMPORARY.
 The rack is suspended while you run, and the operator gets back to it only by
@@ -3533,7 +3549,12 @@ skill_session() {
     printf '  %s%s not found on PATH%s\n' "$DIM" "$cmd" "$R"
   else
     [ -d "$path/.claude/skills/$skill" ] || skill="wf-${skill#lv-}"
-    ( cd "$path" && "$cmd" "/$skill${arg:+ $arg}" --append-system-prompt "$(rack_session_note)" ) || true
+    local note
+    case "$skill" in
+      lv-release|lv-deploy|wf-release|wf-deploy) note=$(rack_session_note task "$skill") ;;
+      *) note=$(rack_session_note) ;;
+    esac
+    ( cd "$path" && "$cmd" "/$skill${arg:+ $arg}" --append-system-prompt "$note" ) || true
   fi
   printf '\n  (press any key to return to the board) '; read_key k
   back_to_board=true; to_main=true

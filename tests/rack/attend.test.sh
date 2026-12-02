@@ -177,6 +177,17 @@ printf 't \x1b' | drill_browse 0 "gates" "row gates" > /dev/null 2>&1
 says "a skill session carries the temporary-session note" "$ATTEND_LOG" "--append-system-prompt You were opened from the coordinator's rack"
 says "which tells it to hand long work to a dedicated session" "$ATTEND_LOG" "ready-to-paste prompt for a dedicated session"
 
+# 11b. LVI-070: a promotion skill is told the skill IS its task, not to hand a
+# deploy off — /lv-release and /lv-deploy are opened to run the promotion.
+seed
+printf 't \x1b' | drill_browse 0 "release" "row release" > /dev/null 2>&1
+says "a release session is told the skill is its task" "$ATTEND_LOG" "That skill IS your task"
+if grep -q "ready-to-paste prompt" "$ATTEND_LOG"; then bad "and is not told to hand the promotion off"
+else ok "and is not told to hand the promotion off"; fi
+seed
+printf 't \x1b' | drill_browse 0 "deploy" "row deploy" > /dev/null 2>&1
+says "a deploy session is told the skill is its task" "$ATTEND_LOG" "to run /wf-deploy"
+
 # 12. LVI-063: c opens a ready-to-type session in the highlighted project, C in
 # the coordinator — no skill and no first message, only the note.
 seed
