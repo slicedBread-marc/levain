@@ -54,6 +54,15 @@ printf '#!/usr/bin/env bash\nexit 1\n' > "$T/pack/hooks/project-registry"
 out=$(LV_PACKS="$T/pack" bash "$RACK" --plain </dev/null 2>&1)
 case "$out" in *"project-registry hook failed"*) ok "a failing registry is said, not drawn as an empty portfolio" ;; *) bad "a failing registry is said" "$out" ;; esac
 
+echo "── LV_RACK_LIB stops a sourced board only (LVI-072) ──"
+# A shell that sourced the board with LV_RACK_LIB exported passes it to every
+# board it then runs as a command; those must still run, not exit 0 silently.
+printf '#!/usr/bin/env bash\nexit 1\n' > "$T/pack/hooks/project-registry"
+out=$(LV_RACK_LIB=1 LV_PACKS="$T/pack" bash "$RACK" --plain </dev/null 2>&1)
+case "$out" in *"project-registry hook failed"*) ok "a board run as a command ignores an inherited LV_RACK_LIB" ;; *) bad "a board run as a command ignores an inherited LV_RACK_LIB" "got [$out]" ;; esac
+out=$(LV_RACK_LIB=1 bash -c 'f=$1; set --; source "$f"; echo sourced' _ "$RACK" </dev/null 2>&1)
+assert_eq "a sourced board still stops at the seam, drawing nothing" "$out" "sourced"
+
 echo "── coordinators are never columns ──"
 # A registry that names every install lists coordinators too, this one included.
 mkdir -p "$T/other-coord" "$T/app"

@@ -4482,8 +4482,14 @@ resume_suspended() {
 # owns the screen and reads single keypresses, so the test drives the
 # functions directly with keys on stdin (tests/rack.sh).
 # Same seam-not-a-feature status as LV_DEPLOYMENTS above.
-if [ -n "${LV_RACK_LIB:-${WF_BOARD_ALL_LIB:-}}" ]; then
-  return 0 2>/dev/null || exit 0
+#
+# Only when SOURCED. The variable is usually exported, so every board a
+# sourcing shell then runs as a command inherits it — a suite run from such a
+# shell (an agent's `LV_RACK_LIB=1 source lv-rack.sh; deploy_library_run`)
+# saw each `bash lv-rack.sh --hosts` exit 0 having printed nothing, and
+# tests/rack.sh went red on whatever ran the board as a command (LVI-072).
+if [ -n "${LV_RACK_LIB:-${WF_BOARD_ALL_LIB:-}}" ] && [ "${BASH_SOURCE[0]}" != "$0" ]; then
+  return 0
 fi
 
 case "$mode" in
