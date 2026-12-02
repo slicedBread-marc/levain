@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# lv-production-deploy.sh [--target]
+#
+# The production deploy for a project whose `main` is not deployed by pushing it.
+# Most projects deploy from a CI workflow on push to `main`, and for them this
+# says so and does nothing. A project that sets `deploy_target` in levain.yml
+# (a server hosted CI cannot reach, for example) is deployed here instead:
+#
+#   1. find the worktree holding `main` (release-branches/main) and refuse
+#      unless it is clean and exactly what origin/main holds — what runs in
+#      production is always a pushed commit, as it is for a CI deploy;
+#   2. run deploy_prebuild_command there, if set: the steps a CI deploy
+#      workflow runs before building (fetching shared assets, generating files);
+#   3. hand over to the production-deploy hook: lv-hook.sh production-deploy
+#      <target> <worktree>.
+#
+# /lv-deploy runs it straight after `git push origin main` (step 14).
+#
+# Each run records its outcome for the pushed commit in the orchestrator dir
+# (production-deploy: `ok <sha>` or `failed <sha>`). A CI deploy is retried by
+# nothing either, but at least starts on the push; here a session that dies
+# between the push and this call would leave production behind origin/main with
+# nothing to notice it. So lv-list-deploy.sh offers DEPLOY while --pending says
+# yes, and /lv-deploy step 4 runs this instead of reporting nothing to deploy.
+# A commit that already failed is not pending: a human reads the failure first,
+# and the next push makes a new one.
+#
+#   --target   print deploy_target ("" when pushing deploys) and exit 0
+#   --pending  exit 0 when deploy_target is set and origin/main has no recorded
+#              outcome; 1 otherwise. Prints nothing; local refs only
+#   --status   print the recorded outcome (`ok <sha>`, `failed <sha>`, or nothing)
+#
+# Exit 0 deployed (or nothing to do); 1 the prebuild failed, nothing deployed;
+# 2 refused (no main worktree, dirty, or not pushed); otherwise the hook's exit
+# code, 64 when nothing implements the target.
+set -euo pipefail
+
+# shellcheck source=lv-orch-lib.sh
+source "$(dirname "$0")/lv-orch-lib.sh"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+target=$(wf_cfg deploy_target "")
+STATE="$(wf_orch_dir)/production-deploy"
+record() { printf '%s %s\n' "$1" "$2" > "$STATE"; }
+case "${1:-}" in
+  --target) printf '%s\n' "$target"; exit 0 ;;
+  --status) cat "$STATE" 2>/dev/null || true; exit 0 ;;
+  --pending)
+    [ -n "$target" ] || exit 1
+    tip=$(git -C "$(wf_develop_root)" rev-parse -q --verify origin/main 2>/dev/null) || exit 1
+    if [ "$(awk '{print $2}' "$STATE" 2>/dev/null)" = "$tip" ]; then exit 1; fi
+    exit 0 ;;
+esac
+[ $# -eq 0 ] || { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
+
+if [ -z "$target" ]; then
+  echo "production-deploy: deploy_target is not set — pushing main is the deploy (a workflow on main, if the project has one). Nothing to do here."
+  exit 0
+fi
+
+wt=$(git worktree list --porcelain | awk '/^worktree /{w=substr($0,10)} /^branch refs\/heads\/main$/{print w; exit}')
+[ -n "$wt" ] || { echo "production-deploy: no worktree has main checked out (expected release-branches/main from /lv-deploy step 6)" >&2; exit 2; }
+if [ -n "$(git -C "$wt" status --porcelain --untracked-files=no)" ]; then
+  echo "production-deploy: $wt has uncommitted changes; refusing to deploy something that is not a commit" >&2; exit 2
+fi
+git -C "$wt" fetch -q origin main 2>/dev/null || true
+head=$(git -C "$wt" rev-parse HEAD)
+remote=$(git -C "$wt" rev-parse -q --verify origin/main 2>/dev/null || true)
+if [ "$head" != "$remote" ]; then
+  echo "production-deploy: main ($(git -C "$wt" rev-parse --short HEAD)) is not what origin/main holds (${remote:0:7}); push main first — production only runs a pushed commit" >&2
+  exit 2
+fi
+
+pre=$(wf_cfg deploy_prebuild_command "")
+if [ -n "$pre" ]; then
+  echo "production-deploy: prebuild: $pre"
+  if ! (cd "$wt" && bash -c "$pre"); then
+    record failed "$head"
+    echo "production-deploy: the prebuild failed; nothing was deployed" >&2; exit 1
+  fi
+fi
+
+echo "production-deploy: deploying $(git -C "$wt" rev-parse --short HEAD) to $target"
+rc=0; CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(wf_develop_root)}" "$HERE/lv-hook.sh" production-deploy "$target" "$wt" || rc=$?
+if [ "$rc" -eq 0 ]; then
+  record ok "$head"; echo "production-deploy: $target runs ${head:0:7}"
+else
+  record failed "$head"; echo "production-deploy: deploying ${head:0:7} to $target failed (exit $rc); recorded, so it is not retried until main moves" >&2
+fi
+exit "$rc"

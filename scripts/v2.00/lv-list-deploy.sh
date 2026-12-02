@@ -39,7 +39,7 @@
 # deploy line at all, so the stall was invisible. It recovered by coincidence,
 # when an unrelated RELEASE worker advanced local release past local main.
 #
-# So two more conditions, each meaning "local main is not what is deployed":
+# So three more conditions, each meaning "local main is not what is deployed":
 #
 #   armed guard   lv-deploy-guard.sh says a merge into main is provisional. An
 #                 armed marker means the tip is unverified BY DEFINITION and
@@ -50,6 +50,10 @@
 #                 promotion that did not reach origin did not happen —
 #                 "deployed" and "locally merged" are different facts and this
 #                 script conflated them.
+#   undeployed   a project with deploy_target set (pushing main is not its
+#                 deploy) whose pushed main has no recorded production-deploy
+#                 outcome: the session that pushed died before deploying it, and
+#                 nothing else would notice (lv-production-deploy.sh --pending).
 #
 # The `main..release` comparison stays local and stays primary: origin/main can
 # be stale in a way local main cannot, and a candidacy check that loops on a
@@ -123,6 +127,12 @@ if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
     echo "DEPLOY"
     exit 0
   fi
+fi
+
+# Pushed, but not deployed where pushing does not deploy.
+if "$SELF_DIR/lv-production-deploy.sh" --pending >/dev/null 2>&1; then
+  echo "DEPLOY"
+  exit 0
 fi
 
 exit 1

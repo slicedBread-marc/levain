@@ -124,7 +124,18 @@ Before starting, confirm E2E passed on release:
    `$BASE` is step 2a's, and it is `origin/main` on any project that has ever deployed. Counting
    against local `main` is how a human came to be asked about "205 commits" when 353 were about
    to ship (WFI-264).
-4. **If no new commits on release vs `$BASE`**: inform the user there is nothing to deploy. **If this is an attended run** (`LV_UNATTENDED` unset), also close a stale `deploy-approval` gate before unclaiming — nothing being left to deploy means whatever that gate asked about was already promoted or abandoned by some other path, and a human running this attended is exactly the moment to clear it rather than leave it for `/lv-attend` to notice later (client-c WFI-031: an unattended dispatch kept reopening `deploy-approval` for a commit already the tip of `main`, because nothing ever told the gate the promotion had happened — this closes that gap the next time a human is actually here to answer for it):
+4. **If no new commits on release vs `$BASE`**, first ask whether a pushed `main` is still waiting
+   for a target that pushing does not reach:
+   ```bash
+   scripts/lv-exec.sh lv-production-deploy.sh --pending; echo "pending exit=$?"
+   ```
+   Exit `0` — the project sets `deploy_target`, `origin/main` was pushed, and no deploy of it is
+   recorded: the session that pushed it stopped before step 14a. Run step 14a now (it works from
+   `main`'s worktree), report its outcome as this run's result, then carry on with the rest of
+   this step. `lv-list-deploy.sh` offers DEPLOY on exactly this, so saying "nothing to deploy"
+   here would bring the next worker back to say it again. Exit `1` — nothing is waiting.
+
+   Then inform the user there is nothing to deploy. **If this is an attended run** (`LV_UNATTENDED` unset), also close a stale `deploy-approval` gate before unclaiming — nothing being left to deploy means whatever that gate asked about was already promoted or abandoned by some other path, and a human running this attended is exactly the moment to clear it rather than leave it for `/lv-attend` to notice later (client-c WFI-031: an unattended dispatch kept reopening `deploy-approval` for a commit already the tip of `main`, because nothing ever told the gate the promotion had happened — this closes that gap the next time a human is actually here to answer for it):
    ```bash
    if [ "${LV_UNATTENDED:-0}" != "1" ] \
       && scripts/lv-exec.sh lv-list-gates.sh DEPLOY 2>/dev/null | grep -q "$(printf '\t')deploy-approval$(printf '\t')"; then
@@ -474,6 +485,26 @@ Before starting, confirm E2E passed on release:
     [Unattended mode](#unattended-mode). The human accepts it at `/lv-attend`, and the next
     dispatch pushes.
 
+14a. **Whenever this run pushes `main`, deploy what the push does not reach** — straight after
+    the push, from `release-branches/main`:
+    ```bash
+    scripts/lv-exec.sh lv-production-deploy.sh; echo "production-deploy exit=$?"
+    ```
+    For most projects this prints that pushing is the deploy and exits `0`: a workflow on `main`
+    does the rest. A project that sets `deploy_target` in `levain.yml` (a server no hosted runner
+    can reach) is deployed here instead: the script checks `main` is clean and pushed, runs
+    `deploy_prebuild_command`, and hands over to the pack's `production-deploy` hook.
+    - Exit `0` — say what it deployed, quoting its last line.
+    - Exit `2` — refused (`main` not pushed, dirty, or no worktree): quote it. Nothing changed.
+    - Any other exit — the deploy failed and the target kept what it ran before, if its hook
+      rolls back. **The push stands; do not revert it.** Quote the output's last lines in the
+      completion message as a failed production deploy. Unattended, open a `stuck` gate on
+      `DEPLOY` quoting them, so a human reads the failure: the outcome is recorded against this
+      commit, so no later dispatch retries it until `main` moves.
+
+    Never run it when this run did not push: an unpushed `main` is refused anyway, and a human
+    who pushes by hand runs it themselves (step 15 tells them to).
+
 15. **Unclaim, then display success:**
     ```bash
     scripts/lv-exec.sh lv-unclaim.sh DEPLOY
@@ -487,6 +518,9 @@ Before starting, confirm E2E passed on release:
     NEXT: When ready to go live, manually push main:
       git push origin main
     ```
+    When `scripts/lv-exec.sh lv-production-deploy.sh --target` prints a target, the push alone
+    deploys nothing: give the NEXT step as both commands, the push and then
+    `scripts/lv-exec.sh lv-production-deploy.sh`, and say it deploys to that target.
     Add a line saying what that push will actually do — see [Production deploy](#production-deploy-separate-step). Name the workflow if one deploys on `main`; say "runs CI only, nothing is deployed" if none does. Do not assert a production deploy without checking.
 
 ## Unattended mode
@@ -566,8 +600,8 @@ Set when `LV_UNATTENDED=1` — the daemon dispatched this run against the fixed 
   scripts/lv-exec.sh lv-promote-approval.sh push      # a human approved THIS main tip at the gate
   scripts/lv-exec.sh lv-autonomy.sh production-push   # a standing grant, pre-launch (LVI-036), or the express lane
   ```
-  Either `0` → `git push origin main` from `release-branches/main`, and say in the completion
-  message which one authorized it (quote the script's line). `lv-promote-approval.sh push` also
+  Either `0` → `git push origin main` from `release-branches/main`, then step 14a, and say in
+  the completion message which one authorized the push (quote the script's line). `lv-promote-approval.sh push` also
   answers `0` for a step-4a/step-5 approval opened with `--covers-push` whose release tip is
   exactly `main`'s code — that is the one-question deploy, and its line says so. Exit `2` means
   `main` moved since the answer — treat it as no answer.
@@ -580,7 +614,7 @@ Set when `LV_UNATTENDED=1` — the daemon dispatched this run against the fixed 
   git fetch -q origin main
   AHEAD=$(git rev-list --count origin/main..main)
   scripts/lv-exec.sh lv-gate-open.sh DEPLOY production-push \
-    "Push main $(git rev-parse --short main) to origin? $AHEAD commits not on origin/main; <what the push triggers — name the workflow, or 'CI only, nothing is deployed'>" \
+    "Push main $(git rev-parse --short main) to origin? $AHEAD commits not on origin/main; <what the push triggers — name the workflow, 'CI only, nothing is deployed', or 'then deploys to <deploy_target>' when lv-production-deploy.sh --target names one>" \
     --skill lv-deploy
   scripts/lv-exec.sh lv-unclaim.sh DEPLOY
   ```
@@ -670,6 +704,10 @@ done
 
 Then report only what is true:
 
+- **`deploy_target` is set** (`scripts/lv-exec.sh lv-production-deploy.sh --target` prints it) —
+  pushing does not deploy; step 14a does, through the pack's `production-deploy` hook. Report
+  what step 14a printed, never a workflow. A deploy workflow left on `main` in such a project
+  cannot reach the target; say so if one exists.
 - **A workflow deploys on push to `main`** — name it, and give the Logs / Live site / Health lines below.
 - **Only build/test CI runs on `main`** — say exactly that: the push runs CI, and nothing is deployed. client-c has only `build.yml`, and a user following the old wording would have believed a release was live when nothing had shipped (WFI-003).
 - **`{{production_url}}` is blank** — omit the Live site line entirely rather than rendering it empty. A blank value is a deliberate "this project has no production URL", not a missing config.

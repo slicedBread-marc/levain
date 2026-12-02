@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# kind: decide
+#
+# production-deploy <target> <worktree> — deploy `main` to a target that pushing
+# does not reach: a server no hosted CI runner can see, such as one on the
+# owner's own network. lv-production-deploy.sh calls it after `main` is pushed
+# and the project's deploy_prebuild_command has run, with <worktree> checked out
+# at that pushed `main`. What <target> means is the pack's business.
+#
+# Exit 0 when the target runs the new `main`. A target that checks health and
+# rolls back exits non-zero after rolling back. 64 means no layer deploys it.
+echo "production-deploy: nothing deploys target '${1:-}'. Add a pack with hooks/production-deploy (see lv-hook.sh --help), or clear deploy_target in levain.yml." >&2
+exit 64

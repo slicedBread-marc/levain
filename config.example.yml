@@ -200,6 +200,20 @@ project_slug: ""
 production_logs_url: ""
 production_url: ""
 
+# Where `main` is deployed, when pushing it does not do so. Blank (the usual case): a CI workflow
+# on push to main is the deploy, and the harness runs none. Set it for a target no hosted CI
+# runner can reach — a server on the owner's own network, say — and /lv-deploy step 14a runs
+# lv-production-deploy.sh after pushing main: it checks main is clean and pushed, runs
+# deploy_prebuild_command in main's worktree, then calls the `production-deploy` hook with
+# <deploy_target> <worktree>. A pack implements the hook; the library's default refuses (64).
+#   deploy_target:           a name the pack's production-deploy hook understands
+#   deploy_prebuild_command: what the project's deploy workflow ran before building
+#                            (fetching shared assets, generating files), run in main's worktree
+# Disable the project's push-to-main deploy workflow when you set deploy_target: it cannot reach
+# the target, and it would spend CI minutes failing.
+deploy_target: ""
+deploy_prebuild_command: ""
+
 # Local dev environment — auto-start on implement commits (optional).
 # If set, a 60-minute idle timer starts on every implement( commit and on manual start.
 # The environment stops automatically when the timer expires. Any commands work;
