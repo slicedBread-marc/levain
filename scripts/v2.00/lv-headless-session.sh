@@ -56,7 +56,8 @@
 #   steps[]     Run in order, across contexts. This is the whole point: the
 #               interleaving is what a two-device criterion asserts about. The
 #               action vocabulary is actions.mjs's, identical to
-#               lv-headless-eval.sh's — click, fill, press, keyboard, hover, focus, mouse, selectOption,
+#               lv-headless-eval.sh's — click, fill, press, keyboard, hover, focus, mouse,
+#               mouseDown, mouseUp, drag, touchSwipe, selectOption,
 #               check/uncheck, waitForSelector, waitForURL, waitForLoadState,
 #               wait, goto, reload, emulateMedia. A navigating click waits for the new page.
 #   A context may also carry "colorScheme", "reducedMotion", "forcedColors"

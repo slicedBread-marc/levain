@@ -172,6 +172,20 @@ body{color:#000} @media (prefers-color-scheme: dark){body{color:#fff}}
 <script>document.getElementById('rm').textContent = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduce' : 'motion';</script>
 </body></html>
 HTML
+  cat > "$TEST_DIR/www/pointer.html" <<'HTML'
+<!doctype html><html><body style="margin:0">
+<div id="pad" style="position:absolute;left:0;top:0;width:400px;height:300px;touch-action:none"></div>
+<div id="log"></div>
+<script>
+const pad = document.getElementById('pad'); window.ev = []; window.held = 0; window.kind = '';
+let downAt = 0;
+pad.addEventListener('pointerdown', e => { ev.push('down'); downAt = performance.now(); kind = e.pointerType; });
+pad.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') ev.push('move'); });
+pad.addEventListener('pointerup', e => { ev.push('up'); held = performance.now() - downAt; });
+pad.addEventListener('touchstart', () => ev.push('touchstart'));
+pad.addEventListener('touchend', () => ev.push('touchend'));
+</script></body></html>
+HTML
   cat > "$TEST_DIR/www/tall.html" <<'HTML'
 <!doctype html><html><body style="margin:0"><div style="height:2000px">tall</div></body></html>
 HTML
@@ -266,6 +280,19 @@ HTML
   DEAD=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
   r=$(run lv-headless-eval.sh "http://127.0.0.1:$DEAD/" "true")
   assert_eq "a server that is not there is ERROR"      "2" "${r%%|*}"
+
+  echo "  press, hold, drag, swipe (a client's LVI-024, LVI-025, LVI-027, LVI-028, LVI-029)"
+  P="http://127.0.0.1:$PORT/pointer.html"
+  assert_eq "mouseDown/wait/mouseUp: a press held in place, for the time asked" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$P" "ev[0] === 'down' && ev[ev.length-1] === 'up' && held >= 400 && kind === 'mouse'" '[{"type":"mouseDown","selector":"#pad"},{"type":"wait","ms":450},{"type":"mouseUp"}]')"
+  assert_eq "drag: down, the moves asked for while pressed, up" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$P" "ev[0] === 'down' && ev.filter(e => e === 'move').length >= 20 && ev[ev.length-1] === 'up'" '[{"type":"drag","from":{"selector":"#pad","offsetX":-150},"to":{"x":350,"y":150},"steps":20}]')"
+  assert_eq "drag holdMs: held before it moves" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$P" "held >= 300" '[{"type":"drag","points":[{"x":10,"y":10},{"x":100,"y":10},{"x":100,"y":100}],"steps":3,"holdMs":300}]')"
+  assert_eq "touchSwipe: touch events, pointerType touch" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$P" "ev.includes('touchstart') && ev.includes('touchend') && kind === 'touch'" '[{"type":"touchSwipe","from":{"x":200,"y":250},"to":{"x":200,"y":50}}]')"
+  r=$(run lv-headless-eval.sh "$P" "true" '[{"type":"drag"}]')
+  has "drag with no points is ERROR, naming what it needs" "$r" '^2\|ERROR drag needs "from"'
 
   echo "  navigation (LVI-043)"
   # A submit the page starts a moment after the click (a POST, then 302 to a

@@ -43,6 +43,17 @@
 #     {"type":"hover","selector":"..."}      — hover trays, tooltips, :hover
 #     {"type":"focus","selector":"..."}
 #     {"type":"mouse","x":640,"y":12}        — move the pointer to a point
+#     {"type":"mouseDown","selector":"#canvas"} / {"type":"mouseUp"}
+#                                   — press / release (at x,y or a selector's
+#                                     centre, if given). A held press is
+#                                     mouseDown, {"type":"wait","ms":1500}, mouseUp
+#     {"type":"drag","from":{"selector":"#pic","offsetX":-80},"to":{"x":600,"y":300},
+#      "steps":20,"holdMs":0,"legMs":0}
+#                                   — press, hold, move, release; "points":[...]
+#                                     for a stroke through several points
+#     {"type":"touchSwipe","from":{"x":200,"y":600},"to":{"x":200,"y":100}}
+#                                   — the same with a finger (touch events,
+#                                     pointerType touch): swipes, touch scroll
 #     {"type":"selectOption","selector":"...","value":"..."}
 #     {"type":"check","selector":"..."}  /  {"type":"uncheck",...}
 #     {"type":"waitForSelector","selector":"...","state":"visible"}

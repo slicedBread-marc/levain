@@ -11,7 +11,7 @@
 #   - Writes actions.mjs into that cache dir: a shared action-runner module
 #     (`runActions(page, actions)`) both scripts import, so the interaction
 #     vocabulary (click, fill, press, keyboard, hover, focus, mouse,
-#     selectOption, check/uncheck, waitForSelector, waitForURL,
+#     mouseDown, mouseUp, drag, touchSwipe, selectOption, check/uncheck, waitForSelector, waitForURL,
 #     waitForLoadState, wait, goto, reload, download, upload, clipboard,
 #     clipboardWrite, emulateMedia) is defined in exactly one place. A click, press,
 #     keyboard, check/uncheck or selectOption that starts a navigation waits
@@ -192,6 +192,30 @@ async function grantClipboard(page) {
   await page.bringToFront();
 }
 
+// A point a pointer step names: {x, y}, or {selector[, offsetX, offsetY]} —
+// the element's centre in the viewport, moved by the offsets.
+async function point(page, spec, timeout) {
+  if (spec && spec.selector) {
+    const el = await page.waitForSelector(spec.selector, { state: 'visible', timeout });
+    const box = await el.boundingBox();
+    if (!box) throw new Error(`${spec.selector} has no box to point at`);
+    return { x: box.x + box.width / 2 + (spec.offsetX || 0), y: box.y + box.height / 2 + (spec.offsetY || 0) };
+  }
+  if (!spec || typeof spec.x !== 'number' || typeof spec.y !== 'number') {
+    throw new Error('a point needs numeric x and y, or a selector');
+  }
+  return { x: spec.x, y: spec.y };
+}
+
+// drag/touchSwipe: "points" (an array of points), else "from" then "to".
+async function dragPoints(page, step, timeout) {
+  const specs = Array.isArray(step.points) ? step.points : [step.from, step.to].filter(Boolean);
+  if (specs.length === 0) throw new Error(`${step.type} needs "from" (and "to") or "points"`);
+  const pts = [];
+  for (const s of specs) pts.push(await point(page, s, timeout));
+  return pts;
+}
+
 export async function runActions(page, actions) {
   // Granted before the first step, not at the clipboard step: the page's own
   // "Copy" button calls writeText, and without the permission that write
@@ -238,6 +262,73 @@ async function runStep(page, step, timeout) {
       case 'mouse':
         await page.mouse.move(step.x, step.y);
         break;
+      // A press, a held press and a drag. 'mouse' only ever moved the pointer,
+      // so a hold-to-grow brush, a painted stroke or a drag across a picture
+      // could not be reached and every such criterion went to a human (a
+      // client's LVI-025, LVI-027, LVI-028, LVI-029). A point is {x, y} or
+      // {selector[, offsetX, offsetY]} (the element's centre, offset in px).
+      case 'mouseDown': {
+        if (step.selector || step.x !== undefined) {
+          const p = await point(page, step, timeout);
+          await page.mouse.move(p.x, p.y);
+        }
+        await page.mouse.down({ button: step.button || 'left' });
+        break;
+      }
+      case 'mouseUp': {
+        if (step.selector || step.x !== undefined) {
+          const p = await point(page, step, timeout);
+          await page.mouse.move(p.x, p.y);
+        }
+        await page.mouse.up({ button: step.button || 'left' });
+        break;
+      }
+      case 'drag': {
+        // Press at the first point, hold holdMs, move through every point in
+        // `steps` moves per leg (each leg lasting legMs, if given), release.
+        // A press held without moving is a drag of one point.
+        const pts = await dragPoints(page, step, timeout);
+        const steps = Math.max(1, step.steps ?? 10);
+        await page.mouse.move(pts[0].x, pts[0].y);
+        await page.mouse.down({ button: step.button || 'left' });
+        if (step.holdMs) await page.waitForTimeout(step.holdMs);
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], b = pts[i];
+          for (let k = 1; k <= steps; k++) {
+            await page.mouse.move(a.x + (b.x - a.x) * k / steps, a.y + (b.y - a.y) * k / steps);
+            if (step.legMs) await page.waitForTimeout(step.legMs / steps);
+          }
+        }
+        await page.mouse.up({ button: step.button || 'left' });
+        break;
+      }
+      case 'touchSwipe': {
+        // A finger, not a mouse: touchstart/move/end (and pointerType
+        // "touch") through CDP, which is what scroll-by-touch and swipe
+        // handlers listen for. Same points as drag (a client's LVI-024).
+        const pts = await dragPoints(page, step, timeout);
+        const steps = Math.max(1, step.steps ?? 10);
+        const cdp = await page.context().newCDPSession(page);
+        try {
+          await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+          const touch = (type, p) => cdp.send('Input.dispatchTouchEvent', {
+            type, touchPoints: type === 'touchEnd' ? [] : [{ x: p.x, y: p.y }],
+          });
+          await touch('touchStart', pts[0]);
+          if (step.holdMs) await page.waitForTimeout(step.holdMs);
+          for (let i = 1; i < pts.length; i++) {
+            const a = pts[i - 1], b = pts[i];
+            for (let k = 1; k <= steps; k++) {
+              await touch('touchMove', { x: a.x + (b.x - a.x) * k / steps, y: a.y + (b.y - a.y) * k / steps });
+              if (step.legMs) await page.waitForTimeout(step.legMs / steps);
+            }
+          }
+          await touch('touchEnd', pts[pts.length - 1]);
+        } finally {
+          await cdp.detach().catch(() => {});
+        }
+        break;
+      }
       case 'selectOption':
         await page.selectOption(step.selector, step.value, { timeout });
         break;
