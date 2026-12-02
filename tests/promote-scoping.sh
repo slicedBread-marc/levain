@@ -289,6 +289,30 @@ echo later >> "$TEST_DIR/wt-main/log.txt"
 git -C "$TEST_DIR/wt-main" commit -qam "a newer promotion"
 assert_eq "a new main tip is a new question" "DEPLOY" "$("$SCRIPTS/lv-list-deploy.sh" 2>/dev/null)"
 
+# A client's LVI-019: a withdrawal's resolution described its own day ("1/4
+# production-push today") and was quoted days later as if it were live.
+"$SCRIPTS/lv-gate-open.sh" DEPLOY production-push "push the newer main?" >/dev/null 2>&1
+LV_UNATTENDED=1 "$SCRIPTS/lv-gate-close.sh" DEPLOY "standing grant (1/4 production-push today)" --withdraw >/dev/null 2>&1; rc=$?
+assert_eq "an unattended worker may withdraw the push gate" "0" "$rc"
+out=$("$SCRIPTS/lv-promote-approval.sh" push 2>&1); rc=$?
+assert_eq "a withdrawn push gate → not authorized" "1" "$rc"
+case "$out" in
+  *"withdrawn"*"never answered"*) ok "it says the last gate was withdrawn, not answered" ;;
+  *) bad "it says the last gate was withdrawn, not answered" "got: $out" ;;
+esac
+case "$out" in
+  *"1/4 production-push today"*) bad "a withdrawal's stale count is not quoted as live" "got: $out" ;;
+  *) ok "a withdrawal's stale count is not quoted as live" ;;
+esac
+"$SCRIPTS/lv-gate-open.sh" DEPLOY production-push "push the newer main??" >/dev/null 2>&1
+out=$(LV_UNATTENDED=1 "$SCRIPTS/lv-gate-close.sh" DEPLOY "wrong" 2>&1); rc=$?
+assert_eq "an unattended close with no basis is still refused" "4" "$rc"
+case "$out" in
+  *"--requestion"*"--withdraw"*) ok "and the refusal names --requestion and --withdraw" ;;
+  *) bad "and the refusal names --requestion and --withdraw" "got: $out" ;;
+esac
+LV_UNATTENDED=1 "$SCRIPTS/lv-gate-close.sh" DEPLOY "moot" --withdraw >/dev/null 2>&1
+
 git -C "$TEST_DIR/wt-main" push -q origin main
 git -C "$CLIENT" fetch -q origin
 assert_eq "pushed → nothing left to deploy" "" "$("$SCRIPTS/lv-list-deploy.sh" 2>/dev/null)"

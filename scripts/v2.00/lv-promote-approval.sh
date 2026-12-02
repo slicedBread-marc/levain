@@ -146,7 +146,14 @@ resolved_basis=$(wf_gate_field "$record" GATE_RESOLVED_BASIS)
 approved_tip=$(wf_gate_field "$record" GATE_PROMOTE_TIP)
 
 if [ "$decision" != "approve" ]; then
-  if [ -n "$decision" ]; then
+  if [ "$(wf_gate_field "$record" GATE_WITHDRAWN)" = "true" ]; then
+    # A withdrawal is not an answer, and its resolution is prose written for the
+    # day it was withdrawn. Quoting it read as a live state: a client's LVI-019
+    # saw "standing grant ... (1/4 production-push today)" from a
+    # withdrawal three days old while lv-autonomy.sh said the ceiling was spent.
+    say "$id: the last '$gate' was withdrawn${resolved_at:+ at $resolved_at} as moot, never answered — not authorized."
+    say "  Its resolution is not quoted: it described that day. lv-autonomy.sh answers for a standing grant now."
+  elif [ -n "$decision" ]; then
     say "$id: '$gate' was answered '$decision'${resolved_at:+ at $resolved_at} — not authorized."
   else
     # The common case for a record written before --decision existed, and for a

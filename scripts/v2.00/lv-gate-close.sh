@@ -526,6 +526,9 @@ if [ "${LV_UNATTENDED:-0}" = "1" ] && ! $withdraw; then
     echo "  Leave the gate open and exit 0; /lv-attend is where this gets answered." >&2
     echo "  If a decision of record DOES exist, name it: --basis verdict | config |" >&2
     echo "  autonomy | human:<commit-sha or file path> | pre-launch" >&2
+    echo "  A question that was itself wrong is not answered either: lv-gate-open.sh <id> <gate>" >&2
+    echo "  \"<text>\" --requestion rewords it, and --withdraw \"<why>\" here removes one that went" >&2
+    echo "  moot (a client's LVI-019)." >&2
     wf_event gate-close-refused "$id" "$gate_name: ${basis:-no --basis} — $1"
     exit 4
   }
