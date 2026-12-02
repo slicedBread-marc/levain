@@ -382,8 +382,11 @@ if [ "$ROLE" = "coordinator" ]; then
     # a pipeline script sitting on a coordinator's disk looks current, is on
     # PATH-adjacent disk, and the only reason to withhold it is that running it
     # here is a bad idea — the same argument install.sh already makes for
-    # pruning stale scripts out of a client.
-    COORD_SCRIPTS="lv-orch-lib.sh lv-lock.sh lv-ids.sh lv-dep-notify.sh lv-dep-bug.sh lv-issue.sh lv-hook.sh lv-rack.sh lv-direct.sh lv-bug-group.sh lv-library-sweep.sh lv-guard-baseline.sh"
+    # pruning stale scripts out of a client. lv-commit.sh is a filing path's
+    # dependency: lv-issue.sh commits WORKFLOW-ISSUES.md through it, and without
+    # it every coordinator filing was left uncommitted (the coordinator's
+    # LVI-067, LVI-069).
+    COORD_SCRIPTS="lv-orch-lib.sh lv-lock.sh lv-ids.sh lv-commit.sh lv-dep-notify.sh lv-dep-bug.sh lv-issue.sh lv-hook.sh lv-rack.sh lv-direct.sh lv-bug-group.sh lv-library-sweep.sh lv-guard-baseline.sh"
 
     echo "Installing scripts..."
     # Built into a staging directory nothing resolves, then published and

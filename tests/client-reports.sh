@@ -1843,7 +1843,7 @@ coord_scripts=$(ls "$(live_script_dir "$COORD")" | sort | tr '\n' ' ')
 # lv-hook.sh and its defaults are in the slice: a coordinator reaches the
 # owner's packs (registry, activity log) through them too (LVI-013).
 assert_eq "scripts/ is pruned to the filing slice" \
-  "hooks.default lv-bug-group.sh lv-dep-bug.sh lv-dep-notify.sh lv-direct.sh lv-guard-baseline.sh lv-hook.sh lv-ids.sh lv-issue.sh lv-library-sweep.sh lv-lock.sh lv-orch-lib.sh lv-rack.sh " "$coord_scripts"
+  "hooks.default lv-bug-group.sh lv-commit.sh lv-dep-bug.sh lv-dep-notify.sh lv-direct.sh lv-guard-baseline.sh lv-hook.sh lv-ids.sh lv-issue.sh lv-library-sweep.sh lv-lock.sh lv-orch-lib.sh lv-rack.sh " "$coord_scripts"
 assert_eq "lv-implement's scripts are not installed" "true" \
   "$([ -f "$(live_script_dir "$COORD")/lv-worktree-sparse.sh" ] && echo false || echo true)"
 
@@ -6174,6 +6174,18 @@ mkdir -p "$COORDIG/.claude/orchestrator"
 touch "$COORDIG/.claude/orchestrator/events.log"
 assert_eq "so a coordinator's git status stays clean after filing" "" \
   "$(cd "$COORDIG" && git status --porcelain | grep 'orchestrator' || true)"
+
+# lv-issue.sh commits WORKFLOW-ISSUES.md through lv-commit.sh, which the
+# coordinator slice did not ship: every filing there failed "lv-commit.sh: No
+# such file or directory" and was left uncommitted (the coordinator's LVI-067,
+# LVI-069).
+(cd "$COORDIG" && git add -A && git commit -q -m post-install) >/dev/null 2>&1
+coordig_issue=$(cd "$COORDIG" && scripts/lv-exec.sh lv-issue.sh --source lv-issue \
+  --expected "a coordinator filing is committed" --actual "it was not" 2>&1)
+assert_eq "a coordinator's lv-issue.sh filing does not fail on a missing lv-commit.sh" "" \
+  "$(printf '%s' "$coordig_issue" | grep -E 'No such file|not committed' || true)"
+assert_eq "and WORKFLOW-ISSUES.md is committed, not left dirty" "" \
+  "$(cd "$COORDIG" && git status --porcelain -- WORKFLOW-ISSUES.md)"
 
 # --stop-daemons returned, and the terminal hung anyway. `( cd … && nohup
 # daemon >>log 2>&1 & )` does not detach: the forked subshell lingers for the
