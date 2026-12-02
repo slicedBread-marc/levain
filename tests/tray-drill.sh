@@ -275,7 +275,11 @@ rm -rf .claude/orchestrator/claims
 echo "release row: only complete plans"
 git branch -f release HEAD >/dev/null 2>&1
 git checkout -q -b develop 2>/dev/null || git checkout -q develop
-git commit -q --allow-empty -m "implement(PLN-001-alpha): step 1"
+# work <file> <subject> — a commit that changes code, as a plan's implement
+# commits do; bookkeeping (plans/, bugs/) is never work (a client's LVI-071).
+work() { mkdir -p "$(dirname "$1")"; echo "$RANDOM" >> "$1"; git add "$1"; git commit -q -m "$2"; }
+work src/alpha.txt "implement(PLN-001-alpha): step 1"
+work src/beta.txt "implement(PLN-002-beta): step 1"
 git commit -q --allow-empty -m "test(PLN-002-beta): complete"
 rel=$("$DRILL" row release 2>/dev/null || true)
 assert_contains "the complete plan is listed" "$rel" "PLN-002"
@@ -283,6 +287,26 @@ case "$rel" in *PLN-001*) fail "an active plan's bookkeeping commit is not liste
   *) pass "an active plan's bookkeeping commit is not listed" ;; esac
 fields=$("$REPO_ROOT/scripts/v2.00/lv-tray.sh" --fields 2>/dev/null || true)
 assert_contains "and the board counts the same one" "$fields" "$(printf '\trelease_pending=1\t')"
+
+# ── A plan whose work reached <to> drops off, whatever bookkeeping names it
+# (a client's LVI-071): PLN-002's PR carried its implement commit to release;
+# its develop merge, its test/complete and bug-close commits, and a later
+# plan's spec commit that mentions it, are still only on develop.
+echo "release row: a plan whose work is already on release drops off"
+git checkout -q release
+git merge -q --no-ff -m "Merge pull request #1 from feature/PLN-002-beta" develop~1 2>/dev/null
+git checkout -q develop
+git commit -q --allow-empty -m "Merge branch feature/PLN-002-beta into develop"
+mkdir -p bugs/closed plans/PLN-002-beta; echo x > bugs/closed/BUG-002.md; echo y >> plans/PLN-002-beta/progress.md
+git add bugs plans/PLN-002-beta; git commit -q -m "bug(BUG-002): closed — fixed by PLN-002"
+work plans/PLN-001-alpha/plan.md "spec(PLN-001-alpha): PLN-002 still not on main; stays draft"
+work src/gamma.txt "fix(rack): follow-up to PLN-002"
+rel=$("$DRILL" row release 2>/dev/null || true)
+case "$rel" in *PLN-002*) fail "a plan whose work is on release is not listed" "$rel" ;;
+  *) pass "a plan whose work is on release is not listed" ;; esac
+work src/beta.txt "fix: PLN-002 a late fix on develop"
+rel=$("$DRILL" row release 2>/dev/null || true)
+assert_contains "new work for it lists it again" "$rel" "PLN-002"
 git checkout -q - 2>/dev/null || true
 
 echo

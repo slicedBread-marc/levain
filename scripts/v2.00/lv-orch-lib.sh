@@ -132,17 +132,39 @@ wf_registry_rows() {
 # RELEASE row listed a plan in accept, one in verify and one in ready beside
 # the one that could be released (the coordinator's LVI-056). lv-tray.sh counts
 # these and lv-tray-drill.sh lists them, so both ask here and cannot disagree.
+#
+# And the scan only counts a plan's WORK (a client's LVI-071). A plan whose PR
+# carried it to main kept showing on the release row, then the deploy row, for
+# one more cycle, because the commits naming it that never travel with the PR —
+# "Merge branch feature/PLN-172 into develop", "test(PLN-172): complete",
+# "bug(BUG-172): closed — fixed by PLN-172", and a later plan's spec commits
+# that mention it in passing — were still on <from> and not on <to>. So a
+# commit counts only when it is not a merge and changes something outside
+# plans/ and bugs/ (bookkeeping is never anything else), and when its subject
+# opens with `type(scope):` only an ID inside the scope is its plan — so
+# `fix(rack): follow-up to PLN-172` is a mention, `fix: PLN-172 …` is not.
 wf_promotable_plans() {
   local root="$1" from="$2" to="$3" reg="${4:-$1/plans/REGISTRY.md}"
   awk -v re="($LV_PLN_RE)-[0-9]+" '
-    FILENAME == ARGV[1] { split($0, f, sprintf("%c", 31)); if (f[3] == "complete") done[f[1]] = 1; next }
-    {
-      while (match($0, re)) {
-        k = substr($0, RSTART, RLENGTH)
-        if ((k in done) && !(k in seen)) { seen[k] = 1; print k }
-        $0 = substr($0, RSTART + RLENGTH)
+    function flush(   s, k) {
+      if (subj != "" && work) {
+        s = subj
+        if (match(s, /^[A-Za-z][A-Za-z0-9_-]*\([^)]*\)!?:/)) s = substr(s, 1, RLENGTH)
+        while (match(s, re)) {
+          k = substr(s, RSTART, RLENGTH)
+          if ((k in done) && !(k in seen)) { seen[k] = 1; print k }
+          s = substr(s, RSTART + RLENGTH)
+        }
       }
-    }' <(wf_registry_rows "$reg") <(git -C "$root" log --format=%s "$from" --not "$to" 2>/dev/null) | sort
+      subj = ""; work = 0
+    }
+    FILENAME == ARGV[1] { split($0, f, sprintf("%c", 31)); if (f[3] == "complete") done[f[1]] = 1; next }
+    /^\036/ { flush(); subj = substr($0, 2); next }
+    $0 == "" { next }
+    $0 !~ /^(plans|bugs)\// { work = 1 }
+    END { flush() }
+  ' <(wf_registry_rows "$reg") \
+    <(git -C "$root" log --no-merges --format=%x1e%s --name-only "$from" --not "$to" 2>/dev/null) | sort
 }
 
 # wf_registry_field <id> <column> [registry-path]
