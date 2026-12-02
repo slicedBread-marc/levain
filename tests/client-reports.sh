@@ -6942,6 +6942,23 @@ assert_eq "a bullet restating its own table row is not a second row (per-plan)" 
   "$("$SCRIPT_DIR/lv-test-id-next.sh" --scope per-plan --plan PLN-016 --verify T83-T85 >/dev/null 2>&1; echo $?)"
 rm -rf plans/PLN-016-surface-run
 
+# A client's LVI-031/032: an amendment wrote `- **Test (new):** T90`, and the
+# landed test was named `Suite.T90_Explanation_stays_open`. Neither was read,
+# so T90 was handed to a second plan and --verify called it free.
+mkdir -p plans/PLN-018-labelled
+printf '# PLN-018\n\n## Amendments\n\n### A-1\n\n- **Test (new):** T90 — the explanation stays open.\n- **Test:** see T99 for the old path.\n' \
+  > plans/PLN-018-labelled/plan.md
+eval "$(id_next)"
+assert_eq "a labelled amendment bullet reserves its id (LVI-031)" "90" "$TEST_ID_HIGHEST"
+assert_eq "--verify refuses it (LVI-032)" "3" \
+  "$("$SCRIPT_DIR/lv-test-id-next.sh" --verify T90-T90 >/dev/null 2>&1; echo $?)"
+rm -rf plans/PLN-018-labelled
+mkdir -p tests/Testing
+printf 'public void T91_Explanation_stays_open() {}\n' > tests/Testing/TrainingTests.cs
+eval "$(id_next)"
+assert_eq "a landed test named T91_Something is seen (LVI-031)" "91" "$TEST_ID_HIGHEST"
+rm -rf tests/Testing
+
 # A project with no test ids at all starts at 1 rather than erroring.
 rm -rf tests plans/PLN-010-mock-record-and-thread plans/PLN-009-idea-threads
 eval "$(id_next)"

@@ -182,6 +182,11 @@ plan_ids() {
       item = $0
       sub(/^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]+/, "", item)
       item = unmark(item)
+      # A labelled item — `- **Test (new):** T827 …` — opens with the id once
+      # its label is read past. That was prose, so PLN-157 was handed T827,
+      # which the A-1 of another plan held and had already landed (a client
+      # LVI-031/032). Only a `Test` label: any other label is a reference.
+      sub(/^[Tt]ests?([[:space:]]*\([^)]*\))?[[:space:]]*:[[:space:]]*/, "", item)
       if (match(item, "^" px "[0-9]+") && substr(item, RLENGTH + 1, 1) !~ /[[:alnum:]-]/) {
         id = substr(item, 1, RLENGTH)
         if (!(id in bullet)) { bullet[id] = 1; order[++nb] = id }
@@ -208,6 +213,11 @@ ids_found() {
   # `--test-name-pattern '^T75:'`, a `describe('T75: …')`, a filename.
   if [ -d "$test_dir" ]; then
     grep -rIoHE "\\b${prefix}[0-9]+\\b" "$test_dir" 2>/dev/null || true
+    # A method named for its id — `T827_Explanation_stays_open` — has no word
+    # boundary after the digits (`_` is a word character), so the line above
+    # never saw it and a landed test's id was handed out again (a client's
+    # LVI-031). The underscore is the separator such names use.
+    { grep -rIoHE "\\b${prefix}[0-9]+_" "$test_dir" 2>/dev/null || true; } | sed 's/_$//'
     # A file named for its id carries it whether or not the text repeats it.
     find "$test_dir" -type f 2>/dev/null \
       | grep -E "/${prefix}[0-9]+[^/]*$" \
