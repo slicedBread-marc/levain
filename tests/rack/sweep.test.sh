@@ -209,8 +209,8 @@ has "and it says how to answer" "$out" "Answer under the **Sweep:** line"
 case "$out" in *"LVI-002  gamma  left"*) bad "a not-library issue is not a decision" ;; *) ok "a not-library issue is not a decision" ;; esac
 # LVI-065: a on the decide screen opens a Claude session in the coordinator on
 # a first message carrying each question, its file and how to write the answer.
-mkdir -p "$FIX/coord"
-paths=("$FIX/coord")
+mkdir -p "$FIX/coord" "$FIX/coord-home"
+paths=("$FIX/coord"); saved_coord="$COORD_DIR"; COORD_DIR="$FIX/coord-home"
 cat > "$FIX/fake-claude" <<STUB
 #!/usr/bin/env bash
 pwd -P > "$FIX/decide.cwd"; printf '%s' "\$1" > "$FIX/decide.msg"; printf '%s' "\$*" > "$FIX/decide.argv"
@@ -218,7 +218,7 @@ STUB
 chmod +x "$FIX/fake-claude"
 printf 'a ' | LV_ATTEND_CMD="$FIX/fake-claude" decide_screen > "$FIX/decide.out" 2>&1
 has "the decide screen offers a" "$(cat "$FIX/decide.out")" "answer them in a Claude session"
-ck "a opens the session in the coordinator" "$(cat "$FIX/decide.cwd" 2>/dev/null)" "$(cd "$COORD_DIR" && pwd -P)"
+ck "a opens the session in the coordinator" "$(cat "$FIX/decide.cwd" 2>/dev/null)" "$FIX/coord-home"
 msg=$(cat "$FIX/decide.msg" 2>/dev/null)
 has "its first message names the issue and client" "$msg" "- LVI-041, client coord, in $FIX/coord/WORKFLOW-ISSUES.md"
 has "and the sweep's question" "$msg" "The sweep's question (left 2026-11-16): Which?"
@@ -227,6 +227,7 @@ case "$msg" in *LVI-002*) bad "a not-library issue is not put to the operator" ;
 has "the session is told it is temporary" "$(cat "$FIX/decide.argv" 2>/dev/null)" "you are TEMPORARY"
 paths=()
 has "a client the board does not list points at the registry" "$(decide_prompt)" "(not on the board: find coord in the library's project registry"
+COORD_DIR="$saved_coord"
 out=$(LV_SWEEP_STATE="$STATE" LV_LIBRARY_DIR="$LIB" LV_RACK_LIB= bash "$BOARD" --decide 2>&1)
 has "--decide prints the same listing" "$out" "DECIDE  1 issue(s)"
 has "with the question" "$out" "Which?"
