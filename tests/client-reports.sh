@@ -3921,6 +3921,26 @@ cat > plans/PLN-940-wrapped/findings.md << 'FEOF'
 FEOF
 assert_eq "an indented checkbox does not un-tag its parent" "clean" \
   "$("$SCRIPT_DIR/lv-findings-route.sh" plans/PLN-940-wrapped 2>/dev/null)"
+
+# Nor does a plain sub-bullet: a note nested under a tagged finding is a child,
+# not more of its text. Folded on, it pushed MANUAL-TEST off the end of the
+# line and the plan routed to an implementer with nothing to build (a client's
+# LVI-038). A finding wrapped BEFORE its child still folds.
+cat > plans/PLN-940-wrapped/findings.md << 'FEOF'
+- [ ] **Manual**: the print preview still needs human eyes on an iPad
+  after the acceptance amendment. ← MANUAL-TEST
+  - Spec (A-1, 2026-12-01): the amendment moved this criterion to eyes:blocking
+  and nothing else changed.
+FEOF
+assert_eq "a nested sub-bullet does not un-tag its parent" "clean" \
+  "$("$SCRIPT_DIR/lv-findings-route.sh" plans/PLN-940-wrapped 2>/dev/null)"
+cat > plans/PLN-940-wrapped/findings.md << 'FEOF'
+- [ ] **Design**: users expect a different flow, and the plan cannot absorb
+  that without a respec. ← ESCALATED
+  1. see the interview notes
+FEOF
+assert_eq "nor a numbered one, and the tag still escalates" "escalated" \
+  "$("$SCRIPT_DIR/lv-findings-route.sh" plans/PLN-940-wrapped 2>/dev/null)"
 rm -rf plans/PLN-940-wrapped
 
 # ═══════════════════════════════════════════════════════════════════════

@@ -758,10 +758,17 @@ wf_step_counts() {
 # through to the unreviewed branch — the plan disappears from the spec role
 # entirely while still holding unchecked findings, and a plan can only leave
 # `draft` through a spec run (client-d WFI-031).
+#
+# An indented NON-checkbox list item is a child of the finding, not more of its
+# text: from it to the end of the block nothing more is appended. A note nested
+# under a tagged finding (`  - Spec (A-1): ...`) was folded onto it, the tag no
+# longer ended the line, and a MANUAL-TEST finding routed the plan to `active`
+# (a client's LVI-038). The finding's own wrapped lines before the child still
+# fold, so a hard-wrapped tag is still read.
 wf_findings_flat() {
   [ -f "$1" ] || return 0
   awk '
-    function flush() { if (open) { print buf; open = 0; buf = "" } }
+    function flush() { if (open) { print buf; open = 0; buf = "" } nested = 0 }
     /^[[:space:]]*-[[:space:]]*\[[ xX]\]/ {
       flush()
       if ($0 ~ /^- \[[ xX]\]/) { buf = $0; open = 1 }
@@ -769,8 +776,9 @@ wf_findings_flat() {
     }
     /^[[:space:]]*#{1,6}[[:space:]]/ { flush(); next }
     /^[[:space:]]*$/ { flush(); next }
+    /^[[:space:]]+([-*+]|[0-9]+[.)])[[:space:]]/ { nested = 1; next }
     {
-      if (!open) next
+      if (!open || nested) next
       line = $0
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
       if (line != "") buf = buf " " line
