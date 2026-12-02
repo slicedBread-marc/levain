@@ -55,7 +55,13 @@ while IFS=$'\t' read -r id slug _state; do
   # drops prose, globs, and paths belonging to another repo.
   # `|| true` is load-bearing under pipefail: a plan that cites nothing must
   # not abort the sweep over the rest of the closure.
-  { grep -oE '[A-Za-z0-9_][A-Za-z0-9_./-]*\.(md|markdown|adoc|rst)' "$plan_file" 2>/dev/null || true; } \
+  #
+  # `## Consistency` is left out: it is this pass's own record, and it names the
+  # docs a pass left alone ("cited by PLN-144 alone, not compared"). Read back
+  # as citations, those names made every other plan in the closure "cite" them
+  # on the next pass, solely because of the record (a client's LVI-030).
+  { awk '/^## /{ skip = ($0 ~ /^## Consistency([ \t]|$)/) } !skip' "$plan_file" 2>/dev/null \
+    | grep -oE '[A-Za-z0-9_][A-Za-z0-9_./-]*\.(md|markdown|adoc|rst)' || true; } \
   | sort -u \
   | while IFS= read -r path; do
       case "$path" in

@@ -843,6 +843,21 @@ assert_eq "a cited path that does not exist is dropped" "false" \
 assert_eq "a plan citing nothing is not an error" "0" \
   "$("$SCRIPT_DIR/lv-list-cited-docs.sh" PLN-140 >/dev/null 2>&1; echo $?)"
 
+# A client's LVI-030: the pass's own record names the docs it left alone
+# ("cited by PLN-141 alone, not compared"). Read back as a citation, that
+# record made PLN-140 cite docs it never named, on every pass after the first.
+touch docs/plan/reference/30-rounds.md
+printf '# PLN-140\n\n## Goal\nStore.\n\n## Consistency\n- docs/plan/reference/30-rounds.md cited by PLN-141 alone, not compared.\n' \
+  > plans/PLN-140-store/plan.md
+assert_eq "a doc named only in the ## Consistency record is not a citation" "" \
+  "$("$SCRIPT_DIR/lv-list-cited-docs.sh" PLN-140 2>/dev/null)"
+printf '# PLN-140\n\n## Goal\nStore.\n\n## Consistency\n- clean.\n\n## Notes\nSee docs/plan/reference/30-rounds.md.\n' \
+  > plans/PLN-140-store/plan.md
+assert_eq "and a section after it is read again" "docs/plan/reference/30-rounds.md	PLN-140" \
+  "$("$SCRIPT_DIR/lv-list-cited-docs.sh" PLN-140 2>/dev/null)"
+rm -f docs/plan/reference/30-rounds.md
+git checkout -q -- plans/PLN-140-store/plan.md 2>/dev/null || rm -f plans/PLN-140-store/plan.md
+
 # A mutual Deps pair must terminate rather than loop forever.
 registry_add_row PLN-143 loop-a ready — — PLN-144
 registry_add_row PLN-144 loop-b ready — — PLN-143
