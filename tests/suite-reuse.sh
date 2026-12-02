@@ -264,6 +264,19 @@ log=$(printf '%s' "$out" | sed -n 's/^SUITE_LOG=//p' | tail -1)
 "$SD/lv-deploy-suite-memo.sh" --fail "T.B.One, 1 of 5" --log "$log" >/dev/null 2>&1; rc=$?
 assert_eq "…and a real red run is recorded by the deploy memo" 0 "$rc"
 
+section "Unattended implement and verify wait for a long suite instead of one capped call (LVI-035)"
+# A client's PLN-160: lv-implement step 18 said to run the suite in ONE
+# foreground call; under load it ran past the Bash tool's 600s ceiling, was
+# backgrounded and stopped, and left no receipt. Verify hit the same ceiling.
+IMPL="$REPO_ROOT/skills/lv-implement/SKILL.md"
+VER="$REPO_ROOT/skills/lv-verify/SKILL.md"
+step18=$(awk '/^18\. \*\*Run build and tests/,/^19\. /' "$IMPL")
+has "implement step 18 starts the suite detached when unattended" "$step18" 'add `--detach` to the command above'
+has "…and collects it with the lv-suite-wait.sh loop" "$step18" 'lv-suite-wait\.sh <SUITE_HANDLE>'
+hasnt "…no longer says to run it in one foreground call" "$step18" 'run it yourself, in the foreground, and read the'
+has "verify's full-suite fallback is detached too" "$(cat "$VER")" 'verify-PLN-NNN --build --exclude-e2e --reuse --detach'
+has "…and waited on until it is not 3" "$(cat "$VER")" 'Exit 3 means STILL RUNNING'
+
 echo ""
 echo "suite-reuse: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

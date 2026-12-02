@@ -30,7 +30,7 @@ This skill is **always** unattended. Unlike `lv-spec`, `lv-implement` and `lv-te
 | Exit | The plan needs a decision no finding can express | **[GATE]** | Park it and exit cleanly rather than guessing:<br>`scripts/lv-exec.sh lv-gate-open.sh <PLN-ID> needs-input "<question>" --skill lv-verify --recommend "<your answer>"`<br>When your answer is to hold this plan until another plan lands, also pass `--hold-until <that PLN-ID>`. The answer then goes into Deps, so the plan is not dispatched to verify again before that plan completes. Without it, a client's PLN-143 asked and answered the same hold three times in four minutes (LVI-064) |
 
 4. **Never guess.** Anything not covered above is a [GATE] with gate name `needs-input`.
-5. **Never leave work running when you stop.** Run the build and the test suite in the **foreground** and read their output — never `&`, never a backgrounded Bash call, never "I'll collect this later". There is no later: your session ends when you stop producing output, and anything still running is killed with nothing recorded.
+5. **Never leave work running when you stop.** Run the build and the test suite in the **foreground** and read their output — never `&`, never a backgrounded Bash call, never "I'll collect this later". There is no later: your session ends when you stop producing output, and anything still running is killed with nothing recorded. The one sanctioned wait is the full-suite fallback's `lv-suite-run.sh --detach` collected by an `lv-suite-wait.sh` loop in the build+test agent's prompt: every call in it is a foreground call, and the loop does not end until the verdict is in (LVI-035).
 
    client-e's PLN-100 verify worker exited rc=0 after six minutes having written two lines — a permission warning, then *"Waiting for the background test run to complete."* It was still waiting. `findings.md` was never written, REGISTRY still read `verify`, and the plan sat in a state whose only owner is you (WFI-012).
 
@@ -151,14 +151,21 @@ Agent(model: haiku, prompt: "In feature-branches/PLN-NNN-<slug>/, run these ONE 
   2. Then the test command, tee'd to a log: append ` 2>&1 | tee /tmp/wf-tests-PLN-NNN.log` to
      whichever command you run.
   If TEST_ARGS is non-empty: `eval \"{{test_command}} $TEST_ARGS < /dev/null\"`
-  Otherwise (full-suite fallback) do NOT run steps 1 and 2 separately — run ONE command, which
-  builds and then tests, sequentially:
-    `../../scripts/lv-exec.sh lv-suite-run.sh --label verify-PLN-NNN --build --exclude-e2e --reuse 2>&1 | tee /tmp/wf-tests-PLN-NNN.log`
-  and quote its SUITE_CMD=, SUITE_LOG= and SUITE_RESULT= lines verbatim. If SUITE_RESULT says
+  Otherwise (full-suite fallback) do NOT run steps 1 and 2 separately — start ONE detached run,
+  which builds and then tests, sequentially, and returns at once with SUITE_HANDLE=<path>:
+    `../../scripts/lv-exec.sh lv-suite-run.sh --label verify-PLN-NNN --build --exclude-e2e --reuse --detach`
+  then collect it, each call its own foreground Bash call:
+    `../../scripts/lv-exec.sh lv-suite-wait.sh <SUITE_HANDLE>`
+  Exit 3 means STILL RUNNING: call it again with the same handle until it exits 0 or 1. A single
+  foreground suite call is killed at the 600-second Bash ceiling, and a full suite under load
+  outlasts it (a client's LVI-035). Once it exits 0 or 1, `cp <SUITE_HANDLE> /tmp/wf-tests-PLN-NNN.log`
+  — the handle IS the full output — and read the counts from it.
+  Quote the SUITE_CMD=, SUITE_LOG= and SUITE_RESULT= lines verbatim. If SUITE_RESULT says
   'reused', the suite was not run now: read the counts and any failure lines from the log named
   in SUITE_REUSED_FROM=, and say 'reused from <that log>' in your report.
   The `< /dev/null` is not optional: a single test that reads stdin blocks forever without it (WFI-240).
-  RUN IT IN THE FOREGROUND, in ONE Bash call, with an explicit generous timeout
+  RUN IT IN THE FOREGROUND, in ONE Bash call (the detached fallback above: each
+  lv-suite-wait.sh call in the foreground), with an explicit generous timeout
   (timeout: 600000). Do not use run_in_background. Do not use Monitor. Do not
   poll a log file and do not start something you intend to check on later —
   there is no later, and the runner is killed unread the moment you stop. Do not

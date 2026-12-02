@@ -38,7 +38,14 @@ Rules, in force for the whole session:
    spent, plan parked `stuck` — for a step whose only problem was that it takes
    longer than one turn (WFI-114).
 
-   A step that genuinely cannot finish inside one foreground call — three
+   **The suite is the one long job with a sanctioned wait:** step 18 starts it
+   with `lv-suite-run.sh --detach` and collects it with `lv-suite-wait.sh`,
+   calling that again on exit 3. Each call is a foreground command under the
+   600-second Bash ceiling, and the loop keeps the session alive. A single
+   foreground suite call is killed at 600s however long its timeout says — a
+   client's PLN-160 suite ran past it under load and left no receipt (LVI-035).
+
+   Any other step that genuinely cannot finish inside one foreground call — three
    sequential full-suite runs, a soak — is **not** a thing to background. Run
    what fits, `lv-progress-tick.sh` what completed, and record the remainder in
    `progress.md` so the next dispatch resumes instead of restarting. Recorded
@@ -140,7 +147,7 @@ You are in **implementer mode**. Your job is to execute an implementation plan c
 
 Do NOT use agents for writing code — implementation is inherently sequential and context-dependent. Agents are used for:
 
-- **Build and test verification (step 18):** *Attended only* — launch one haiku agent in the background to run `lv-suite-run.sh --build --exclude-e2e` while you do code/architecture review in parallel. Under `LV_UNATTENDED=1` run it in the foreground yourself; see rule 5 above.
+- **Build and test verification (step 18):** *Attended only* — launch one haiku agent in the background to run `lv-suite-run.sh --build --exclude-e2e` while you do code/architecture review in parallel. Under `LV_UNATTENDED=1` start it with `--detach` and collect it yourself with the `lv-suite-wait.sh` loop; see rule 5 above.
 - **Lookups:** Sparingly, to find specific signatures or patterns:
   ```
   Agent(model: haiku, prompt: "What is the exact method signature of [method] in [file]? Response under 500 chars.")
@@ -394,11 +401,21 @@ and must be discarded, not reported.
     suite failed, 2 no `test_command` configured** — 2 is a gap to note in
     `progress.md`, never a pass. The full output is in `SUITE_LOG`.
 
-    **Under `LV_UNATTENDED=1`, run it yourself, in the foreground, and read the
-    output** — see rule 5 in [Unattended mode](#unattended-mode). Backgrounding
-    here is what ended three PLN-030 dispatches with nothing done (WFI-114).
-    Steps 19–20 are then done after the output is in hand rather than
-    alongside it; that costs wall-clock and nothing else.
+    **Under `LV_UNATTENDED=1`, run it yourself, detached, and wait for it in a
+    loop** — see rule 5 in [Unattended mode](#unattended-mode). One foreground
+    call cannot outlast the Bash tool's 600-second ceiling, and a suite under
+    load can: a client's PLN-160 run was cut off there with no receipt
+    (LVI-035). So add `--detach` to the command above; it returns at once with
+    `SUITE_HANDLE=<path>`. Then, each as its own foreground call:
+    ```bash
+    $DEVELOP_ROOT/scripts/lv-exec.sh lv-suite-wait.sh <SUITE_HANDLE>   # 0 pass, 1 fail, 3 still running
+    ```
+    **On `3`, call it again with the same handle, as many times as it takes.**
+    `3` is neither a pass nor a failure. Never end the turn while it is `3`.
+    Never use `run_in_background` or a scheduled wake-up for this. Backgrounding
+    is what ended three PLN-030 dispatches with nothing done (WFI-114). The
+    verdict, the `SUITE_CMD=` and `SUITE_RESULT=` lines and the log path are in
+    what the final call prints. You may do steps 19–20 between wait calls.
 
     Attended only — a human is present to receive the completion notification,
     so the reviews in steps 19–20 can run in parallel. **One** agent, because
