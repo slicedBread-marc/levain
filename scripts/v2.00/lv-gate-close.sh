@@ -935,6 +935,34 @@ fi
 # where the person closing the gate can still act on it.
 resolve_findings || true
 
+# ── A rejected consistency-migration sends the plan back to /lv-spec ───────
+#
+# lv-consistency leaves a contradicted plan at `ready` and lets the gate hold
+# it: "the gate is what stops it, not a state change". That is true only while
+# the gate is OPEN. A `reject` closes it, and from then on nothing stands
+# between a `ready` row and an implement worker — the answer meant "this plan
+# must be re-specced", and the registry still said "build it". A client's
+# PLN-181 (LVI-040) was rejected this way, listed by lv-list-implementable.sh
+# as `new`, and dispatched to a builder that had to move it ready -> draft by
+# hand. The answer has to be where the dispatcher reads, so the close moves it.
+#
+# `approve` leaves `ready` alone: the human accepted the contradiction and the
+# plan proceeds. Only `ready` is moved — `draft` is already where /lv-spec
+# looks, and anything later is past the point a consistency answer governs.
+if ! $withdraw && [ "$gate_name" = "consistency-migration" ] \
+   && [ "$decision" = "reject" ] && [ "${gate_state:-}" = "ready" ]; then
+  if ( cd "$(wf_develop_root)" && "$SELF_DIR/lv-registry-update.sh" "$id" ready draft \
+         --note "consistency-migration rejected: $(printf '%s' "$resolution" | tr '\n' ' ')" \
+         --commit "gate($id): consistency-migration rejected — ready -> draft for re-spec" \
+         >/dev/null 2>&1 ); then
+    wf_event gate-reject-respec "$id" "consistency-migration rejected — ready -> draft (LVI-040)"
+    echo "$id: consistency-migration rejected — moved ready -> draft for /lv-spec"
+  else
+    echo "lv-gate-close: $id's consistency-migration was rejected, but it could NOT be moved ready -> draft." >&2
+    echo "  Until it is, an implementer can be dispatched onto it: lv-registry-update.sh $id ready draft" >&2
+  fi
+fi
+
 # ── Answering a gate is forward progress ──────────────────────────────────
 #
 # The orchestrator's attempt budget counts worker LAUNCHES that produced no

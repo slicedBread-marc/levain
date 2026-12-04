@@ -146,7 +146,7 @@ scripts/lv-exec.sh lv-gate-open.sh PLN-NNN consistency-migration \
   --context plans/PLN-NNN-<slug>/plan.md --skill lv-consistency
 ```
 
-Leave the state at `ready` and exit 0. The gate is what stops it, not a state change.
+Leave the state at `ready` and exit 0. The gate is what stops it, not a state change. The answer moves it if it has to: `lv-gate-close.sh … --decision reject` sends a `ready` plan back to `draft` for `/lv-spec`, and `approve` lets it proceed. Do not change the state yourself either way (LVI-040).
 
 ## Exit
 

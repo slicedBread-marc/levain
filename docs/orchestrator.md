@@ -353,7 +353,7 @@ artifacts; `/lv-attend` drains the queue.
 | `spec-approval` | A spec is drafted **and reviewed**, under `specApproval.mode: gate` — writing and reviewing a spec unattended is fine, approving one is not. Also opened in `verdict` mode for plans tagged in `specApproval.gateTags`. The review always runs before the gate opens, in every mode: gating first meant a tagged plan got *less* automated scrutiny than an untagged one, and a human was spent obtaining a review a machine could have run immediately |
 | `spec-stuck` | The review blocked the plan for `maxReviewRounds` rounds running. Any mode — the fix loop is the same everywhere |
 | `scope-reduction` | A replan's amendment drops or qualifies a capability the plan's `## Goal` promises. Fires whatever the review verdict says: a reviewer judges whether a plan is sound, and a narrowing is very often sound engineering, but whether a capability the user asked for may be dropped is a product decision no verdict answers |
-| `consistency-migration` | A plan contradicts an **already-built** dependency — an amendment can't fix it |
+| `consistency-migration` | A plan contradicts an **already-built** dependency — an amendment can't fix it. Closing it with `--decision reject` moves a `ready` plan to `draft` for `/lv-spec` (LVI-040); `approve` leaves it `ready` |
 | `manual-test` | `lv-manual-gate.sh` says a human is needed: the diff touches a rendering surface **and** unresolved `(eyes:*)` criteria remain. Opened beside `testing → accept`; answered by `/lv-accept`, which hands the plan back to `testing` to ship |
 | `goal-missing` | No concrete goal line; it's quoted in PRs and by the tester, so it isn't invented |
 | `migration` | Pending `MIGRATION-NOTES.md` actions for the plan |

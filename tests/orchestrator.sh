@@ -493,6 +493,28 @@ assert_eq "--resolves after the close exits 0" "0" "$rc"
 assert_eq "…and ticks the finding with no gate open" "1" \
   "$(grep -c '^- \[x\] \*\*Behavior\*\*: a late one' "plans/PLN-038-settled/findings.md" | xargs)"
 
+# A client's LVI-040 (PLN-181): lv-consistency leaves a contradicted plan at
+# `ready` and lets the gate hold it. A `reject` closed the gate and left the row
+# `ready`, so lv-list-implementable.sh listed it as `new` and a builder was
+# dispatched onto a plan the answer had sent back to /lv-spec.
+registry_add_row PLN-039 rejected ready
+printf -- '- [ ] **Design**: assumes PLN-003 pages backward ← ESCALATED\n' \
+  > "plans/PLN-039-rejected/findings.md"
+git add -A >/dev/null 2>&1; git commit -qm "seed PLN-039" >/dev/null 2>&1
+"$SCRIPT_DIR/lv-gate-open.sh" PLN-039 consistency-migration "migrate PLN-003?" >/dev/null 2>&1
+"$SCRIPT_DIR/lv-gate-close.sh" PLN-039 "no — re-spec against forward paging" \
+  --decision reject >/dev/null 2>&1
+assert_eq "a rejected consistency-migration moves ready -> draft" "draft" \
+  "$(source "$SCRIPT_DIR/lv-orch-lib.sh"; wf_state_of PLN-039)"
+assert_eq "…so the builder's worklist no longer offers it" "false" \
+  "$("$SCRIPT_DIR/lv-list-implementable.sh" 2>/dev/null | grep -q 'PLN-039' && echo true || echo false)"
+registry_add_row PLN-040 approved ready
+git add -A >/dev/null 2>&1; git commit -qm "seed PLN-040" >/dev/null 2>&1
+"$SCRIPT_DIR/lv-gate-open.sh" PLN-040 consistency-migration "migrate?" >/dev/null 2>&1
+"$SCRIPT_DIR/lv-gate-close.sh" PLN-040 "accepted as is" --decision approve >/dev/null 2>&1
+assert_eq "an approved one stays ready" "ready" \
+  "$(source "$SCRIPT_DIR/lv-orch-lib.sh"; wf_state_of PLN-040)"
+
 # ── The resolved slot has no memory; the ledger does (WFI-100) ─────────────
 #
 # `resolved/<id>.<gate>` is one slot per plan per gate name, and a manual-test
