@@ -127,8 +127,9 @@ So check the shape of the reply before you read anything into it. If it does not
 carry `total / passed / failed / skipped`, or if it describes waiting, watching
 or monitoring, **discard it and run the command yourself, in the foreground**.
 Do not re-spawn the agent to "finish" — there is nothing to finish; the run it
-started is unattached to any turn. Kill any stray runner first
-(`pkill -f '<test runner>'`) so two suites are not writing one log.
+started is unattached to any turn. Kill any stray runner first, from inside the worktree
+(`../../scripts/lv-exec.sh lv-runner-stop.sh '<test runner>'`), so two suites are not
+writing one log.
 
 **Build and test are ONE agent, run sequentially inside it — never two agents launched in
 parallel against the same worktree.** They both invoke the same toolchain against the same
@@ -231,7 +232,8 @@ said it could not comply, backgrounded the still-running process, and reported
 counts read off a live progress line as though they were a summary — and a
 second notification for the same task arrived later carrying the killed
 process's exit code as if it were a result. Discard both, kill the process
-(`pkill -f '<test runner>'`, then confirm with `ps`), and run it yourself
+(`../../scripts/lv-exec.sh lv-runner-stop.sh '<test runner>'` from inside the worktree; it
+exits 0 only when nothing of yours survived), and run it yourself
 split. Partial counts scraped from a progress line are not a test result and
 must never reach `findings.md` as one.
 
@@ -246,7 +248,13 @@ routing findings from a suite that never finished. When one happens anyway:
    behind it, competing with everything you do next (client-a WFI-247:
    still consuming CPU minutes after the "timeout" had already been
    reported). Stop both halves — `TaskStop` on the task ID, then
-   `pkill -f '<test runner>'`, confirm with `ps` that nothing survived.
+   `../../scripts/lv-exec.sh lv-runner-stop.sh '<test runner>'`, run from inside this plan's
+   worktree. It exits 0 with `SURVIVORS=0` when nothing of yours is left. **Never
+   `pkill -f` the runner**: other plans' workers run the same runner with the same argv in
+   their own worktrees at the same moment, and the pattern matches all of them. A client's
+   PLN-188 verify did exactly that after its own timeout and killed PLN-187's verify suite
+   mid-run (LVI-042). The script stops only processes started in, or naming, this worktree;
+   the ones it reports as `LEFT_ALONE` are another worker's run, so leave them.
 2. **Narrow to what this plan actually changed.** The plan's Tests table names
    its own test classes; run those and nothing else. client-a's 21-test
    scoped run finished in 35s under the same load that killed the full suite.
