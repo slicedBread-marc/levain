@@ -202,6 +202,28 @@ ab=$("$SD/lv-suite-receipts.sh" --abandoned --min-age 0 2>/dev/null || true)
 hasnt "an inline run is never listed as abandoned" "$ab" "suite-(implement|verify|t)-"
 
 # ═══════════════════════════════════════════════════════════════════════
+section "lv-suite-wait.sh bounds a call by wall clock, not sleep count (LVI-043)"
+# A client's Mac idle-slept mid-wait; sleep does not advance while the host is
+# asleep, so a --timeout 200 call counting 5s iterations ran past the 600s cap.
+# Here the clock jumps 300s per read, as it would across a sleep, and sleep is
+# a no-op that counts itself. A wall-clock slice ends after a pass or two.
+FB="$TEST_DIR/fakebin"; mkdir -p "$FB"; CLK="$TEST_DIR/clock"; SLEEPS="$TEST_DIR/sleeps"
+echo 1000000 > "$CLK"; : > "$SLEEPS"
+REAL_DATE=$(command -v date)
+cat > "$FB/date" <<FAKE
+#!/usr/bin/env bash
+if [ "\$*" = "+%s" ]; then n=\$(cat "$CLK"); echo \$((n + 300)) > "$CLK"; echo "\$n"; else exec "$REAL_DATE" "\$@"; fi
+FAKE
+printf '#!/usr/bin/env bash\necho s >> "%s"\n' "$SLEEPS" > "$FB/sleep"
+chmod +x "$FB/date" "$FB/sleep"
+pending="$TEST_DIR/pending.log"; echo "running" > "$pending"
+w=$(PATH="$FB:$PATH" LV_SUITE_WAIT_NO_CAFFEINATE=1 "$SD/lv-suite-wait.sh" "$pending" --timeout 540 2>&1); rc=$?
+assert_eq "an unfinished suite still exits 3" "3" "$rc"
+n=$(wc -l < "$SLEEPS" | tr -d ' ')
+if [ "$n" -le 2 ]; then ok "the slice ends on the clock ($n sleeps), not after 108 counted iterations"; else bad "the slice ends on the clock" "slept $n times"; fi
+has "…and reports wall-clock seconds waited" "$w" "SUITE_RESULT=running \(600s waited"
+
+# ═══════════════════════════════════════════════════════════════════════
 section "A run that executes no test is never a pass (eleven client LVIs)"
 
 R2="$TEST_DIR/repo2"

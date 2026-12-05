@@ -19,7 +19,8 @@
 # and stays alive, and no verdict is ever asserted that no one waited for.
 #
 #   <handle>              the SUITE_LOG / SUITE_HANDLE path --detach printed
-#   --timeout <seconds>   how long THIS call waits (default 540 = 9 minutes)
+#   --timeout <seconds>   how long THIS call waits, in wall-clock seconds
+#                         (default 540 = 9 minutes)
 #
 # Exit 0 the suite passed, 1 it failed, 2 the handle names nothing, 3 it is
 # still running — CALL AGAIN. 3 is not a failure and not a pass; a caller that
@@ -34,7 +35,7 @@ timeout=540
 while [ $# -gt 0 ]; do
   case "$1" in
     --timeout) timeout="${2:-540}"; shift 2 ;;
-    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
     *) echo "lv-suite-wait.sh: unknown option '$1'" >&2; exit 2 ;;
   esac
 done
@@ -55,10 +56,31 @@ if [ ! -f "$handle" ] && [ ! -f "$status" ]; then
   exit 2
 fi
 
+# The slice is measured in WALL-CLOCK seconds, not counted sleep iterations
+# (a client's LVI-043). `sleep` does not advance while the host is asleep, so
+# a Mac that dropped into idle sleep mid-wait kept counting from where it
+# stopped, and a --timeout 200 call ran past the 600s Bash cap and was
+# backgrounded. Reading the clock each pass means the first pass after a wake
+# ends the slice.
+#
+# And while this call waits, the host is asked not to idle-sleep: a suite left
+# running on a sleeping Mac makes no progress either. `caffeinate -i -w $$`
+# holds an idle-sleep assertion only for this process's lifetime, so it ends
+# with the call — no leaked keep-awake. Absent off macOS; best-effort.
+if command -v caffeinate >/dev/null 2>&1 && [ -z "${LV_SUITE_WAIT_NO_CAFFEINATE:-}" ]; then
+  caffeinate -i -w $$ >/dev/null 2>&1 &
+fi
+
+started=$(date +%s)
+deadline=$((started + timeout))
 waited=0
-while [ ! -f "$status" ] && [ "$waited" -lt "$timeout" ]; do
-  sleep 5
-  waited=$((waited + 5))
+while [ ! -f "$status" ]; do
+  now=$(date +%s)
+  waited=$((now - started))
+  [ "$now" -ge "$deadline" ] && break
+  left=$((deadline - now))
+  [ "$left" -gt 5 ] && left=5
+  sleep "$left"
 done
 
 if [ ! -f "$status" ]; then
