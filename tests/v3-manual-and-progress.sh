@@ -400,6 +400,18 @@ assert_eq "unrun Chrome-Assisted criteria gate even with every Manual one PASS" 
 assert_eq "both unchecked ones are unrecorded" "2" "$CHROME_UNRECORDED"
 assert_eq "and the record is called incomplete" "true" "$PROGRESS_INCOMPLETE"
 assert_contains "the reason names them" "dragging a photo reorders the grid" "$GATE_REASON"
+# A client's LVI-044: the names are cut to 80 characters, and an amendment's
+# criterion that shared criterion 1's first 80 read as criterion 1 itself. Each
+# is numbered as lv-manual-lint.sh --live numbers it, so two never look alike.
+assert_eq "each missing criterion carries its Chrome-Assisted number" \
+  "Chrome-Assisted 1: /collage — the photo grid renders every uploaded image; Chrome-Assisted 2: /collage — dragging a photo reorders the grid" "$PROGRESS_MISSING"
+cp plans/PLN-007-ui/plan.md plans/PLN-007-ui/plan.md.pre044
+long="/collage — at 1280x800, signed in through the dev sign-in route as a brand-new account, then"
+printf -- '- [ ] %s opened with the grid empty\n- [ ] %s opened with ten photos\n' "$long" "$long" >> plans/PLN-007-ui/plan.md
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_contains "two criteria sharing an 80-character prefix are told apart" \
+  "Chrome-Assisted 4: $(printf '%s' "$long" | cut -c1-50)" "$PROGRESS_MISSING"
+mv plans/PLN-007-ui/plan.md.pre044 plans/PLN-007-ui/plan.md
 
 cat >> plans/PLN-007-ui/test-progress.md << PROGRESS
 | 5 | /collage — the photo grid renders every uploaded image | Aug 01 09:15 ($ui_sha) | PASS | headless eval |
@@ -441,7 +453,7 @@ eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
 assert_eq "one run, one untested with a reason: nothing unrecorded" "0" "$CHROME_UNRECORDED"
 assert_eq "so the record is complete" "false" "$PROGRESS_INCOMPLETE"
 assert_eq "but the untested one still reaches a human" "true" "$GATE"
-assert_contains "named, as untested" "untested (reason in test-progress.md): /collage — dragging" "$GATE_REASON"
+assert_contains "named, as untested" "untested (reason in test-progress.md): Chrome-Assisted 2: /collage — dragging" "$GATE_REASON"
 
 sed -i.bak '/dragging a photo/s/| — | — | headless.*|$/| Aug 01 09:15 ('"$ui_sha"') | PASS | |/' plans/PLN-007-ui/test-progress.md && rm -f plans/PLN-007-ui/test-progress.md.bak
 eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"

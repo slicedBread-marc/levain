@@ -67,7 +67,8 @@
 #     no SCOPED OUT, no post-ship checklist line). They are counted in the
 #     counts above as if unchecked (a client's LVI-006, LVI-007)
 #   PROGRESS_INCOMPLETE='true|false' — CHROME_UNRECORDED > 0
-#   PROGRESS_MISSING='<criteria, "; "-joined>' — the unrecorded ones
+#   PROGRESS_MISSING='<criteria, "; "-joined>' — the unrecorded ones, each
+#     "Chrome-Assisted N: <text>" cut to 80 characters, N as lv-manual-lint.sh --live numbers it (LVI-044)
 #   PROGRESS_TREE — the build test-progress.md's `TREE` stamp names
 #   PROGRESS_TREE_STALE='true|false' — that stamp is not the build here now, so
 #     the suite result recorded under it is another build's (LVI-029)
@@ -459,21 +460,28 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
   /^####[[:space:]]*Chrome-Assisted/ { in_c = 1; next }
   /^(#|##|###|####)[[:space:]]/ { in_c = 0 }
   !in_c { next }
+  # Each criterion is named by its number among the live Chrome-Assisted
+  # criteria — the third column of `lv-manual-lint.sh --live` — before its
+  # text, which the reasons below cut to 80 characters. Text alone could not
+  # tell two criteria apart: an amendment added a criterion whose first
+  # 80 characters matched criterion 1, the gate named it, and the tester
+  # reported a recorded PASS on criterion 1 as miscounted (LVI-044).
+  /^[[:space:]]*-[[:space:]]*\[[ xX]\]/ { ci++; label = "Chrome-Assisted " ci ": " }
   /^[[:space:]]*-[[:space:]]*\[[xX]\]/ {
     text = $0; sub(/^[[:space:]]*-[[:space:]]*\[[xX]\][[:space:]]*/, "", text)
     if (backed(text) || posted(norm(text))) next
     k = lookup(norm(text))
     if (k != "" && settled(k)) next
-    print "K\t" text
+    print "K\t" label text
   }
   /^[[:space:]]*-[[:space:]]*\[[ xX]\]/ {
     text = $0; sub(/^[[:space:]]*-[[:space:]]*\[[ xX]\][[:space:]]*/, "", text)
     k = lookup(norm(text))
-    if (k != "" && settled(k)) print "S\t" text
-    else if (k != "" && cosskip(text, NOTE[k])) print "R\t" text
-    else if (k != "" && reasoned(NOTE[k])) print (erroronly(NOTE[k]) ? "X" : "R") "\t" text
-    else if (k != "" && NOTE[k] != "") print "E\t" text
-    else print "U\t" text
+    if (k != "" && settled(k)) print "S\t" label text
+    else if (k != "" && cosskip(text, NOTE[k])) print "R\t" label text
+    else if (k != "" && reasoned(NOTE[k])) print (erroronly(NOTE[k]) ? "X" : "R") "\t" label text
+    else if (k != "" && NOTE[k] != "") print "E\t" label text
+    else print "U\t" label text
   }
 ' <(wf_live_criteria "$ROOT/plans/$plan_name/plan.md" 2>/dev/null) 2>/dev/null || true)
 chrome_open=$(printf '%s\n' "$chrome_out" | grep -c '^[SREUX]	' || true)
