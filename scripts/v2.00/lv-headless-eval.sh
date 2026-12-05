@@ -81,6 +81,20 @@
 #                                     page reads matchMedia only at load.
 #                                     Reduced motion and dark mode are never a
 #                                     reason to leave a criterion for a human.
+#     {"type":"throttle","preset":"Slow 3G"}
+#                                   — DevTools' network presets: "Slow 3G",
+#                                     "Fast 3G", "Fast 4G", "off"; or
+#                                     {"offline":true}, or custom {"latency":ms,
+#                                     "download":bytes/s,"upload":bytes/s}.
+#                                     Every request after it is throttled.
+#     {"type":"clearRequests"}      — empty `requests` here, so the expression
+#                                     counts only what later steps sent
+#   The expression can also name `requests`: every request the page made since
+#   its first load (or the last clearRequests), each {method, url, path,
+#   resourceType, status, failure}. "Exactly one POST per stroke under Slow
+#   3G" is `requests.filter(r => r.method === 'POST' && r.path ===
+#   '/api/strokes').length === 1` after a throttle step: a network-panel count
+#   is scriptable, never a devtools step left for a human (LVI-045, LVI-046).
 #   Every step optionally takes "timeout" (ms, default 5000/15000 per type).
 #   A click, press, keyboard, check/uncheck or selectOption that starts a
 #   navigation (a form submit: POST, 302, a new page) waits for the new page
@@ -133,7 +147,7 @@ RUNNER="$CACHE_DIR/run-eval.mjs"
 
 cat > "$RUNNER" <<'NODE'
 import { chromium } from 'playwright';
-import { runActions, exprScope, exprFunction, verdict } from './actions.mjs';
+import { runActions, exprScope, exprFunction, verdict, watchRequests } from './actions.mjs';
 
 const [, , url, expr, actionsJson, width, height] = process.argv;
 
@@ -143,6 +157,7 @@ try {
   const page = await browser.newPage({ viewport: { width: Number(width), height: Number(height) } });
   const consoleErrors = [];
   page.on('pageerror', (e) => consoleErrors.push(String(e)));
+  watchRequests(page);
   page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
   await page.goto(url, { waitUntil: 'load', timeout: 15000 });
   await page.waitForTimeout(300);

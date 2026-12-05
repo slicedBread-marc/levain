@@ -124,6 +124,14 @@ else
 </script>
 </body></html>
 HTML
+  # A page that sends one POST per click and times it (LVI-045, LVI-046).
+  cat > "$TEST_DIR/www/net.html" <<'HTML'
+<!doctype html><html><body>
+<button id="send" onclick="const t0 = performance.now(); fetch('/api/strokes', { method: 'POST', body: 'x' }).catch(() => {}).finally(() => { window.took = performance.now() - t0; document.getElementById('done').textContent = String(++window.sent); })">send</button>
+<div id="done"></div>
+<script>window.sent = 0;</script>
+</body></html>
+HTML
   cat > "$TEST_DIR/www/files.html" <<'HTML'
 <!doctype html><html><body>
 <a id="dl" href="data:text/csv;charset=utf-8,name%2Cscore%0Aellie%2C9" download="scores.csv">export</a>
@@ -273,6 +281,23 @@ HTML
     "$(run lv-headless-session.sh '{"contexts":[{"name":"phone","url":"'"$M"'","colorScheme":"dark","reducedMotion":"reduce"},{"name":"laptop","url":"'"$M"'"}],"expr":{"context":"phone","js":"document.getElementById(\"rm\").textContent === \"reduce\" && getComputedStyle(document.body).color === \"rgb(255, 255, 255)\""}}')"
   assert_eq "session: the other context keeps its own settings" '0|PASS true' \
     "$(run lv-headless-session.sh '{"contexts":[{"name":"phone","url":"'"$M"'","colorScheme":"dark"},{"name":"laptop","url":"'"$M"'"}],"expr":{"context":"laptop","js":"getComputedStyle(document.body).color === \"rgb(0, 0, 0)\""}}')"
+  echo "  network: a request log and a throttle (a client's LVI-045, LVI-046)"
+  N="http://127.0.0.1:$PORT/net.html"
+  assert_eq "requests: the page load is in the log from the first goto" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$N" "requests.some(r => r.method === 'GET' && r.path === '/net.html' && r.status === 200)")"
+  assert_eq "clearRequests then two clicks: exactly two POSTs counted" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$N" "requests.length === 2 && requests.every(r => r.method === 'POST' && r.path === '/api/strokes')" '[{"type":"clearRequests"},{"type":"click","selector":"#send"},{"type":"waitForSelector","selector":"#done:not(:empty)"},{"type":"click","selector":"#send"},{"type":"waitForSelector","selector":"text=2"}]')"
+  assert_eq "no throttle: a local request is fast" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$N" "window.took < 1500" '[{"type":"click","selector":"#send"},{"type":"waitForSelector","selector":"#done:not(:empty)"}]')"
+  assert_eq "throttle Slow 3G: the same request takes DevTools' 2s latency" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$N" "window.took >= 1500" '[{"type":"throttle","preset":"Slow 3G"},{"type":"click","selector":"#send"},{"type":"waitForSelector","selector":"#done:not(:empty)","timeout":15000}]')"
+  assert_eq "throttle offline: the request fails, and the log says so" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$N" "requests.length === 1 && requests[0].failure !== null" '[{"type":"throttle","offline":true},{"type":"clearRequests"},{"type":"click","selector":"#send"},{"type":"waitForSelector","selector":"#done:not(:empty)"}]')"
+  r=$(run lv-headless-eval.sh "$N" "true" '[{"type":"throttle","preset":"dialup"}]')
+  has "an unknown throttle preset is ERROR, naming the presets" "$r" '^2\|ERROR throttle preset must be one of Slow 3G'
+  assert_eq "session exprs see their own context's requests" '0|PASS true' \
+    "$(run lv-headless-session.sh '{"contexts":[{"name":"a","url":"'"$N"'"},{"name":"b","url":"'"$N"'"}],"steps":[{"context":"a","actions":[{"type":"clearRequests"},{"type":"click","selector":"#send"},{"type":"waitForSelector","selector":"#done:not(:empty)"}]}],"expr":{"context":"b","js":"requests.filter(r => r.method === \"POST\").length === 0"}}')"
+
   r=$(run lv-headless-eval.sh "$U" "true" '[{"type":"wave"}]')
   assert_eq "an unknown action is ERROR, naming it"    "2|ERROR unknown action type: wave" "$r"
   r=$(run lv-headless-eval.sh "$U" "true" '[{"type":"waitForSelector","selector":"#never","timeout":300}]')

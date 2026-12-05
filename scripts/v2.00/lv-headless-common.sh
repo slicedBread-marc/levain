@@ -13,11 +13,13 @@
 #     vocabulary (click, fill, press, keyboard, hover, focus, mouse,
 #     mouseDown, mouseUp, drag, touchSwipe, selectOption, check/uncheck, waitForSelector, waitForURL,
 #     waitForLoadState, wait, goto, reload, download, upload, clipboard,
-#     clipboardWrite, emulateMedia) is defined in exactly one place. A click, press,
+#     clipboardWrite, emulateMedia, throttle, clearRequests) is defined in exactly one place. A click, press,
 #     keyboard, check/uncheck or selectOption that starts a navigation waits
 #     for the new page to load before the next step (LVI-043). It also
-#     exports exprScope(page, consoleErrors): what an expression can name —
-#     consoleErrors, downloads, clipboard — exprFunction(js), which builds the function evaluated in the page,
+#     exports watchRequests(page), which a runner calls on each page before its
+#     first navigation so the network log covers it; exprScope(page, consoleErrors):
+#     what an expression can name — consoleErrors, downloads, clipboard, requests —
+#     exprFunction(js), which builds the function evaluated in the page,
 #     and verdict(value), which prints PASS/FAIL for true/false and ERROR for anything else.
 #   - Sets (unprefixed, in the caller's shell — this is sourced, not
 #     subshelled) CACHE_DIR for the caller to build runner/output paths from.
@@ -96,19 +98,51 @@ import { resolve as resolvePath } from 'node:path';
 // hand-written script against this same cached browser (LVI-036).
 const STATE = new WeakMap();
 function stateOf(page) {
-  if (!STATE.has(page)) STATE.set(page, { downloads: [], clipboard: null });
+  if (!STATE.has(page)) STATE.set(page, { downloads: [], clipboard: null, requests: [], watching: false, cdp: null });
   return STATE.get(page);
 }
 
+// The page's network log, for a criterion that counts requests ("exactly one
+// POST /api/strokes per stroke under Slow 3G"). Each entry is {method, url,
+// path, resourceType, status, failure}; status fills in when the response
+// arrives, failure when it does not. A runner calls this before the first
+// goto; runActions calls it too, so a page nobody watched still logs from its
+// first step. There was no request log and no throttle, so a client's tester
+// could only record such a criterion as a devtools step nobody ran (a
+// client's LVI-045, LVI-046).
+export function watchRequests(page) {
+  const st = stateOf(page);
+  if (st.watching) return;
+  st.watching = true;
+  const byReq = new Map();
+  page.on('request', (r) => {
+    let path = r.url();
+    try { const u = new URL(r.url()); path = u.pathname + u.search; } catch {}
+    const e = { method: r.method(), url: r.url(), path, resourceType: r.resourceType(), status: null, failure: null };
+    byReq.set(r, e);
+    st.requests.push(e);
+  });
+  page.on('response', (res) => { const e = byReq.get(res.request()); if (e) e.status = res.status(); });
+  page.on('requestfailed', (r) => { const e = byReq.get(r); if (e) e.failure = (r.failure() || {}).errorText || 'failed'; });
+}
+
+// DevTools' own presets (bytes per second, ms), so a criterion that says
+// "Slow 3G" means what it meant in the network panel.
+const THROTTLE = {
+  'slow 3g': { latency: 2000, downloadThroughput: 50000, uploadThroughput: 50000 },
+  'fast 3g': { latency: 562.5, downloadThroughput: 180000, uploadThroughput: 84375 },
+  'fast 4g': { latency: 165, downloadThroughput: 1012500, uploadThroughput: 168750 },
+};
+
 export function exprScope(page, consoleErrors) {
   const st = stateOf(page);
-  return { consoleErrors, downloads: st.downloads, clipboard: st.clipboard };
+  return { consoleErrors, downloads: st.downloads, clipboard: st.clipboard, requests: st.requests };
 }
 
 // `return (<js>)`, with every exprScope() name in scope. A promise is awaited,
 // so `navigator.clipboard.readText().then(t => t === "x")` works as well.
 export function exprFunction(js) {
-  return new Function('__lv', `const { consoleErrors, downloads, clipboard } = __lv; return (${js});`);
+  return new Function('__lv', `const { consoleErrors, downloads, clipboard, requests } = __lv; return (${js});`);
 }
 
 // The verdict an expression's value is: only true and false are one. A string,
@@ -217,6 +251,7 @@ async function dragPoints(page, step, timeout) {
 }
 
 export async function runActions(page, actions) {
+  watchRequests(page);
   // Granted before the first step, not at the clipboard step: the page's own
   // "Copy" button calls writeText, and without the permission that write
   // fails silently and the read after it finds nothing.
@@ -420,6 +455,38 @@ async function runStep(page, step, timeout) {
         await page.emulateMedia(opts);
         break;
       }
+      case 'throttle': {
+        // The network a criterion names: {"preset": "Slow 3G"} (also "Fast
+        // 3G", "Fast 4G"), {"offline": true}, or custom {"latency": ms,
+        // "download": bytes/s, "upload": bytes/s}; {"preset": "off"} lifts
+        // it. Applies to every request after it, until lifted. The CDP
+        // session is kept for the page's life: detaching it would lift the
+        // throttle with it.
+        const st = stateOf(page);
+        const name = String(step.preset ?? '').toLowerCase();
+        let cond;
+        if (name === 'off' || name === 'none') {
+          cond = { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 };
+        } else if (name) {
+          if (!THROTTLE[name]) throw new Error(`throttle preset must be one of Slow 3G, Fast 3G, Fast 4G, off — got ${step.preset}`);
+          cond = { offline: false, ...THROTTLE[name] };
+        } else if (step.offline || step.latency !== undefined || step.download !== undefined || step.upload !== undefined) {
+          cond = { offline: !!step.offline, latency: step.latency ?? 0,
+                   downloadThroughput: step.download ?? -1, uploadThroughput: step.upload ?? -1 };
+        } else {
+          throw new Error('throttle needs "preset", "offline", or "latency"/"download"/"upload"');
+        }
+        if (!st.cdp) st.cdp = await page.context().newCDPSession(page);
+        await st.cdp.send('Network.enable');
+        await st.cdp.send('Network.emulateNetworkConditions', cond);
+        break;
+      }
+      case 'clearRequests':
+        // Start the count here: what the page loaded before this step is
+        // dropped from `requests`, so the expression counts only what the
+        // criterion's own steps sent.
+        stateOf(page).requests.length = 0;
+        break;
       default:
         throw new Error(`unknown action type: ${step.type}`);
     }

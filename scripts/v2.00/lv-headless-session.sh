@@ -59,13 +59,13 @@
 #               lv-headless-eval.sh's — click, fill, press, keyboard, hover, focus, mouse,
 #               mouseDown, mouseUp, drag, touchSwipe, selectOption,
 #               check/uncheck, waitForSelector, waitForURL, waitForLoadState,
-#               wait, goto, reload, emulateMedia. A navigating click waits for the new page.
+#               wait, goto, reload, emulateMedia, throttle, clearRequests. A navigating click waits for the new page.
 #   A context may also carry "colorScheme", "reducedMotion", "forcedColors"
 #   or "contrast" — the device's settings from its first load, e.g. a phone
 #   in dark mode beside a laptop in light.
 #   expr        ONE boolean expression, evaluated in ONE named context, after
-#               every step. `consoleErrors` is in scope and holds that
-#               context's errors only. One criterion, one invocation, one
+#               every step. `consoleErrors` and `requests` are in scope and hold that
+#               context's errors and requests only. One criterion, one invocation, one
 #               verdict — the same output contract every other headless script
 #               has, so a caller parses all three the same way.
 #
@@ -107,7 +107,7 @@ RUNNER="$CACHE_DIR/run-session.mjs"
 
 cat > "$RUNNER" <<'NODE'
 import { chromium } from 'playwright';
-import { runActions, exprScope, exprFunction, verdict } from './actions.mjs';
+import { runActions, exprScope, exprFunction, verdict, watchRequests } from './actions.mjs';
 
 const [, , specJson] = process.argv;
 
@@ -152,6 +152,7 @@ try {
     const page = await ctx.newPage();
     const consoleErrors = [];
     page.on('pageerror', (e) => consoleErrors.push(String(e)));
+    watchRequests(page);
     page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
     if (c.url) {
       await page.goto(c.url, { waitUntil: 'load', timeout: 15000 });
