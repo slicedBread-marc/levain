@@ -767,6 +767,25 @@ plan=$(orch --sweep --dry-run 2>/dev/null)
 assert_eq "no develop yet: the branch in front of us IS the registry" "true" \
   "$(printf '%s' "$plan" | grep -q 'would spawn' && echo true || echo false)"
 
+# An expired login holds the whole daemon (a client, 2026-12-05: seven false
+# `stuck` gates in one night, every worker dead on "Failed to authenticate").
+mkdir -p .claude/orchestrator
+printf '2026-12-05T04:25:18Z\tFailed to authenticate: this login reached its time limit\n' > .claude/orchestrator/auth-hold
+plan=$(LV_AUTH_STATUS_CMD="echo {\"loggedIn\": false}" orch --sweep --dry-run 2>/dev/null)
+assert_eq "auth hold + login still refused: nothing dispatched" "0" \
+  "$(printf '%s' "$plan" | grep -c 'would spawn' | xargs)"
+assert_eq "and the pause says to sign in" "true" \
+  "$(printf '%s' "$plan" | grep -q 'paused — claude login expired' && echo true || echo false)"
+plan=$(LV_AUTH_STATUS_CMD='echo {"loggedIn": true, "loginExpiresAt": "2020-01-01T00:00:00.000Z"}' orch --sweep --dry-run 2>/dev/null)
+assert_eq "a login past its expiry still holds" "0" \
+  "$(printf '%s' "$plan" | grep -c 'would spawn' | xargs)"
+plan=$(LV_AUTH_STATUS_CMD='echo {"loggedIn": true, "loginExpiresAt": "2099-01-01T00:00:00.000Z"}' orch --sweep --dry-run 2>/dev/null)
+assert_eq "a valid login lets the sweep dispatch" "true" \
+  "$(printf '%s' "$plan" | grep -q 'would spawn' && echo true || echo false)"
+assert_eq "a dry run leaves the hold in place" "true" \
+  "$([ -f .claude/orchestrator/auth-hold ] && echo true || echo false)"
+rm -f .claude/orchestrator/auth-hold
+
 # Disabled by default is the safety posture that matters most.
 sed 's/enabled: true/enabled: false/' levain.yml > cfg.tmp && mv cfg.tmp levain.yml
 assert_fails "sweep refuses to run when disabled" orch --sweep
@@ -3403,6 +3422,20 @@ assert_eq "no counter to refund exits 0 silently" "0" "$?"
 
 assert_eq "the refund is on the record" "true" \
   "$(grep -q 'refund.*PLN-016.*never reached a session' .claude/orchestrator/events.log && echo true || echo false)"
+
+# An expired login is refunded too, and it holds the daemon: the next worker
+# would die the same way on any artifact (a client, 2026-12-05).
+rm -f .claude/orchestrator/auth-hold
+printf 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again\n' > "$RLOG.auth"
+echo 3 > "$ATT/PLN-016.consistency"
+"$REFUND" PLN-016 consistency "$RLOG.auth" 1 >/dev/null 2>&1
+assert_eq "an auth failure gives the attempt back" "2" \
+  "$(cat "$ATT/PLN-016.consistency" 2>/dev/null)"
+assert_eq "and sets the daemon-wide auth hold" "true" \
+  "$([ -f .claude/orchestrator/auth-hold ] && echo true || echo false)"
+assert_eq "the hold is on the record" "true" \
+  "$(grep -q 'auth-hold.*PLN-016' .claude/orchestrator/events.log && echo true || echo false)"
+rm -f .claude/orchestrator/auth-hold "$RLOG.auth"
 
 rm -rf "$ATT/PLN-016.consistency" "$RLOG" "$RLOG.big" "$RLOG.refusal"
 

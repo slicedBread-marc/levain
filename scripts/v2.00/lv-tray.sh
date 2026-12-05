@@ -813,6 +813,10 @@ render() {
   printf '%s\n' "${B}WORKFLOW BOARD${R}  ${DIM}$(wf_show_time)${R}"
   printf '  daemon: %s   enabled: %s   spawns this hour: %s/%s\n\n' \
     "$daemon_state" "$enabled" "$budget_used" "$budget_max"
+  if [ -f "$ORCH/auth-hold" ]; then
+    printf '  %sLOGIN EXPIRED%s — workers cannot sign in; dispatch is held. Run %sclaude auth login%s; the next sweep resumes.\n\n' \
+      "${YEL}${B}" "${R}" "${B}" "${R}"
+  fi
   $plans_mode && ! $stats_only && plans_context
 
   if $stats_only; then

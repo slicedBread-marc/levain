@@ -1874,7 +1874,11 @@ render_text() {
   local -a f_daemon_disp=()
   for ((i = win_start; i < win_end; i++)); do
     case "${f_daemon[$i]}" in
-      running) if [ "${f_running[$i]:-0}" -gt 0 ] 2>/dev/null; then
+      # Held for sign-in (lv-orchestrate.sh auth_available): up, dispatching
+      # nothing, and the fix is `claude auth login`, not any gate.
+      running) if [ -f "${paths[$i]}/.claude/orchestrator/auth-hold" ]; then
+                 f_daemon_disp[$i]="LOGIN"
+               elif [ "${f_running[$i]:-0}" -gt 0 ] 2>/dev/null; then
                  f_daemon_disp[$i]="cooking"; else f_daemon_disp[$i]="idle"; fi ;;
       *)       f_daemon_disp[$i]="${f_daemon[$i]}" ;;
     esac

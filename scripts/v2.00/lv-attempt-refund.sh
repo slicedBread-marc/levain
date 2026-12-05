@@ -64,14 +64,42 @@ MAX_BYTES=4096
 size=$(wc -c < "$log" 2>/dev/null | tr -d ' ')
 [ "${size:-0}" -le "$MAX_BYTES" ] || exit 0
 
+# An expired or missing login: the CLI refused to start a session at all.
+#
+# a client, 2026-12-05: the claude.ai login hit its hard time limit at 04:25Z
+# and every worker from then on died a second in on "Failed to authenticate:
+# this login reached its time limit and cannot be renewed". Seven artifacts —
+# five plans, RELEASE and a test — each burned three attempts that way and
+# each opened a `stuck` gate claiming no forward progress, and the daemon
+# then reported the whole pipeline STALLED behind them. Nothing had run.
+#
+# Unlike a 500 this is not transient and not the artifact's: it travels with
+# the machine, and every further spawn fails the same way until a human signs
+# in. So besides the refund it sets the daemon-wide auth hold
+# (lv-orchestrate.sh auth_available), which stops dispatch until the login
+# is valid again rather than letting the next candidate burn its budget too.
+AUTH_RE='Failed to authenticate|Invalid API key|Please run /login|OAuth token (has )?expired|not logged in|login reached its time limit|authentication_error'
+auth=false
+if grep -qiE "$AUTH_RE" "$log" 2>/dev/null; then
+  auth=true
 # Transient transport failures: the API refused the session, or the network
 # never reached it. Anything the model itself said is out of scope — a refusal,
 # a usage error, a bad prompt is a real run with a real answer, and it is
 # charged.
-grep -qiE 'API Error: (4(08|29)|5[0-9][0-9])|Internal server error|Overloaded|Service Unavailable|Bad Gateway|Gateway Time-?out|fetch failed|socket hang up|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN' \
-  "$log" 2>/dev/null || exit 0
+elif ! grep -qiE 'API Error: (4(08|29)|5[0-9][0-9])|Internal server error|Overloaded|Service Unavailable|Bad Gateway|Gateway Time-?out|fetch failed|socket hang up|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN' \
+  "$log" 2>/dev/null; then
+  exit 0
+fi
 
 ORCH="$(wf_orch_dir)" || exit 0
+
+if $auth; then
+  why=$(grep -iE "$AUTH_RE" "$log" 2>/dev/null | head -1 | cut -c1-160)
+  if [ ! -f "$ORCH/auth-hold" ]; then
+    printf '%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${why:-claude login refused}" > "$ORCH/auth-hold" 2>/dev/null || true
+    wf_event auth-hold "$id" "claude login refused a $role worker — dispatch held until sign-in: ${why:-no output}" 2>/dev/null || true
+  fi
+fi
 file="$ORCH/attempts/$id.$role"
 n=$(wf_read1 "$file" 0)
 case "$n" in ''|*[!0-9]*) n=0 ;; esac

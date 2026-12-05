@@ -466,6 +466,45 @@ checkout_available() {
   return 1
 }
 
+# ── Preflight: can a worker sign in? ──────────────────────────────────────
+#
+# A worker whose `claude` cannot authenticate dies a second in, and so does
+# the next one, on any artifact. a client, 2026-12-05 lost seven artifacts to
+# false `stuck` gates that way overnight (see lv-attempt-refund.sh, which
+# refunds those attempts and writes $ORCH/auth-hold). While the hold is there
+# the daemon dispatches nothing. Each sweep asks the CLI whether the login is
+# valid again — `claude auth status` is local and only runs while held — and
+# the first sweep after the operator signs in clears the hold and carries on.
+#
+# LV_AUTH_STATUS_CMD overrides the probe (tests).
+auth_login_ok() {
+  local out exp now_s exp_s
+  out=$(${LV_AUTH_STATUS_CMD:-claude auth status} 2>/dev/null) || return 1
+  printf '%s' "$out" | grep -qE '"loggedIn"[[:space:]]*:[[:space:]]*true' || return 1
+  exp=$(printf '%s' "$out" | sed -nE 's/.*"loginExpiresAt"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -1)
+  [ -n "$exp" ] || return 0
+  exp_s=$(date -j -u -f '%Y-%m-%dT%H:%M:%S' "${exp%%.*}" +%s 2>/dev/null \
+          || date -u -d "$exp" +%s 2>/dev/null) || return 0
+  now_s=$(date -u +%s)
+  [ "$exp_s" -gt "$now_s" ]
+}
+
+auth_available() {
+  [ -f "$ORCH/auth-hold" ] || return 0
+  if auth_login_ok; then
+    $dry_run || {
+      rm -f "$ORCH/auth-hold"
+      wf_event auth-clear "—" "claude login valid again — dispatch resumed"
+    }
+    skip_clear "orchestrator" "auth"
+    return 0
+  fi
+  local why; why=$(cut -f2 "$ORCH/auth-hold" 2>/dev/null | head -1)
+  skip_note "orchestrator" "auth" "claude login refused workers (${why:-no reason recorded}) — run \`claude auth login\`; dispatching nothing" blocked
+  echo "$(wf_now)  paused — claude login expired; run \`claude auth login\`"
+  return 1
+}
+
 # dispatch <role> <artifact> — run every skip rule, then spawn.
 # Returns 0 if a worker was spawned, 1 if skipped.
 dispatch() {
@@ -1018,6 +1057,14 @@ sweep() {
   fi
   skip_clear "orchestrator" "—"
 
+  # No worker can sign in: dispatching would only charge attempts to
+  # artifacts that have nothing wrong with them.
+  if ! auth_available; then
+    SWEPT=0
+    SWEEP_LIVE=$(workers_live)
+    return 0
+  fi
+
   withdraw_moot_approvals
   withdraw_moot_push_gates
   withdraw_moot_suite_red_gates
@@ -1069,6 +1116,17 @@ sweep() {
 stall_note() {
   local gates sig prev file rc=0 raw errfile footer
   file="$ORCH/stalled"
+  # Held for sign-in: that is the whole reason, and listing gates would point
+  # the operator at artifacts that are only waiting on the same login.
+  if [ -f "$ORCH/auth-hold" ]; then
+    sig="auth-hold"
+    prev=$(wf_read1 "$file")
+    [ "$sig" = "$prev" ] && return 0
+    printf '%s' "$sig" > "$file"
+    wf_event stalled "—" "nothing dispatched — claude login refused workers; run \`claude auth login\` and the next sweep resumes"
+    echo "$(wf_now)  STALLED — claude login expired; run \`claude auth login\`"
+    return 0
+  fi
   # "The pipeline is empty or complete" is an assertion about gates, so it may
   # only be made when the gate list was actually READ. A failing lv-list-gates
   # returns the same empty string as a clean pipeline, and in WFI-257 it failed
