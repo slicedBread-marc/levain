@@ -301,6 +301,31 @@ eval "$("$S/lv-manual-gate.sh" PLN-002 2>/dev/null)"
 assert_eq "an ERROR beside a needs: reason is a reason, not a bare ERROR" 0 "$CHROME_ERRORED"
 assert_eq "…and goes to the end-state review" false "$GATE"
 
+# A client's LVI-041: an amendment replaced Chrome-Assisted 1 under its own
+# `##### Chrome-Assisted` heading. The gate counted the live replacement as
+# untested with a reason; lv-lane.sh answer read only `####` lists, so it moved
+# nothing Chrome-Assisted and the criterion was on neither list.
+new_client "$PRE"
+python3 - plans/PLN-002-beta/plan.md <<'PY6'
+import sys; p=sys.argv[1]; s=open(p).read()
+s=s.replace("- [ ] (eyes:blocking)", "- [x] (eyes:blocking)", 1)
+s=s.replace("#### Manual\n", "#### Chrome-Assisted\n- [ ] /print — the old send button sends the sheet straight away\n\n#### Manual\n", 1)
+s+="\n## Amendments\n\n### A-1 — 2026-12-04 — confirm before sending\n\n#### Human Test Criteria (A-1) — replace Chrome-Assisted 1\n\n##### Chrome-Assisted\n- [ ] /print — the send button asks for a confirmation before the sheet is sent\n"
+open(p,"w").write(s)
+PY6
+git add -A && git commit -qm "amended chrome"
+printf '| # | Criterion | Build | Result | Notes |\n|-|-|-|-|-|\n| 1 | /print — the send button asks for a confirmation before the sheet is sent | %s | — | needs: device — sign-in is by passkey only |\n' "$(git rev-parse --short HEAD)" > plans/PLN-002-beta/test-progress.md
+git add -A && git commit -qm "amended row"
+eval "$("$S/lv-manual-gate.sh" PLN-002 2>/dev/null)"
+assert_eq "the amendment's live Chrome criterion is untested with a reason" 1 "$CHROME_UNTESTED"
+out=$("$S/lv-lane.sh" answer PLN-002 manual-test 2>&1); rc=$?
+assert_eq "…lv-lane.sh answer: exit 0" 0 "$rc"
+assert_has "…moves the amendment's criterion to the checklist" "- [ ] /print — the send button asks for a confirmation before the sheet is sent _(chrome-assisted, untested" "$(cat plans/PLN-002-beta/plan.md)"
+assert_has "…ticked in place" "- [x] /print — the send button asks" "$(cat plans/PLN-002-beta/plan.md)"
+assert_not "…and not the retired one" "the old send button sends the sheet straight away _(" "$(cat plans/PLN-002-beta/plan.md)"
+eval "$("$S/lv-manual-gate.sh" PLN-002 2>/dev/null)"
+assert_eq "…after which the gate counts nothing untested" 0 "$CHROME_UNTESTED"
+
 # A client's LVI-026: the operator bulk-tests small UI tweaks at the end. With
 # projectProfile.cosmeticCheck: end-state, an (eyes:cosmetic) criterion the
 # tester skipped goes to the end-state review; the same note on a blocking

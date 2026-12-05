@@ -796,7 +796,11 @@ answer)
         for (k in POST) if (length(n) >= 24 && length(k) >= 24 && (index(k, n) || index(n, k))) return 1
         return 0
       }
-      /^####[[:space:]]*Chrome-Assisted/ { in_c = 1; next }
+      # The `##### Chrome-Assisted` list in an amendment is live too, as
+      # wf_live_criteria reads it: reading only `####` moved none of the
+      # Chrome criteria an amendment added, though the gate had counted them
+      # (LVI-041 from a client).
+      /^#####?[[:space:]]*Chrome-Assisted/ { in_c = 1; next }
       /^#+[[:space:]]/ { in_c = 0 }
       # A tick with nothing behind it (no deferral, no scope-out, not already on
       # the checklist) is no answer: lv-manual-gate.sh reads it as open, so it
