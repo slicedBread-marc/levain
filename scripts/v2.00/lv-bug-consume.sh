@@ -77,8 +77,13 @@ set -euo pipefail
 
 SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# shellcheck source=lv-ids.sh
-source "$(dirname "$0")/lv-ids.sh"   # the ID prefix map: LV_PLN_RE and kin
+# shellcheck source=lv-orch-lib.sh
+source "$(dirname "$0")/lv-orch-lib.sh"   # wf_develop_root, and the ID prefix map
+
+# bugs/ and plans/ are develop-root work, and a feature worktree carries neither.
+# A spec session whose cwd had moved into another plan's worktree could add its
+# registry row from there and then not find its own bug (a client's LVI-047).
+cd "$(wf_develop_root)"
 
 bug_id=""
 plan_id=""

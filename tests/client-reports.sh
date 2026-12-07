@@ -7363,6 +7363,35 @@ assert_eq "…and merges nothing, though develop has moved on" "$before" "$(git 
 rm -rf "$RS"
 
 # ═══════════════════════════════════════════════════════════════════════
+section "A bug is consumed from a feature worktree (a client's LVI-047)"
+
+# lv-registry-add.sh and lv-set-deps.sh move to the develop root themselves;
+# lv-bug-consume.sh read bugs/ and plans/ against the cwd, so a spec session
+# standing in another plan's worktree could not find its bug.
+CW=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/wf-consume-wt.XXXXXX")" && pwd -P)
+(
+  cd "$CW" && git init -q -b develop
+  git config user.email t@t && git config user.name t
+  printf 'feature-branches/\n.claude/\n' > .gitignore
+  printf 'code\n' > code.txt && git add -A && git commit -qm init
+  git worktree add -q feature-branches/other -b feature/PLN-198-other HEAD
+  mkdir -p bugs/open/BUG-199-wt plans/PLN-199-wt
+  printf '# wt\n\n> **Status:** Open\n> **ID:** BUG-199\n> **Plan:** _(none)_\n' > bugs/open/BUG-199-wt/bug.md
+  printf '# wt\n\n> **ID:** PLN-199\n> **Bug:** BUG-199\n' > plans/PLN-199-wt/plan.md
+  git add -A && git commit -qm "bug and plan"
+) >/dev/null 2>&1
+before=$(git -C "$CW/feature-branches/other" rev-parse HEAD)
+(cd "$CW/feature-branches/other" && "$SCRIPT_DIR/lv-bug-consume.sh" BUG-199 PLN-199-wt) >/dev/null 2>&1; rc=$?
+assert_eq "consume from a feature worktree: exit 0" "0" "$rc"
+assert_eq "…the rename is committed on develop" "bugs/triaged/BUG-199-wt/bug.md" \
+  "$(git -C "$CW" ls-tree -r --name-only develop -- bugs)"
+assert_eq "…linked to its plan" "true" \
+  "$(grep -q 'Plan:\*\* PLN-199-wt' "$CW/bugs/triaged/BUG-199-wt/bug.md" 2>/dev/null && echo true || echo false)"
+assert_eq "…and the feature branch gets no commit and no files" "$before " \
+  "$(git -C "$CW/feature-branches/other" rev-parse HEAD) $(git -C "$CW/feature-branches/other" status --porcelain)"
+rm -rf "$CW"
+
+# ═══════════════════════════════════════════════════════════════════════
 printf '\n'
 if [ "$FAIL" -eq 0 ]; then
   printf '\033[1m%d passed, 0 failed\033[0m\n' "$PASS"
