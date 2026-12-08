@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # lv-docker-down.sh [plan-folder-name] [--native-only]
 # Tears down the Docker container for a feature branch plan, and the native
-# process lv-docker-up.sh started instead when the tree has no compose file.
+# process lv-docker-up.sh started instead when the tree has no compose file,
+# and the server the plan's implement-commit hook left running.
 # If no plan folder given, derives from current branch name.
 #   --native-only   stop the native process only (lv-docker-up.sh's restart)
 #
@@ -48,6 +49,29 @@ fi
 # The native run: its process group, every descendant, and its port.
 # shellcheck source=lv-orch-lib.sh
 source "$SCRIPT_DIR/lv-orch-lib.sh"
+
+# The post-commit hook (.claude/on-implement-commit.sh) starts the same app on
+# the same port after every implement( commit, and it outlives the native run
+# lv-docker-up.sh started. Teardown stopped only its own, then reported the port
+# STILL held by a server of this very worktree (a client's LVI-068). Stopped
+# whether or not it has the port yet: one still building would take it next.
+# Only a live leader of the group the hook recorded; a recycled pid is not one.
+stop_commit_env() {
+  local wt pg
+  wt=$(wf_worktree_for_branch "feature/$plan_folder")
+  [ -n "$wt" ] && [ -x "$wt/.claude/on-implement-commit.sh" ] || return 0
+  pg=$(wf_read1 "$wt/.claude/local-env-run.pid")
+  [ -n "$pg" ] && [ "$(ps -o pgid= -p "$pg" 2>/dev/null | tr -d '[:space:]')" = "$pg" ] || return 0
+  ( cd "$wt" && .claude/on-implement-commit.sh stop ) >/dev/null 2>&1 || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    kill -0 -- "-$pg" 2>/dev/null || break
+    sleep 0.5
+  done
+  kill -KILL -- "-$pg" 2>/dev/null || true
+  echo "Implement-commit environment for $plan_folder stopped"
+}
+$native_only || stop_commit_env || true
+
 wf_stop_native "$COMPOSE_PROJECT_NAME" || true
 $native_only && exit 0
 

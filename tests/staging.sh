@@ -417,6 +417,19 @@ Y
   assert_eq "…the hook's run is gone"                    "false" \
     "$([ -n "$hook_pg" ] && kill -0 "$hook_pg" 2>/dev/null && echo true || echo false)"
   "$SD/lv-docker-down.sh" >/dev/null 2>&1; sleep 0.2
+
+  # A client's LVI-068: a commit after lv-docker-up.sh started the hook's server
+  # again, and teardown called the port STILL held by it.
+  stage lv-docker-up.sh
+  kill "$(cat "/tmp/lv-apps-$(id -u)/lv-app-$COMPOSE_PROJECT_NAME.pid")"; sleep 0.5
+  FEATURE_PORT=$((8100 + n)) PORT=$((8100 + n)) .claude/on-implement-commit.sh deploy >/dev/null 2>&1
+  for _ in $(seq 1 50); do curl -fsS "http://127.0.0.1:$((8100 + n))/health" >/dev/null 2>&1 && break; sleep 0.1; done
+  assert_eq "the hook's server has the port"             "0" \
+    "$(curl -fsS "http://127.0.0.1:$((8100 + n))/health" >/dev/null 2>&1; echo $?)"
+  down_out=$("$SD/lv-docker-down.sh" 2>&1)
+  has "down stops the implement-commit server too"       "$down_out" "Implement-commit environment for .* stopped"
+  assert_eq "…and the port is free, not STILL held"      "false:false" \
+    "$(curl -fsS "http://127.0.0.1:$((8100 + n))/health" >/dev/null 2>&1 && echo true || echo false):$(printf '%s' "$down_out" | grep -q 'STILL held' && echo true || echo false)"
   ( .claude/on-implement-commit.sh stop ) >/dev/null 2>&1
   rm -rf .claude
 
