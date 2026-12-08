@@ -7105,6 +7105,14 @@ assert_eq "a local plan block is listed as lifting by itself" "true" \
 assert_eq "a readable cross-repo block names where it lifts" "true" \
   "$(printf '%s\n' "$lb" | grep -q "^BRF-033	briefs	.*	auto:BUG-013 in client-d$" && echo true || echo false)"
 assert_eq "--count counts them" "3" "$("$LB" --count 2>/dev/null)"
+# A client's LVI-067: /lv-attend <ID> checks one artifact, and the id was refused
+# as an unknown option.
+assert_eq "an id lists that artifact alone, by number" "BRF-032:BRF-032" \
+  "$("$LB" BRF-032 2>/dev/null | cut -f1):$("$LB" BUG-32 2>/dev/null | cut -f1)"
+assert_eq "an id that is not blocked exits 1, a non-id 2" "1:2" \
+  "$("$LB" BRF-999 >/dev/null 2>&1; echo $?):$("$LB" nonsense >/dev/null 2>&1; echo $?)"
+assert_eq "/lv-attend passes the id" "true" \
+  "$(grep -q 'lv-list-blocked.sh <ID>' "$LIB_ROOT/skills/lv-attend/SKILL.md" && echo true || echo false)"
 assert_eq "/lv-attend runs it" "true" \
   "$(grep -q 'lv-exec.sh lv-list-blocked.sh' "$LIB_ROOT/skills/lv-attend/SKILL.md" && echo true || echo false)"
 rm -f plans/briefs/BRF-032-spike.md plans/briefs/BRF-033-theirs.md

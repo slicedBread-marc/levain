@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lv-list-blocked.sh [--count]
+# lv-list-blocked.sh [<ID>] [--count]
 #
 # Lists the bugs and briefs held off /lv-spec by a `> **Blocked:**` header
 # field (lv-brief-block.sh), with the recorded reason and how the block lifts.
@@ -30,9 +30,12 @@
 # A field that has already lifted by itself (its blocker landed) is not
 # listed: lv-list-specable.sh offers that artifact again, so it is not held.
 #
+#   <ID>      only that artifact, by number, as lv-list-gates.sh <ID> looks it
+#             up: PLN-153 finds the block on BUG-153 (a client's LVI-067)
 #   --count   print just the number (still exit 1 when zero)
 #
-# Read-only. Exit 0 if anything is blocked, 1 if nothing is.
+# Read-only. Exit 0 if anything is blocked, 1 if nothing is, 2 if the argument
+# is not an id.
 
 set -uo pipefail
 
@@ -41,12 +44,18 @@ SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "$SELF_DIR/lv-orch-lib.sh"
 
 mode="list"
-case "${1:-}" in
-  "")        ;;
-  --count)   mode="count" ;;
-  -h|--help) wf_usage "$0"; exit 0 ;;
-  *)         wf_bad_option "$1" ;;
-esac
+only=""
+for a in "$@"; do
+  case "$a" in
+    --count)   mode="count" ;;
+    -h|--help) wf_usage "$0"; exit 0 ;;
+    -*)        wf_bad_option "$a" ;;
+    *)
+      [[ "$a" =~ ^($LV_WORK_RE)-([0-9]+)(-.*)?$ ]] \
+        || { echo "Error: '$a' is not a $LV_PLN/$LV_BUG/$LV_BRF id" >&2; exit 2; }
+      only=$(printf '%s' "$a" | grep -oE -- '-[0-9]+' | head -1); only=$((10#${only#-})) ;;
+  esac
+done
 
 cd "$(wf_develop_root)" || exit 1
 
@@ -71,6 +80,7 @@ clears() {
 lines=""
 emit() {
   local id="$1" where="$2" md="$3" why
+  [ -z "$only" ] || [ "$((10#${id##*-}))" = "$only" ] || return 0
   why=$(wf_brief_blocked "$md" 2>/dev/null) || return 0
   # A tab inside the reason would shift every field after it.
   why="${why//$'\t'/ }"
