@@ -1035,6 +1035,7 @@ Steps below run from **project root** — use absolute path `cd /absolute/path/t
    paths it lists as a bug, so a clean checkout builds again:
    ```bash
    scripts/lv-exec.sh lv-bug-new.sh "PLN-NNN sources are git-ignored — a clean checkout does not build" \
+     --source agent:lv-test \
      --description "<the lines lv-ignored-sources.sh printed>; the copies are in feature-branches/PLN-NNN-<slug>, which was kept"
    ```
    Then finish the rest of the exit, and say in the summary that the worktree

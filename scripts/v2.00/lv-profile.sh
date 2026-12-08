@@ -113,6 +113,22 @@ case "$mode" in
       *) echo "DRIFT projectProfile.testMode: '$test_mode' — expected strict or relaxed; strict is in force"; drift=1 ;;
     esac
 
+    # lane.default (the coordinator's LVI-075) stops applying when the project
+    # is no longer pre-launch; left behind, it reads as a lane that still runs.
+    lane_default=$(wf_cfg lane.default "")
+    case "$lane_default" in
+      ""|normal|null|'~') ;;
+      express|trusted)
+        if [ "$tier" = "governed" ] || ! LV_LANE_TODAY="$today" wf_prelaunch; then
+          echo "DRIFT lane.default: $lane_default, but the project is not pre-launch — it is ignored; remove it"
+          drift=1
+        elif [ -z "$(wf_cfg lane.set_by "")" ] || ! [[ "$(wf_cfg lane.set_on "")" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+          echo "DRIFT lane.default: $lane_default is ignored without lane.set_by and lane.set_on (YYYY-MM-DD)"
+          drift=1
+        fi ;;
+      *) echo "DRIFT lane.default: '$lane_default' — expected trusted or express"; drift=1 ;;
+    esac
+
     if [ "$tier" = "governed" ] && printf '%s' "$standing_for" | grep -q "production-push"; then
       echo "DRIFT orchestrator.autonomy.standing_for includes production-push under a governed tier — review whether that grant should still stand"
       drift=1

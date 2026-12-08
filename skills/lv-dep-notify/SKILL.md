@@ -118,7 +118,9 @@ standing in the target's pipeline beyond the moment the report lands.
    filing prints a pre-check warning when the request text already suggests a downgrade — relay
    it. Refused under `LV_UNATTENDED=1`: a worker never declares work safe to ship unseen (LVI-025).
    `--lane trusted` — only when the user also says warnings should not stop it — waives every
-   warning in a target that is pre-launch, and is plain express in one that is not.
+   warning in a target that is pre-launch, and is plain express in one that is not. **With no
+   `--lane`, a coordinator's report takes the target's own `lane.default`** if its `levain.yml`
+   has one, and the filing says so: relay it. `--lane normal` opts a report out (LVI-075).
 
    **Severity is urgency to act, not how bad the change is in the abstract.** `Critical`/`High`
    for something that breaks a dependent's integration now or on its next deploy; `Low` for a

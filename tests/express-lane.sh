@@ -541,6 +541,49 @@ assert_eq "declare --trust refuses unattended" 1 "$rc"
 out=$("$S/lv-lane.sh" check PLN-078 2>&1); rc=$?
 assert_eq "declare --trust on a pre-launch project waives it" 0 "$rc"
 
+# ── 12b. lane.default: the operator's standing declaration (LVI-075) ───────
+echo ""
+echo "12b. lane.default declares the lane on the operator's and a coordinator's filings"
+new_client
+LD='lane:\n  default: trusted\n  set_by: "Op Standing"\n  set_on: 2026-12-04\n'
+printf "projectProfile:\n  tier: pre-launch\n$LD" >> levain.yml
+git add -A; git commit -qm "standing lane"
+filed() { eval "$("$S/lv-bug-new.sh" "$@" 2>"$TEST_DIR/err")"; grep '^> \*\*Lane' "$BUG_DIR/bug.md" || echo "no lane"; }
+declared() { grep "lane-declare	$1	" .claude/orchestrator/events.log | cut -f4; }
+assert_has "the operator's filing with no --lane is trusted" "express, trusted (declared by Op Standing by lane.default" "$(filed "Photo tool")"
+assert_has "…saying where that came from" "from lane.default in levain.yml" "$(cat "$TEST_DIR/err")"
+assert_eq "…and the event cites the config" "express declared by Op Standing by lane.default in levain.yml, set 2026-12-04 (trusted)" "$(declared BUG-030)"
+assert_eq "--lane normal opts out" "no lane" "$(filed "Gated" --lane normal)"
+assert_eq "an unattended worker's filing stays normal" "no lane" "$(LV_UNATTENDED=1 filed "Found it")"
+assert_eq "…and an agent's in an attended session" "no lane" "$(filed "Found it too" --source agent:lv-test)"
+assert_eq "…and another project's that is no coordinator" "no lane" "$(LV_GROUP_FROM=operator filed "Upstream" --source cross-project:peer)"
+assert_has "a coordinator's gets it" "express, trusted" "$(LV_GROUP_FROM=coordinator:hub filed "Work" --source cross-project:hub)"
+assert_eq "…but not from a coordinator's unattended worker" "no lane" "$(LV_UNATTENDED=1 LV_GROUP_FROM=coordinator:hub filed "Work" --source cross-project:hub)"
+
+# The whole path, from a coordinator's own lv-dep-notify.sh.
+HUB="$TEST_DIR/hub"; git init -q -b develop "$HUB"
+printf 'project_slug: "hub"\nrole: coordinator\ncoordinates:\n  - "lane-test:%s"\n' "$CLIENT" > "$HUB/levain.yml"
+mkdir -p scripts; printf '#!/usr/bin/env bash\nx="$1"; shift; exec "%s/$x" "$@"\n' "$S" > scripts/lv-exec.sh; chmod +x scripts/lv-exec.sh
+hub() { (cd "$HUB" && "$S/lv-dep-notify.sh" "$@" 2>/dev/null) | awk '/^NOTIFIED/ { print $3 }'; }
+assert_has "lv-dep-notify.sh from a coordinator: trusted" "(trusted)" "$(declared "$(hub "Hub work" --kind request)")"
+assert_eq "…and --lane normal opts out" "" "$(declared "$(hub "Hub gated" --kind request --lane normal)")"
+
+PS="PLN-030"
+small_plan "plans/$PS-photo" "> **Bug:** BUG-030 — Photo tool"
+add_row "$PS" photo draft ux
+git add -A; git commit -qm plan
+"$S/lv-lane.sh" check "$PS" --no-commit >/dev/null 2>&1; assert_eq "pre-launch: the plan holds the lane" 0 "$?"
+awk '{ print } /^  tier: pre-launch/ { print "  live_from: 2026-01-01" }' levain.yml > levain.tmp && mv levain.tmp levain.yml
+out=$("$S/lv-lane.sh" check "$PS" --no-commit 2>&1); rc=$?
+assert_eq "once live, the standing declaration lapses, small plan or not" 1 "$rc"
+assert_has "…saying why" "lapsed when the project stopped being pre-launch" "$out"
+assert_eq "…and a new filing gets no lane" "no lane" "$(filed "After launch")"
+assert_has "…and lv-profile.sh --check calls the key drift" "DRIFT lane.default" "$("$S/lv-profile.sh" --check 2>&1)"
+git checkout -q levain.yml
+sed -i.bak '/set_by/d' levain.yml; rm -f levain.yml.bak
+assert_eq "without set_by it is ignored" "no lane" "$(filed "Unsigned")"
+assert_has "…saying so" "needs lane.set_by and lane.set_on" "$(cat "$TEST_DIR/err")"
+
 # ── 13. Pre-launch answers deploy-deferred-criteria for any plan ──────────
 echo ""
 echo "13. deploy-deferred-criteria: pre-launch covers external rows of plans outside the lane"

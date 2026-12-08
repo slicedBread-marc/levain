@@ -76,6 +76,9 @@
 #   --lane trusted          the same, and the target waives the check's
 #                            warnings while IT is pre-launch (lv-lane.sh,
 #                            TRUSTED); plain express in a target that is live.
+#   (no --lane)             a coordinator's report takes the target's own
+#                            lane.default, if it has one (lv-bug-new.sh).
+#   --lane normal           opts this report out of that default.
 #   --amends <BUG-id>       this report CORRECTS one already filed in the
 #                            target. Sets Links on both sides in the target's
 #                            own repo: the new one says "Amends <ID>", the
@@ -154,7 +157,7 @@ actual=""
 notes=""
 links=""
 amends=""
-lane="normal"
+lane=""
 group=""
 
 while [ $# -gt 0 ]; do
@@ -195,10 +198,10 @@ case "$kind" in
 esac
 
 case "$lane" in
-  normal|express|trusted) ;;
+  ""|normal|express|trusted) ;;
   *) echo "Error: --lane must be 'express', 'trusted' or 'normal' (got '$lane')" >&2; exit 1 ;;
 esac
-if [ "$lane" != normal ] && [ "${LV_UNATTENDED:-}" = "1" ]; then
+if [ -n "$lane" ] && [ "$lane" != normal ] && [ "${LV_UNATTENDED:-}" = "1" ]; then
   echo "Error: --lane $lane is a human's statement, and this is an unattended worker (LV_UNATTENDED=1). Nothing was filed." >&2
   exit 1
 fi
@@ -268,7 +271,10 @@ esac
 link_args=()
 [ -n "$links" ] && link_args=(--links "$links")
 lane_args=()
-[ "$lane" != normal ] && lane_args=(--lane "$lane" --lane-by "$(git config user.name 2>/dev/null || whoami) via $caller_slug")
+# Not given is not `normal`: the target then applies its own lane.default when
+# this is a coordinator (lv-bug-new.sh, LVI-075). An explicit normal opts out.
+[ "$lane" = normal ] && lane_args=(--lane normal)
+[ -n "$lane" ] && [ "$lane" != normal ] && lane_args=(--lane "$lane" --lane-by "$(git config user.name 2>/dev/null || whoami) via $caller_slug")
 group_args=()
 [ -n "$group" ] && group_args=(--group "$group")
 # Who opened or joined the group, as the target's lv-bug-group.sh records it.

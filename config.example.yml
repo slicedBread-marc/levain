@@ -602,7 +602,15 @@ specApproval:
 # surface, auth, secrets, migrations, new dependencies, the `security` tag and
 # every gateTags tag always disqualify.
 #
+# `default` is the operator's standing declaration, for a pre-launch project
+# only: every bug or request the operator or a coordinator files without --lane
+# gets that lane (LVI-075). It needs set_by and set_on. Workers' own filings
+# stay in the normal lane, and it lapses when the project goes live.
+#
 # lane:
+#   default: trusted     # or express; leave out for none
+#   set_by: "Your Name"
+#   set_on: 2026-12-08
 #   express:
 #     maxSteps: 5
 #     maxFiles: 15

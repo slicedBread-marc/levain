@@ -409,6 +409,31 @@ cannot catch is a live app still reading `pre-launch` with no `live_from` — `l
 reports that drift, and setting `live_from` is the fix. Nothing under the never-bypassed list
 changes.
 
+### A standing declaration, while pre-launch
+
+`lane.default` declares the lane once for every report the operator or a coordinator files into
+the project, so nobody has to remember `--lane` each time (the coordinator's LVI-075: fifteen
+reports into one client were declared by hand):
+
+```yaml
+lane:
+  default: trusted       # or express
+  set_by: "Op Erator"
+  set_on: 2026-12-08
+```
+
+| Filing, with no `--lane` | Lane |
+|-|-|
+| The operator's (`lv-bug-new.sh`, `/lv-bug`), or a coordinator's (`lv-dep-notify.sh`) | the default; the `lane-declare` event cites `lane.default in levain.yml`, `set_by` and `set_on` |
+| Anything under `LV_UNATTENDED=1`, or with an `agent:` source | normal. A worker never declares its own work safe |
+| Another project's that is not a coordinator | normal |
+
+`--lane normal` opts one report out. The key is read only while the project is pre-launch, and is
+ignored, with a note, without `set_by` and `set_on`. When the project goes live the declarations it
+made lapse whole, not just their trust: the operator spoke about a project with no users, never
+about that report. `lv-profile.sh --check` then reports the key as drift. A brief has no filing
+script, so it is still declared with `lv-lane.sh declare BRF-NNN`.
+
 ### A pass, and a fail
 
 **Pass** — for this plan only, each answer logged as an `autonomy-use` line starting `express:`:

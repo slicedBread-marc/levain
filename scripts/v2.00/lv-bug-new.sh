@@ -19,7 +19,10 @@
 #                                           also waives that check's warnings while the
 #                                           project is pre-launch (plain express when it
 #                                           is not). A human's statement: refused under
-#                                           LV_UNATTENDED=1
+#                                           LV_UNATTENDED=1. Not given, the
+#                                           operator's standing lane.default in
+#                                           levain.yml applies (below); `normal`
+#                                           opts one report out of it
 #   --lane-by   <who>                      who declared it (default: git user.name)
 #   --group     <slug>                     file straight into an intake group, opening it
 #                                           if absent (lv-bug-group.sh): held off /lv-spec
@@ -32,6 +35,21 @@
 #   BUG_ID='BUG-041'
 #   BUG_DIR='bugs/open/BUG-041-login-crash'
 # Everything else goes to stderr.
+#
+# THE STANDING LANE (the coordinator's LVI-075)
+#
+#   lane:
+#     default: trusted        # or express
+#     set_by: "Op Erator"
+#     set_on: 2026-12-08
+#
+# The operator's declaration for every report they or a coordinator file here,
+# so nobody has to remember --lane on each one. It is read only when --lane was
+# not given, while the project is pre-launch (wf_prelaunch), and only with
+# set_by and set_on, because a lane is somebody's statement. A worker's own
+# filing never gets it: not under LV_UNATTENDED=1, not with an agent: source,
+# not from another project that is no coordinator. lv-lane.sh drops the
+# declaration once the project is live.
 #
 # WHY THIS EXISTS
 #
@@ -70,8 +88,9 @@ actual=""
 links=""
 notes=""
 do_commit=true
-lane="normal"
+lane=""
 lane_by=""
+lane_why=""
 group=""
 
 while [ $# -gt 0 ]; do
@@ -112,6 +131,32 @@ case "$kind" in
   bug|request|notice) ;;
   *) echo "Error: --kind must be 'bug', 'request' or 'notice' (got '$kind')" >&2; exit 1 ;;
 esac
+
+# No --lane: the operator's standing declaration, when this is the operator's or
+# a coordinator's filing. LV_GROUP_FROM is how lv-dep-notify.sh says which kind
+# of project is calling.
+if [ -z "$lane" ]; then
+  lane=normal
+  standing=$(wf_cfg lane.default "")
+  case "$source_who" in
+    agent:*) standing="" ;;
+    cross-project:*) case "${LV_GROUP_FROM:-}" in coordinator:*) ;; *) standing="" ;; esac ;;
+  esac
+  if [ "${LV_UNATTENDED:-}" = "1" ] || ! wf_prelaunch; then standing=""; fi
+  case "$standing" in
+    ""|normal|null|'~') ;;
+    express|trusted)
+      set_by=$(wf_cfg lane.set_by ""); set_on=$(wf_cfg lane.set_on "")
+      if [ -n "$set_by" ] && [[ "$set_on" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+        lane="$standing"; lane_by="$set_by"
+        lane_why=" by lane.default in levain.yml, set $set_on"
+        echo "lv-bug-new: $standing lane, from lane.default in levain.yml ($set_by, $set_on); --lane normal opts out" >&2
+      else
+        echo "Note: lane.default is ignored — it needs lane.set_by and lane.set_on (YYYY-MM-DD). Filing in the normal lane." >&2
+      fi ;;
+    *) echo "Note: lane.default '$standing' is ignored — expected trusted or express. Filing in the normal lane." >&2 ;;
+  esac
+fi
 
 case "$lane" in
   normal|express|trusted) ;;
@@ -201,7 +246,7 @@ mkdir -p "$bug_dir"
   printf '> **Source:** %s\n' "$source_who"
   printf '> **Plan:** _(none — link added by /lv-spec when a fix plan is created)_\n'
   printf '> **Links:** %s\n' "${links:-_(none)_}"
-  [ "$lane" = express ] && printf '> **Lane:** %s (declared by %s, %s)\n' "$lane_kind" "$lane_by" "$(wf_today)"
+  [ "$lane" = express ] && printf '> **Lane:** %s (declared by %s, %s)\n' "$lane_kind" "$lane_by$lane_why" "$(wf_today)"
   printf '\n## Description\n%s\n' "${description:-TBD}"
   printf '\n## Steps to Reproduce\n%s\n' "${steps:-TBD}"
   printf '\n## Expected\n%s\n' "${expected:-TBD}"
@@ -214,7 +259,7 @@ echo "$bug_id filed → $bug_dir" >&2
 # The events.log line is what lv-lane.sh corroborates the header field with: a
 # Lane field typed into a bug by anything else does not count.
 if [ "$lane" = express ]; then
-  wf_event lane-declare "$bug_id" "express declared by $lane_by$lane_tag"
+  wf_event lane-declare "$bug_id" "express declared by $lane_by$lane_why$lane_tag"
   "$SELF_DIR/lv-lane.sh" precheck "$bug_id" || true
 fi
 

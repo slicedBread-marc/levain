@@ -24,7 +24,8 @@
 #
 #   DECLARED by a human, at inception. `lv-bug-new.sh --lane express`,
 #   `lv-dep-notify.sh --lane express`, or `lv-lane.sh declare BRF-NNN` for a
-#   brief. It writes `> **Lane:** express (declared by <who>, <date>)` into the
+#   brief, or once for every report the operator or a coordinator files, with
+#   `lane.default` in levain.yml (lv-bug-new.sh, LVI-075). It writes `> **Lane:** express (declared by <who>, <date>)` into the
 #   artifact and a `lane-declare` line into events.log. Refused under
 #   LV_UNATTENDED=1: a worker never declares its own work safe.
 #
@@ -275,6 +276,17 @@ resolve_declaration() {
       DECL_NOTE="$src's lane was cleared ($(printf '%s' "$ev" | cut -f1)) — its Lane field is left over"
     else
       DECL_OK=true
+      # A standing declaration (lane.default, LVI-075) was made about a project
+      # with no users, not about this report, so it ends when the project is
+      # live: nobody ever said this one was safe to ship unseen to real people.
+      case "$(printf '%s' "$ev" | cut -f4)" in
+        *" by lane.default in levain.yml"*)
+          if ! wf_prelaunch; then
+            DECL_OK=false
+            DECL_NOTE="$src's lane came from lane.default, which lapsed when the project stopped being pre-launch"
+            return 0
+          fi ;;
+      esac
       # Trust is the event's word, not the field's: the field is text a
       # worker can write.
       case "$(printf '%s' "$ev" | cut -f4)" in *"(trusted)"*) DECL_TRUSTED=true ;; esac
@@ -659,7 +671,7 @@ check)
       print_verdict; echo "  nothing to accept."
     else
       if [ "${LANE_OPEN[0]%%$'\t'*}" = declaration ]; then
-        echo "Error: the declaration itself is not corroborated — $DECL_NOTE" >&2
+        echo "Error: the declaration itself does not stand — $DECL_NOTE" >&2
         echo "       Re-declare it: lv-lane.sh declare $DECL_ID" >&2
         exit 1
       fi
