@@ -94,6 +94,27 @@ longer explains is worse than no rationale at all.
 
 ---
 
+## Test mode
+
+`projectProfile.testMode` is `strict` (the default) or `relaxed` (the
+coordinator's LVI-074). It is being built in phases, one per library sweep, and
+**only phase 1 has shipped: no stage reads it yet, so setting `relaxed` changes
+nothing.** Every project runs its suites as before.
+
+| Phase | What | Shipped |
+|-|-|-|
+| 1 | The key, `wf_test_mode`, and the `lv-profile.sh --check` drift lines | yes |
+| 2 | Under relaxed: scoped tests in implement, verify and test; a build-only post-merge check | no |
+| 3 | `lv-regress.sh`, one full suite on the release tip: nightly, overdue or on demand | no |
+| 4 | Release and deploy gated on that result; red blocks the deploy and files a bug | no |
+| 5 | Strict again at go-live, with a green regression required by `lv-end-state.sh` | no |
+| 6 | Turned on in the pilot client, only after 1–5 | no |
+
+A stage asks `wf_test_mode`, never the key: it answers `relaxed` only while the
+project is pre-launch with `live_from` unset or ahead. `lv-profile.sh --show`
+prints the mode in force. `--check` reports `relaxed` left on a governed or live
+project, and any other value, as drift.
+
 ## The two tiers
 
 | Tier | Meaning | `specApproval.mode` | `manualTestGate.blockOnCosmetic` | `orchestrator.autonomy` |

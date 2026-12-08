@@ -238,6 +238,37 @@ manualTestGate:
   blockOnCosmetic: false
 '
 assert_eq "pre-launch with nowhere to push: no autonomy demanded" "0" "$(rc "$SD/lv-profile.sh" --check)"
+# projectProfile.testMode (the coordinator's LVI-074, phase 1): strict unless a
+# pre-launch project says relaxed, and relaxed outliving pre-launch is drift.
+mode_of() { "$SD/lv-profile.sh" --show | grep '^testMode'; }
+assert_eq "testMode unset: strict is in force"         "testMode: strict" "$(mode_of)"
+prof 'projectProfile:
+  tier: pre-launch
+  live_from: 2026-10-01
+  testMode: relaxed
+manualTestGate:
+  blockOnCosmetic: false
+'
+assert_eq "relaxed before live_from is in force"       "testMode: relaxed" "$(LV_LANE_TODAY=2026-09-30 mode_of)"
+assert_eq "and is no drift"                            "0" "$(LV_AUTONOMY_TODAY=2026-09-30 rc "$SD/lv-profile.sh" --check)"
+assert_eq "from live_from on, strict is in force"      "testMode: strict" "$(LV_LANE_TODAY=2026-10-01 mode_of)"
+has "and the key left behind is drift"                 "$(LV_AUTONOMY_TODAY=2026-10-01 "$SD/lv-profile.sh" --check 2>&1)" "DRIFT projectProfile.testMode: relaxed, but live_from 2026-10-01 has passed"
+prof 'projectProfile:
+  tier: governed
+  testMode: relaxed
+specApproval:
+  mode: gate
+'
+assert_eq "governed: strict is in force"               "testMode: strict" "$(mode_of)"
+has "and relaxed there is drift"                       "$("$SD/lv-profile.sh" --check 2>&1)" "DRIFT projectProfile.testMode: relaxed under a governed tier"
+prof 'projectProfile:
+  tier: pre-launch
+  testMode: loose
+manualTestGate:
+  blockOnCosmetic: false
+'
+assert_eq "an unknown testMode: strict is in force"    "testMode: strict" "$(mode_of)"
+assert_eq "and it is drift"                            "1" "$(rc "$SD/lv-profile.sh" --check)"
 prof 'projectProfile:
   tier: yolo
 '

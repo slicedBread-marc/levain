@@ -465,6 +465,10 @@ tunnel_command: "cloudflared tunnel --url http://localhost:$FEATURE_PORT"
 # go to the post-ship checklist for one bulk pass (lv-end-state.sh). Breaking
 # changes are never skipped: `(eyes:blocking)` and untagged criteria still run.
 #
+# projectProfile.testMode (pre-launch only): `strict` (default) or `relaxed`.
+# RESERVED: no stage reads it yet, so `relaxed` changes nothing today. See
+# "Test mode" in docs/project-profile.md before setting it.
+#
 # Leave unset until you've deliberately picked one — lv-profile.sh --show
 # refuses rather than assume a tier for you.
 #

@@ -16,7 +16,8 @@
 # Claude to "apply the <tier> profile" and it edits them by hand, the same
 # way a human would, with the rationale comments intact.
 #
-#   lv-profile.sh --show     tier, reason, who, when, cosmeticCheck in force
+#   lv-profile.sh --show     tier, reason, who, when, cosmeticCheck and
+#                            testMode in force
 #   lv-profile.sh --check    tier's recommendation vs. the actual knobs
 #
 # Exit (--check): 0 no drift, 1 drift found, 2 no tier declared or unknown tier.
@@ -52,6 +53,7 @@ case "$mode" in
     # What /lv-test step 3c reads to skip (eyes:cosmetic) criteria (LVI-026):
     # "end-state" only when it is in force, i.e. pre-launch.
     if wf_prelaunch_cosmetic_skipped; then echo "cosmeticCheck: end-state"; else echo "cosmeticCheck: run"; fi
+    echo "testMode: $(wf_test_mode)"
     ;;
 
   --check)
@@ -93,6 +95,23 @@ case "$mode" in
       echo "DRIFT projectProfile.cosmeticCheck: end-state under a governed tier — it is ignored there; remove it or return to pre-launch"
       drift=1
     fi
+
+    # projectProfile.testMode (the coordinator's LVI-074): relaxed is ignored
+    # once the project is governed or live (wf_test_mode), so the key left
+    # behind says the project tests less than it does.
+    test_mode=$(wf_cfg projectProfile.testMode strict)
+    case "$test_mode" in
+      strict) ;;
+      relaxed)
+        if [ "$tier" = "governed" ]; then
+          echo "DRIFT projectProfile.testMode: relaxed under a governed tier — strict is in force; set testMode: strict or remove it"
+          drift=1
+        elif printf '%s' "$live_from" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' && ! [ "$live_from" \> "$today" ]; then
+          echo "DRIFT projectProfile.testMode: relaxed, but live_from $live_from has passed — strict is in force; set testMode: strict or remove it"
+          drift=1
+        fi ;;
+      *) echo "DRIFT projectProfile.testMode: '$test_mode' — expected strict or relaxed; strict is in force"; drift=1 ;;
+    esac
 
     if [ "$tier" = "governed" ] && printf '%s' "$standing_for" | grep -q "production-push"; then
       echo "DRIFT orchestrator.autonomy.standing_for includes production-push under a governed tier — review whether that grant should still stand"
