@@ -55,6 +55,16 @@
 #   SUITE_RESULT=pass (reused <log>, <tip>, <ended>)   — on a reuse hit, with
 #   SUITE_REUSED_FROM=<the original log>, which holds the real output
 #
+# RELAXED TEST MODE (the coordinator's LVI-074, phase 2)
+#
+# While wf_test_mode answers `relaxed` (pre-launch only), a run asked for with
+# --exclude-e2e or --only-e2e in a feature worktree (one with a .plan-ref) runs
+# the plan's own scope instead: lv-test-scope.sh --args, never the full suite.
+# --only-e2e with --extra-args is the plan's own E2E scope and runs as always.
+# A plan with nothing in scope gets the build and no test, and SUITE_CMD= says
+# so. If the scope cannot be computed at all (no yq), the strict command runs.
+# A run with neither flag is never narrowed: /lv-release and /lv-deploy pass none.
+#
 # RECEIPTS AND REUSE (LVI-035)
 #
 # Every run, inline or detached, leaves <log>.meta and <log>.status in the
@@ -123,6 +133,7 @@ extra_args=""
 reuse=false
 reuse_stage=""
 no_reuse=false
+build_only=false   # internal: relaxed mode found nothing in the plan's scope
 # Set by the re-exec below so the detached child runs the suite for real.
 child="${LV_SUITE_CHILD_LOG:-}"
 while [ $# -gt 0 ]; do
@@ -136,7 +147,8 @@ while [ $# -gt 0 ]; do
     --reuse) reuse=true; shift ;;
     --reuse-stage) reuse_stage="${2:?--reuse-stage requires release or deploy}"; shift 2 ;;
     --no-reuse) no_reuse=true; shift ;;
-    -h|--help) sed -n '2,106p' "$0"; exit 0 ;;
+    --build-only-child) build_only=true; shift ;;   # a detached child of that run
+    -h|--help) sed -n '2,117p' "$0"; exit 0 ;;
     *) echo "lv-suite-run.sh: unknown option '$1'" >&2; exit 2 ;;
   esac
 done
@@ -149,6 +161,42 @@ if [ -z "$TEST_CMD" ]; then
   exit 2
 fi
 
+DEVELOP_ROOT="$(wf_develop_root)"
+
+# ── Relaxed test mode ─────────────────────────────────────────────────────
+# The resolved scope replaces the flag, so a detached child is handed the
+# exact arguments and never works them out a second time.
+
+# relaxed_plan → the full plan name of the worktree we stand in, or nothing.
+relaxed_plan() {
+  local top id d
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
+  [ -f "$top/.plan-ref" ] || return 1
+  id=$(tr -d '[:space:]' < "$top/.plan-ref")
+  [ -n "$id" ] || return 1
+  for d in "$DEVELOP_ROOT/plans/$id"-*/; do
+    [ -d "$d" ] && { basename "$d"; return 0; }
+  done
+  return 1
+}
+
+if [ -n "$extras_cfg" ] && [ -z "${extra_args//[[:space:]]/}" ] \
+   && [ "$(wf_test_mode)" = "relaxed" ] && plan=$(relaxed_plan); then
+  if scoped=$(LV_TEST_SCOPE_FALLBACK=none "$SELF_DIR/lv-test-scope.sh" "$plan" --args); then
+    extras_cfg=""
+    extra_args="$scoped"
+    if [ -n "$scoped" ]; then
+      echo "testMode: relaxed — running $plan's test scope, not the full suite." >&2
+    else
+      echo "testMode: relaxed — no test is in $plan's scope; build only." >&2
+      build_only=true
+    fi
+  else
+    echo "testMode: relaxed — could not compute $plan's test scope (above); running the strict command." >&2
+  fi
+fi
+$build_only && do_build=true
+
 # What actually runs: the configured command plus whatever the caller's scope
 # flag resolves to. An empty test_exclude_e2e leaves the full suite, and the
 # receipt says so — the key below is over this string, so a filtered pass can
@@ -159,11 +207,14 @@ EXTRAS=""
 TEST_RUN="$TEST_CMD${EXTRAS:+ $EXTRAS}"
 SCOPE="full"
 [ -n "$EXTRAS" ] && SCOPE="filtered"
+if $build_only; then
+  TEST_RUN="true # no test in the plan's scope: build only (testMode: relaxed)"
+  SCOPE="none"
+fi
 
 BUILD_CMD=""
 $do_build && BUILD_CMD=$(wf_cfg build_command)
 
-DEVELOP_ROOT="$(wf_develop_root)"
 LOG_DIR="$DEVELOP_ROOT/.claude/orchestrator/logs"
 mkdir -p "$LOG_DIR" 2>/dev/null || LOG_DIR="${TMPDIR:-/tmp}"
 # The pid as well as the second: two runs started in the same second would
@@ -350,6 +401,7 @@ if $detach && [ -z "$child" ]; then
   write_meta
   args=(--label "$label")
   $do_build && args+=(--build)
+  $build_only && args+=(--build-only-child)
   [ "$extras_cfg" = "test_exclude_e2e" ] && args+=(--exclude-e2e)
   [ "$extras_cfg" = "test_only_e2e" ] && args+=(--only-e2e)
   [ -n "$extra_args" ] && args+=(--extra-args "$extra_args")
@@ -442,6 +494,7 @@ fi
 
 echo "  suite:  $TEST_RUN" | tee -a "$LOG"
 [ "$SCOPE" = "filtered" ] && echo "  scope:  FILTERED — not a full-suite run" | tee -a "$LOG"
+[ "$SCOPE" = "none" ] && echo "  scope:  NONE — no test runs here" | tee -a "$LOG"
 echo "" | tee -a "$LOG"
 
 # no_tests_ran <from-line> — did the output from that line of the log on show a
@@ -451,8 +504,15 @@ echo "" | tee -a "$LOG"
 # (eleven client LVIs). A VSTest banner with no result summary after it is the
 # same thing seen from the other side (a 2-second "pass" whose log ended at
 # "test files matched the specified pattern").
+#
+# A filter over a solution matches nothing in SOME of its test projects, and
+# each of those says so while another runs its tests. A count above zero
+# anywhere is a run that executed something.
 no_tests_ran() {
-  tail -n +"$1" "$LOG" | grep -qiE 'No test matches the given testcase filter|No tests found|No test files found|no tests ran|Total tests: 0\b' && return 0
+  if tail -n +"$1" "$LOG" | grep -qiE 'No test matches the given testcase filter|No tests found|No test files found|(no|zero) tests ran|Total tests: 0\b'; then
+    ! tail -n +"$1" "$LOG" | grep -qiE '(Passed|Failed|Total|Total tests): *[1-9]'
+    return
+  fi
   no_result_after_banner "$1"
 }
 

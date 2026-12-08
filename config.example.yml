@@ -466,8 +466,9 @@ tunnel_command: "cloudflared tunnel --url http://localhost:$FEATURE_PORT"
 # changes are never skipped: `(eyes:blocking)` and untagged criteria still run.
 #
 # projectProfile.testMode (pre-launch only): `strict` (default) or `relaxed`.
-# RESERVED: no stage reads it yet, so `relaxed` changes nothing today. See
-# "Test mode" in docs/project-profile.md before setting it.
+# Under `relaxed`, implement, verify and test run only the plan's test scope,
+# never the full suite, and the post-merge check is a build. Still being built:
+# leave it `strict` until "Test mode" in docs/project-profile.md says otherwise.
 #
 # Leave unset until you've deliberately picked one — lv-profile.sh --show
 # refuses rather than assume a tier for you.

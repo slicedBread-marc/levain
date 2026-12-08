@@ -286,6 +286,114 @@ log=$(printf '%s' "$out" | sed -n 's/^SUITE_LOG=//p' | tail -1)
 "$SD/lv-deploy-suite-memo.sh" --fail "T.B.One, 1 of 5" --log "$log" >/dev/null 2>&1; rc=$?
 assert_eq "…and a real red run is recorded by the deploy memo" 0 "$rc"
 
+# ═══════════════════════════════════════════════════════════════════════
+section "A filter over a solution may match nothing in some of its projects"
+
+cat > t.sh <<'SH'
+#!/bin/sh
+case "$*" in
+  *mixed*) echo "No test matches the given testcase filter in B.dll"; echo "Passed!  - Failed: 0, Passed: 3" ;;
+  *mtpzero*) echo "Test run summary: Zero tests ran"; echo "  total: 0" ;;
+esac
+SH
+printf 'test_command: "./t.sh"\n' > levain.yml; git add -A; git commit -qm mixed
+"$RUN" --label t --extra-args mixed >/dev/null 2>&1
+assert_eq "one project with no match beside one that ran tests is a pass" 0 "$?"
+"$RUN" --label t --extra-args mtpzero >/dev/null 2>&1
+assert_eq "MTP's 'Zero tests ran' with exit 8 ignored is not" 1 "$?"
+
+# ═══════════════════════════════════════════════════════════════════════
+section "testMode: relaxed runs the plan's scope, never the full suite (LVI-074, phase 2)"
+
+if command -v yq >/dev/null 2>&1; then
+  R3="$TEST_DIR/repo3"; W="$R3/feature-branches/PLN-007-scoped"
+  git init -q -b develop "$R3"; cd "$R3" || exit 1
+  git config user.email t@t.com; git config user.name T
+  printf '.claude/\nscripts/\nfeature-branches/\n' > .gitignore
+  mkdir -p .claude plans/PLN-007-scoped src/web src/core docs
+  cp -R "$SD" scripts
+  RUN3="$R3/scripts/lv-suite-run.sh"; RUNS3="$TEST_DIR/runs3"; BUILDS3="$TEST_DIR/builds3"
+  cfg3() {   # cfg3 <tier> <testMode> [extra yaml]
+    cat > "$R3/levain.yml" <<YML
+build_command: "echo b >> $BUILDS3"
+test_command: "echo 'Passed: 5' ; echo >> $RUNS3"
+test_exclude_e2e: ""
+test_only_e2e: ""
+postMergeCheck: full
+testFilterStyle: vstest
+testScopes:
+  web:
+    - App.Web
+  core:
+    - App.Core
+testMappings:
+  - glob: "src/web/**"
+    scopes: [web]
+  - glob: "src/core/**"
+    scopes: [core]
+testScopeFullSuiteGlobs:
+  - "src/web/Shared*"
+suiteToolchain:
+  - "echo fixed"
+projectProfile:
+  tier: $1
+  testMode: $2
+${3:-}
+YML
+  }
+  cfg3 pre-launch relaxed
+  printf '| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |\n|-|-|-|-|-|-|-|-|-|\n| PLN-007 | scoped | active | — | — | 2026-12-08 | 2.00 | — | — |\n' > plans/REGISTRY.md
+  printf '## Goal\nx\n\n## Test Scope\n\n## E2E Scope\n' > plans/PLN-007-scoped/plan.md
+  git add -A; git commit -qm base
+  git worktree add -q -b feature/PLN-007-scoped "$W"
+  cd "$W" || exit 1
+  mkdir -p docs; echo PLN-007 > .plan-ref; echo 1 > docs/note.md
+  git add -A; git commit -qm "docs only"
+  cmd_of() { printf '%s\n' "$1" | sed -n 's/^SUITE_CMD=//p' | tail -1; }
+  n3() { cat "$1" 2>/dev/null | wc -l | tr -d ' '; }
+
+  out=$("$RUN3" --label i --build --exclude-e2e 2>&1); rc=$?
+  assert_eq "nothing in scope: the build runs and no test does" "0:1:0" "$rc:$(n3 "$BUILDS3"):$(n3 "$RUNS3")"
+  has "…and the receipt says so" "$(cmd_of "$out")" "build only \(testMode: relaxed\)"
+  h=$("$RUN3" --label v --only-e2e --extra-args "" --detach 2>/dev/null | sed -n 's/^SUITE_HANDLE=//p')
+  w=$("$SD/lv-suite-wait.sh" "$h" --timeout 30 2>&1); rc=$?
+  assert_eq "…detached too, building even when not asked to" "0:2:0" "$rc:$(n3 "$BUILDS3"):$(n3 "$RUNS3")"
+
+  mkdir -p src/web; echo 1 > src/web/SharedFixture.cs
+  git add -A; git commit -qm web
+  out=$("$RUN3" --label i --build --exclude-e2e 2>&1); rc=$?
+  assert_eq "no declared scope: the diff's own mapping is the scope, full-suite globs ignored" \
+    "0:--filter 'FullyQualifiedName~App.Web'" "$rc:$(cmd_of "$out" | grep -o -- "--filter.*")"
+  (cd "$R3" && mkdir -p src/core && echo 1 > src/core/a.cs && git add -A && git commit -qm "develop moves")
+  before=$(n3 "$RUNS3")
+  out=$("$RUN3" --label t --only-e2e --extra-args "" --reuse 2>&1); rc=$?
+  assert_eq "test reuses that receipt, whatever develop did since" "0:$before" "$rc:$(n3 "$RUNS3")"
+  has "…as a reuse" "$(result_of "$out")" "^pass \(reused "
+  h=$("$RUN3" --label d --build --exclude-e2e --detach 2>/dev/null | sed -n 's/^SUITE_HANDLE=//p')
+  w=$("$SD/lv-suite-wait.sh" "$h" --timeout 30 2>&1)
+  has "a detached run carries the same scope" "$(cmd_of "$w")" "App\.Web"
+  out=$("$RUN3" --label t --only-e2e --extra-args "--filter Mine" 2>&1)
+  has "a plan's own E2E scope runs as written" "$(cmd_of "$out")" "--filter Mine$"
+  out=$("$RUN3" --label release --build 2>&1)
+  hasnt "a run with neither flag is never narrowed" "$(cmd_of "$out")" "filter|build only"
+
+  before=$(n3 "$RUNS3")
+  out=$("$R3/scripts/lv-post-merge-check.sh" 2>&1); rc=$?
+  assert_eq "the post-merge check is a build, over postMergeCheck: full" "0:$before" "$rc:$(n3 "$RUNS3")"
+  has "…and says which key decided" "$out" "testMode: relaxed"
+
+  for off in "pre-launch strict" "governed relaxed"; do
+    # shellcheck disable=SC2086
+    cfg3 $off
+    out=$("$RUN3" --label i --build --exclude-e2e 2>&1)
+    hasnt "$off: implement runs the full suite" "$(cmd_of "$out")" "filter|build only"
+    before=$(n3 "$RUNS3"); "$R3/scripts/lv-post-merge-check.sh" --no-reuse >/dev/null 2>&1
+    assert_eq "$off: so does the post-merge check" "$((before + 1))" "$(n3 "$RUNS3")"
+  done
+else
+  echo "  — yq not installed, skipping the relaxed-mode checks"
+fi
+
 section "Unattended implement and verify wait for a long suite instead of one capped call (LVI-035)"
 # A client's PLN-160: lv-implement step 18 said to run the suite in ONE
 # foreground call; under load it ran past the Bash tool's 600s ceiling, was

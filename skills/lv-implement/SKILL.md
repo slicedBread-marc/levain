@@ -401,6 +401,11 @@ and must be discarded, not reported.
     suite failed, 2 no `test_command` configured** — 2 is a gap to note in
     `progress.md`, never a pass. The full output is in `SUITE_LOG`.
 
+    **If it prints `testMode: relaxed`, it ran only this plan's test scope**
+    (or only the build, when nothing is in scope). That is the whole of this
+    step: don't run the full suite as well, and record in `progress.md` what
+    `SUITE_CMD=` says ran, never "full suite passed" (LVI-074).
+
     **Under `LV_UNATTENDED=1`, run it yourself, detached, and wait for it in a
     loop** — see rule 5 in [Unattended mode](#unattended-mode). One foreground
     call cannot outlast the Bash tool's 600-second ceiling, and a suite under

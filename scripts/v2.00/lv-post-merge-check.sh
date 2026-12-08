@@ -34,6 +34,10 @@
 #                     which accepts finding merge breaks at deploy instead.
 #                     Name the reason in a comment beside the key.
 #
+# Under testMode: relaxed (wf_test_mode: pre-launch only, the coordinator's
+# LVI-074) it is `build` whatever the key says. /lv-release and /lv-deploy still
+# run the whole suite on what this lets through.
+#
 # `full` costs one suite run per plan exit. That is the price of the failure
 # above, and it is paid by the plan that caused it rather than by the release.
 #
@@ -68,7 +72,7 @@ while [ $# -gt 0 ]; do
     --label) label="${2:?--label requires a name}"; shift 2 ;;
     --detach) detach=true; shift ;;
     --no-reuse) reuse=(--no-reuse); shift ;;
-    -h|--help) sed -n '2,56p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "lv-post-merge-check.sh: unknown option '$1'" >&2; exit 2 ;;
   esac
 done
@@ -81,7 +85,11 @@ case "$mode" in
     echo "postMergeCheck: build — build only, no suite (levain.yml)"
     exec "$SELF_DIR/lv-build-check.sh"
     ;;
-  full) ;;
+  full)
+    if [ "$(wf_test_mode)" = "relaxed" ]; then
+      echo "testMode: relaxed — build only, no suite (levain.yml projectProfile)"
+      exec "$SELF_DIR/lv-build-check.sh"
+    fi ;;
   *)
     # Not defaulted-past. An unrecognized value is somebody's intent, and
     # guessing which of the two they meant is how a project silently stops

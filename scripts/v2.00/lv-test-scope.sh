@@ -63,6 +63,12 @@
 #   3 — yq missing and LV_TEST_SCOPE_FALLBACK is not set to "full"
 #
 # LV_TEST_SCOPE_FALLBACK=full: bypass yq requirement, emit empty stdout (full-suite fallback).
+# LV_TEST_SCOPE_FALLBACK=none: never answer "full suite" (testMode: relaxed, the
+#   coordinator's LVI-074; lv-suite-run.sh sets it). A plan with no `## Test
+#   Scope` still gets its mapped and mandatory categories, testScopeFullSuiteGlobs
+#   does not drop the filter, and the diff is the branch's own (develop...HEAD),
+#   so develop moving does not widen the scope. Empty stdout then means
+#   "nothing is in scope", not "run everything".
 
 set -euo pipefail
 
@@ -167,8 +173,11 @@ while IFS= read -r line; do
   fi
 done < "$PLAN_FILE"
 
+no_full=false
+[ "${LV_TEST_SCOPE_FALLBACK:-}" = "none" ] && no_full=true
+
 # No scope section or empty → exit 0 with empty stdout (full-suite fallback).
-if [ ${#declared[@]} -eq 0 ]; then
+if [ ${#declared[@]} -eq 0 ] && ! $no_full; then
   exit 0
 fi
 
@@ -197,6 +206,7 @@ auto=()
 # worktree of the branch under test.
 if git -C "$CONFIG_ROOT" rev-parse --verify develop >/dev/null 2>&1; then
   changed_files=$(git -C "$CONFIG_ROOT" diff --name-only develop..HEAD 2>/dev/null || true)
+  $no_full && changed_files=$(git -C "$CONFIG_ROOT" diff --name-only develop...HEAD 2>/dev/null || true)
   if [ -n "$changed_files" ]; then
     mapping_count=$(yq_count '.testMappings | length')
     for (( i = 0; i < mapping_count; i++ )); do
@@ -241,7 +251,7 @@ fi
 # test architecture, not about a path — but stating it is cheap and the failure
 # mode of leaving it empty is exactly today's behaviour.
 full_suite_count=$(yq_count '.testScopeFullSuiteGlobs | length')
-if [ -n "${changed_files:-}" ] && [ "$full_suite_count" -gt 0 ]; then
+if [ -n "${changed_files:-}" ] && [ "$full_suite_count" -gt 0 ] && ! $no_full; then
   for (( i = 0; i < full_suite_count; i++ )); do
     glob=$(yq e ".testScopeFullSuiteGlobs[$i]" "$CONFIG")
     pattern="${glob#./}"
@@ -284,7 +294,7 @@ done
 # Resolve each category to FQN substrings from testScopes.
 fqn_parts=()
 used_cats=()
-for cat in "${all_cats[@]}"; do
+for cat in "${all_cats[@]+"${all_cats[@]}"}"; do
   count=$(yq_count ".testScopes.\"$cat\" | length")
   if [ "$count" = "0" ]; then
     echo "lv-test-scope.sh: warning: unknown category '$cat' — skipped" >&2
@@ -339,7 +349,7 @@ fi
 
 if [ "$filter_style" = "none" ]; then
   echo "lv-test-scope.sh: testFilterStyle: none — filtering disabled." >&2
-  echo "lv-test-scope.sh: falling back to the FULL suite (scope would have been: $cat_list)." >&2
+  $no_full || echo "lv-test-scope.sh: falling back to the FULL suite (scope would have been: $cat_list)." >&2
   exit 0
 fi
 

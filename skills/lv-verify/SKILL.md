@@ -80,9 +80,14 @@ Before spawning the test agent, compute the tiered scope filter (BRF-080):
 ```bash
 TEST_ARGS=$(scripts/lv-exec.sh lv-test-scope.sh PLN-NNN-<slug> --args 2>/tmp/wf-scope.log) || TEST_ARGS=""
 # stderr carries "scope: <categories>" — include it in the verify log.
+if scripts/lv-exec.sh lv-profile.sh --show 2>/dev/null | grep -q '^testMode: relaxed'; then
+  TEST_ARGS=""; echo "testMode: relaxed"
+fi
 ```
 
 If `$TEST_ARGS` is empty → run the **full suite** (backward-compat fallback) **through `lv-suite-run.sh --reuse`** — never typed. `/lv-implement` step 18 ran the identical command on what is usually the identical commit and left a receipt; the script hands that verdict back instead of running the suite again when, and only when, the tree, the command, the toolchain and the Levain version all match and both trees were clean (LVI-035). A reused verdict reads `SUITE_RESULT=pass (reused <log>, <tip>, <ended>)` and names the original output in `SUITE_REUSED_FROM=`: the counts and the failure-line check below come from **that** log, and `findings.md` says the suite result was reused and from which run. A scoped run (`$TEST_ARGS` non-empty) is never a receipt for the full suite and is run as below. Otherwise append it to the test command **through `eval`** — `eval "{{test_command}} $TEST_ARGS < /dev/null"` — because the string carries its own quoting and may be several flags, not one. The `< /dev/null` is rule 6 and belongs on every form below.
+
+**If that printed `testMode: relaxed`**, `$TEST_ARGS` is empty on purpose: take the empty-`$TEST_ARGS` path below, and `lv-suite-run.sh` runs this plan's scope itself, or reuses `/lv-implement`'s receipt for it. It is not a full run. Never add one: a checklist line such as "`{{test_command}}` — all tests pass" is met by the scoped pass, and "zero tests ran" is not a finding when `SUITE_CMD=` says `no test in the plan's scope: build only`. Quote `SUITE_CMD=` in the verify log so the next reader sees what was covered (LVI-074).
 
 `--args` returns the whole argument string rather than a bare filter value on purpose: a Microsoft.Testing.Platform project needs a repeated `--filter-class` plus `--ignore-exit-code 8`, which `<flag> "<value>"` cannot express. Nothing here needs to know which runner is in play — `testFilterStyle` in `levain.yml` decides, defaulting to auto-detection.
 
@@ -152,7 +157,7 @@ Agent(model: haiku, prompt: "In feature-branches/PLN-NNN-<slug>/, run these ONE 
   2. Then the test command, tee'd to a log: append ` 2>&1 | tee /tmp/wf-tests-PLN-NNN.log` to
      whichever command you run.
   If TEST_ARGS is non-empty: `eval \"{{test_command}} $TEST_ARGS < /dev/null\"`
-  Otherwise (full-suite fallback) do NOT run steps 1 and 2 separately — start ONE detached run,
+  Otherwise (full-suite fallback, or testMode: relaxed) do NOT run steps 1 and 2 separately — start ONE detached run,
   which builds and then tests, sequentially, and returns at once with SUITE_HANDLE=<path>:
     `../../scripts/lv-exec.sh lv-suite-run.sh --label verify-PLN-NNN --build --exclude-e2e --reuse --detach`
   then collect it, each call its own foreground Bash call:
@@ -174,7 +179,8 @@ Agent(model: haiku, prompt: "In feature-branches/PLN-NNN-<slug>/, run these ONE 
   the run is a reply reporting nothing, and it is discarded.
   Report: total tests, passed, failed, skipped. Quote the 'scope: ...' line from /tmp/wf-scope.log.
   A run that executed ZERO tests is NOT a pass, whatever it exited with. Report it
-  as 'zero tests ran' and quote the runner's own summary line.
+  as 'zero tests ran' and quote the runner's own summary line. The one exception is a SUITE_CMD=
+  that says 'no test in the plan's scope: build only': report that line instead.
   For each failure, quote the runner's own failure line VERBATIM — copy it from the
   output, do not paraphrase it, do not reconstruct the test name or the expected
   value from memory. If you cannot quote a line, do not report the failure.

@@ -97,14 +97,15 @@ longer explains is worse than no rationale at all.
 ## Test mode
 
 `projectProfile.testMode` is `strict` (the default) or `relaxed` (the
-coordinator's LVI-074). It is being built in phases, one per library sweep, and
-**only phase 1 has shipped: no stage reads it yet, so setting `relaxed` changes
-nothing.** Every project runs its suites as before.
+coordinator's LVI-074). It is being built in phases, one per library sweep.
+**Phases 1 and 2 have shipped; don't set `relaxed` before phase 5.** Until phase
+3 there is no scheduled full regression, so the only full suites left are the
+ones `/lv-release` and `/lv-deploy` still run.
 
 | Phase | What | Shipped |
 |-|-|-|
 | 1 | The key, `wf_test_mode`, and the `lv-profile.sh --check` drift lines | yes |
-| 2 | Under relaxed: scoped tests in implement, verify and test; a build-only post-merge check | no |
+| 2 | Under relaxed: scoped tests in implement, verify and test; a build-only post-merge check | yes |
 | 3 | `lv-regress.sh`, one full suite on the release tip: nightly, overdue or on demand | no |
 | 4 | Release and deploy gated on that result; red blocks the deploy and files a bug | no |
 | 5 | Strict again at go-live, with a green regression required by `lv-end-state.sh` | no |
@@ -114,6 +115,22 @@ A stage asks `wf_test_mode`, never the key: it answers `relaxed` only while the
 project is pre-launch with `live_from` unset or ahead. `lv-profile.sh --show`
 prints the mode in force. `--check` reports `relaxed` left on a governed or live
 project, and any other value, as drift.
+
+What `relaxed` does today:
+
+- **implement, verify and test** run the plan's own scope: its `## Test Scope`,
+  plus what `testMappings` adds from the branch's own diff, plus
+  `testScopeMandatory`. `lv-suite-run.sh` works it out from the worktree's
+  `.plan-ref`, so all three run one command and the later ones reuse the first's
+  receipt. `/lv-test` runs the plan's `## E2E Scope` instead when it names one.
+- **Nothing falls back to the full suite**, `testScopeFullSuiteGlobs` included.
+  A plan with nothing in scope is built and not tested, and `SUITE_CMD=` says so.
+  With `testScopes` empty or `testFilterStyle: none`, that is every plan. The one
+  exception is a scope that cannot be computed (no `yq`): the strict command runs.
+- **The post-merge check is a build**, whatever `postMergeCheck` says.
+
+The saving is only as good as the scopes. A category naming the whole test
+assembly, and mandatory, makes every scoped run a full one. Split it first.
 
 ## The two tiers
 
