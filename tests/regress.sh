@@ -2,7 +2,8 @@
 # regress.sh — lv-regress.sh, the one full suite on the release tip that
 # testMode: relaxed moves the stages' coverage into (the coordinator's LVI-074,
 # phase 3): when it is due, that it runs alone and in its own worktree, and
-# that the daemon's sweep starts it.
+# that the daemon's sweep starts it. Phase 4: release and deploy run a smoke
+# test, and a red regression files a bug and blocks deploys until one is green.
 #
 # Usage: ./tests/regress.sh
 
@@ -25,6 +26,9 @@ cp -R "${LV_TEST_SCRIPT_DIR:-$REPO_ROOT/scripts/v2.00}" "$SD"
 REG="$SD/lv-regress.sh"
 export LV_TZ=UTC LV_SUITE_WAIT_NO_CAFFEINATE=1
 unset LV_REGRESS_NOW
+# The sweeps below find work to dispatch. Nothing here may start a real worker.
+mkdir -p "$TEST_DIR/bin"; printf '#!/bin/sh\necho "$@" >> "%s"\n' "$TEST_DIR/claude-calls" > "$TEST_DIR/bin/claude"
+chmod +x "$TEST_DIR/bin/claude"; export PATH="$TEST_DIR/bin:$PATH"
 
 RUNS="$TEST_DIR/runs"; : > "$RUNS"
 FAILFLAG="$TEST_DIR/fail"; HANG="$TEST_DIR/hang"; QUIET="$TEST_DIR/quiet"
@@ -42,7 +46,7 @@ cat > "$TEST_DIR/suite.sh" <<SUITE
 pwd -P >> "$RUNS"
 while [ -f "$HANG" ]; do sleep 0.2; done
 [ -f "$QUIET" ] && { echo "1 test files matched the specified pattern"; exit 0; }
-[ -f "$FAILFLAG" ] && { echo "Failed: 1"; exit 1; }
+[ -f "$FAILFLAG" ] && { cat "$FAILFLAG"; echo "Failed: 1"; exit 1; }
 echo "Passed: 5"
 SUITE
 cfg() {   # cfg <tier> <testMode> [regression yaml]
@@ -165,6 +169,72 @@ mkdir -p release-branches/regress; echo dirty >> app.txt
 "$REG" >/dev/null 2>&1; settle
 assert_eq "a plain directory there never resets the develop checkout" "error:dirty" "$(field LAST_RESULT):$(tail -1 app.txt)"
 git checkout -q -- app.txt; rmdir release-branches/regress
+
+section "Red blocks deploys and files a bug; only green lifts it"
+git worktree prune; cfg pre-launch relaxed; git add -A; git commit -qm cfg
+"$REG" --no-reuse >/dev/null; settle
+git branch -f main HEAD; green=$(git rev-parse origin/release)
+LD() { "$SD/lv-list-deploy.sh" 2>/dev/null || echo none; }
+bugs() { ls -d bugs/open/*regression-red* 2>/dev/null | wc -l | tr -d ' '; }
+redbug() { cut -f4 "$ST/red"; }
+ship five; git branch -f release origin/release
+assert_eq "a tip with no verdict yet can deploy" "0:DEPLOY" "$("$REG" --gate >/dev/null; echo $?):$(LD)"
+b0=$(bugs)
+printf '[xUnit.net 00:00:01.20]     App.Tests.One(x: 1) [FAIL]\n  Failed App.Tests.One(x: 1) [12 ms]\n  Failed App.Tests.Two [3 ms]\n' > "$FAILFLAG"
+"$REG" --no-reuse >/dev/null; settle
+B1=$(redbug); md=$(cat bugs/open/"$B1"-*/bug.md)
+assert_eq "red files one bug and withholds DEPLOY" "$((b0 + 1)):none" "$(bugs):$(LD)"
+has "it names each failing test once" "$(printf '%s\n' "$md" | grep -A3 '^## Actual' | tr '\n' '|')" '2 failing:\|- App.Tests.One\(x: 1\)\|- App.Tests.Two\|'
+has "and the commits since the last green run" "$md" "^${green:0:9}\.\.$(git rev-parse --short=9 origin/release) "
+has "naming them" "$md" '^- [0-9a-f]+ five$'
+assert_eq "committed on develop" "" "$(git status --porcelain bugs)"
+has "--gate says why" "$("$REG" --gate)" "went red on release .*$B1"
+has "a sweep puts the wait on the record" "$("$SD/lv-orchestrate.sh" --sweep >/dev/null 2>&1; cat .claude/orchestrator/events.log)" "deploys wait: .*$B1"
+"$REG" >/dev/null; settle
+assert_eq "a re-run with the bug still open files no second one" "$((b0 + 1)):$B1" "$(bugs):$(redbug)"
+ship six; git branch -f release origin/release
+assert_eq "a new commit on release does not lift the block" none "$(LD)"
+echo '  Failed App.Tests.Three [3 ms]' >> "$FAILFLAG"
+"$REG" >/dev/null; settle; B2=$(redbug)
+assert_eq "a newly failing test is filed, alone" "$((b0 + 2)):1" "$(bugs):$(grep -c '^- App.Tests' bugs/open/"$B2"-*/bug.md)"
+mkdir -p bugs/closed; git mv bugs/open/"$B1"-* bugs/closed/; git commit -qm "close $B1"
+"$REG" >/dev/null; settle
+assert_eq "a test still red after its bug closed is filed again" "2 failing:" "$(grep 'failing:' bugs/open/"$(redbug)"-*/bug.md)"
+cfg pre-launch relaxed 'regression:
+  onRed: file-only'
+assert_eq "file-only lets deploys go on" DEPLOY "$(LD)"
+cfg governed relaxed
+assert_eq "so does going live, where deploy runs the suite itself" DEPLOY "$(LD)"
+cfg pre-launch relaxed 'e2ePrereqs:
+  - "issuer:false"'
+n=$(runs); b=$(bugs); "$REG" >/dev/null; settle
+assert_eq "a prerequisite that is down runs nothing, files nothing and keeps the block" "$n:$b:error:none" "$(runs):$(bugs):$(field LAST_RESULT):$(LD)"
+cfg pre-launch relaxed "e2ePrereqs:
+  - \"issuer:[ \$(wc -l < $RUNS) -le $n ]\""
+"$REG" >/dev/null; settle
+assert_eq "one that goes down mid-run makes a red inconclusive" "$((n + 1)):$b:inconclusive" "$(runs):$(bugs):$(field LAST_RESULT)"
+cfg pre-launch relaxed; rm -f "$FAILFLAG"; n=$(runs)
+"$REG" >/dev/null; settle
+assert_eq "green lifts it" "$((n + 1)):green:DEPLOY:no" "$(runs):$(field LAST_RESULT):$(LD):$(field BLOCKS_DEPLOY)"
+touch "$FAILFLAG"; "$REG" --no-reuse >/dev/null; settle; rm -f "$FAILFLAG"; n=$(runs)
+assert_eq "a red with no test named still files a bug" yes "$([ -n "$(redbug)" ] && echo yes)"
+"$REG" >/dev/null; settle
+assert_eq "a red tip is really run again, not passed on its older receipt" "$((n + 1)):green" "$(runs):$(field LAST_RESULT)"
+
+section "Release and deploy run a smoke test under relaxed"
+stage() { "$SD/lv-suite-run.sh" --label "$1" --build --reuse-stage "$1" ${2:-} 2>/dev/null; }
+git add -A; git commit -qm smoke -q --allow-empty; n=$(runs)
+out=$(stage release)
+assert_eq "no smoke_command: the build alone" "$n:1" "$(runs):$(printf '%s' "$out" | grep -c '^SUITE_CMD=true # no smoke_command')"
+cfg pre-launch relaxed "smoke_command: \"echo smoked >> $TEST_DIR/smoke\""; git add -A; git commit -qm smoke2
+h=$(stage deploy --detach | sed -n 's/^SUITE_HANDLE=//p')
+"$SD/lv-suite-wait.sh" "$h" --timeout 30 >/dev/null 2>&1; rc=$?
+assert_eq "smoke_command runs, detached too, and no suite does" "0:smoked:$n:smoke" "$rc:$(cat "$TEST_DIR/smoke"):$(runs):$(sed -n 's/^SUITE_SCOPE=//p' "$h.meta")"
+"$SD/lv-suite-receipts.sh" --for HEAD >/dev/null 2>&1; assert_eq "its receipt answers for the tip" 0 "$?"
+cfg pre-launch strict
+"$SD/lv-suite-receipts.sh" --for HEAD >/dev/null 2>&1; assert_eq "but not once the project is strict" 2 "$?"
+stage deploy >/dev/null; assert_eq "where the stage runs the suite" $((n + 1)) "$(runs)"
+cfg pre-launch relaxed
 
 section "The daemon's sweep starts it"
 rm -rf "$ST"; before=$(runs)

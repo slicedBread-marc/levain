@@ -1603,7 +1603,8 @@ wf_prelaunch_cosmetic_skipped() {
 # always the one written down (the coordinator's LVI-074). relaxed needs
 # projectProfile.testMode: relaxed AND wf_prelaunch, so going live is enough to
 # bring every full suite back. Unset, unknown or governed is strict. Read by
-# lv-suite-run.sh (a plan's own scope) and lv-post-merge-check.sh (build only).
+# lv-suite-run.sh (a plan's own scope; a smoke test at release and deploy),
+# lv-post-merge-check.sh (build only) and lv-regress.sh (schedule, red block).
 wf_test_mode() {
   if wf_prelaunch && [ "$(wf_cfg projectProfile.testMode strict)" = "relaxed" ]; then
     printf 'relaxed'

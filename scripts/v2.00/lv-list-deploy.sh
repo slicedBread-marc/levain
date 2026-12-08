@@ -81,6 +81,15 @@ if git rev-parse --verify --quiet origin/release >/dev/null 2>&1; then
   [ -z "$(git rev-list origin/release..release -1 2>/dev/null)" ] || exit 1
 fi
 
+# Under testMode: relaxed a red full regression blocks every deploy until one is
+# green (the coordinator's LVI-074). Nobody is asked: the red filed its own bug.
+# Ahead of every condition below, because /lv-deploy would stop at step 2c
+# whichever of them sent it.
+if [ -f "$(wf_orch_dir)/regression/red" ] && ! why=$("$SELF_DIR/lv-regress.sh" --gate); then
+  echo "lv-list-deploy: $why" >&2
+  exit 1
+fi
+
 if [ -n "$(git rev-list main..release -1 2>/dev/null)" ]; then
   # A tip the deploy suite already failed, whose deploy-suite-red question a
   # human has since answered, is not a candidate. The answer ("routed to a

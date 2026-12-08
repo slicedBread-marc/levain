@@ -35,8 +35,8 @@
 #                     Name the reason in a comment beside the key.
 #
 # Under testMode: relaxed (wf_test_mode: pre-launch only, the coordinator's
-# LVI-074) it is `build` whatever the key says. /lv-release and /lv-deploy still
-# run the whole suite on what this lets through.
+# LVI-074) it is `build` whatever the key says. lv-regress.sh runs the whole suite
+# on the release tip, and a red one blocks the deploy.
 #
 # `full` costs one suite run per plan exit. That is the price of the failure
 # above, and it is paid by the plan that caused it rather than by the release.

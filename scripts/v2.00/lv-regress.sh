@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lv-regress.sh [--no-reuse] | --status | --due | --tick
+# lv-regress.sh [--no-reuse] | --status | --due | --tick | --gate
 #
 # One full regression suite on the release tip: build_command, then
 # test_command, whole and unfiltered, through lv-suite-run.sh.
@@ -12,6 +12,8 @@
 #   --due        would the daemon start one now, and why. Changes nothing.
 #   --tick       the daemon's call, once per sweep: start one if it is due and
 #                no other suite is running
+#   --gate       may a deploy go ahead? Exit 1, saying why, while a red run
+#                blocks it
 #
 # WHY THIS EXISTS (the coordinator's LVI-074, phase 3)
 #
@@ -34,6 +36,22 @@
 # (inconclusive, killed, could not start) is tried again at the next nightly
 # slot. Run this script by hand to ask again sooner.
 #
+# WHAT A RED RUN DOES (relaxed only; `regression.onRed`)
+#
+#   block-deploy (default)  no deploy until a run is green. A new commit on
+#                release does not lift it, only a green run does:
+#                lv-list-deploy.sh stops offering DEPLOY and /lv-deploy stops
+#                at its step 2c
+#   file-only    deploys carry on
+#
+# Both file a High bug naming the failing tests and the commits since the last
+# green run. A test already named by a bug still being worked is not filed
+# twice. A red tip run again by hand always runs for real: an older pass of the
+# same tree must not talk it green.
+#
+# A red with a declared prerequisite down (lv-preflight.sh) is no verdict, and
+# the suite is not started while one is.
+#
 # WHERE IT RUNS
 #
 # release-branches/regress, a worktree only this script uses, detached at
@@ -45,11 +63,12 @@
 # "No other suite" means no live lv-suite-run.sh in THIS project. One that
 # starts after the regression did is not held back.
 #
-# State: .claude/orchestrator/regression/ — green, last, slot, requested, lock.
+# State: .claude/orchestrator/regression/ — green, last, slot, requested, lock,
+# and since the last green run: red (what blocks), filed (bug TAB test).
 #
 # Exit: on demand 0 started or already running, 3 queued, 2 cannot run.
 #   --status 0 the release tip is green, 1 red, 2 no verdict for it.
-#   --due 0 due, 1 not. --tick always 0.
+#   --due 0 due, 1 not. --tick always 0. --gate 0 deploy, 1 blocked.
 
 set -uo pipefail
 
@@ -66,8 +85,9 @@ while [ $# -gt 0 ]; do
     --status)   mode="status"; shift ;;
     --due)      mode="due"; shift ;;
     --tick)     mode="tick"; shift ;;
+    --gate)     mode="gate"; shift ;;
     --run-child) mode="child"; why="${2:?--run-child requires a reason}"; shift 2 ;;   # internal
-    -h|--help)  sed -n '2,53p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,/^set -uo/p' "$0" | sed -n 's/^# \{0,1\}//p'; exit 0 ;;
     *) echo "lv-regress.sh: unknown option '$1'" >&2; exit 2 ;;
   esac
 done
@@ -128,6 +148,78 @@ max_age_secs() {
     *d) echo $((10#$n * 86400)) ;;
     *)  echo $((10#$n * 3600)) ;;
   esac
+}
+
+# blocked → why no deploy may go ahead, exit 1 when one may.
+blocked() {
+  local tip log bug
+  [ -f "$ST/red" ] && [ "$(wf_test_mode)" = "relaxed" ] || return 1
+  [ "$(wf_cfg regression.onRed block-deploy)" != "file-only" ] || return 1
+  IFS=$'\t' read -r tip _ log bug < "$ST/red"
+  echo "the full regression went red on release ${tip:0:9} (${bug:-no bug filed}; log $log) and has not been green since"
+}
+
+# failing_tests <log> → one name per line: xUnit, VSTest, MTP, pytest.
+failing_tests() {
+  sed -nE \
+    -e 's/^(\[xUnit[^]]*\])?[[:space:]]*([^[:space:]].*) \[FAIL\].*$/\2/p' \
+    -e 's/^[[:space:]]+Failed ([A-Za-z_].*) \[[^]]*\][[:space:]]*$/\1/p' \
+    -e 's/^failed ([A-Za-z_].*) \([0-9][^)]*\)[[:space:]]*$/\1/p' \
+    -e 's/^FAILED ([^[:space:]]+).*$/\1/p' "$1" 2>/dev/null | sort -u
+}
+
+# bugs_in_work → the bugs filed since the last green run that still have a fix
+# coming: open, or triaged to a plan that has not finished.
+bugs_in_work() {
+  local b loc plan
+  [ -f "$ST/filed" ] || return 0
+  cut -f1 "$ST/filed" | sort -u | while IFS= read -r b; do
+    loc=$(wf_bug_md "$b")
+    case "${loc%%$'\t'*}" in
+      open) echo "$b" ;;
+      triaged)
+        plan=$(wf_bug_field "${loc#*$'\t'}" Plan | grep -oE "^($LV_PLN_RE)-[0-9]+")
+        case "$(wf_state_of "${plan:-$b}")" in complete|abandoned) ;; *) echo "$b" ;; esac ;;
+    esac
+  done
+}
+
+# file_bug <tip> <log> <result> <bugs in work when the run started> → the bug
+# that covers this red, filing one for every failing test none of those names.
+file_bug() {
+  local tip="$1" log="$2" result="$3" work="$4" names new="" t b n first range BUG_ID="" out
+  names=$(failing_tests "$log")
+  [ -n "$names" ] || names="$result"     # a build failure names no test
+  while IFS= read -r t; do
+    for b in $work; do
+      grep -qxF -- "$b"$'\t'"$t" "$ST/filed" && { BUG_ID="$b"; continue 2; }
+    done
+    new+="$t"$'\n'
+  done <<< "$names"
+  [ -n "$new" ] || { echo "$BUG_ID"; return 0; }
+
+  n=$(printf '%s' "$new" | grep -c .)
+  first="${new%%$'\n'*}"; [ "$n" -gt 1 ] && first="$first and $((n - 1)) more"
+  if [ -n "$G_TIP" ] && git -C "$ROOT" cat-file -e "$G_TIP" 2>/dev/null; then
+    range="${G_TIP:0:9}..${tip:0:9} ($(git -C "$ROOT" rev-list --count "$G_TIP..$tip") commits since the last green run):
+$(git -C "$ROOT" log --format='- %h %s' -n 40 "$G_TIP..$tip")"
+  else
+    range="No green run is on record, so the range is everything up to ${tip:0:9}."
+  fi
+  out=$(LV_UNATTENDED=1 "$SELF_DIR/lv-bug-new.sh" "Regression red on release ${tip:0:9}: $first" \
+    --slug "regression-red-${tip:0:9}" --severity High --source agent:lv-regress \
+    --description "The full regression suite failed on release ${tip:0:9}: $result. No plan ran these tests whole (testMode: relaxed), so the likely cause is one of the commits below, or two of them together." \
+    --steps "Run the failing tests on origin/release. Full output: $log" \
+    --expected "The full suite passes on the release tip." \
+    --actual "$n failing:
+$(printf '%s' "$new" | head -50 | sed 's/^/- /')" \
+    --notes "$range
+
+Under regression.onRed: block-deploy, deploys wait for a green run. If this does not reproduce, run lv-regress.sh: it runs the red tip again, and green lifts the block.") || return 1
+  BUG_ID=$(printf '%s\n' "$out" | sed -n "s/^BUG_ID='\(.*\)'\$/\1/p")
+  [ -n "$BUG_ID" ] || return 1
+  printf '%s' "$new" | while IFS= read -r t; do printf '%s\t%s\n' "$BUG_ID" "$t"; done >> "$ST/filed"
+  echo "$BUG_ID"
 }
 
 # slot_now → the epoch of the most recent `at`, today's or yesterday's.
@@ -208,6 +300,11 @@ case "$mode" in
     due_reason
     exit $? ;;
 
+  gate)
+    why=$(blocked) || exit 0
+    echo "$why"
+    exit 1 ;;
+
   tick)
     regress_running && exit 0
     if ! reason=$(due_reason); then
@@ -237,6 +334,8 @@ case "$mode" in
       "${G_TIP:-none}" "$([ -n "$G_TIP" ] && wf_show_time "$G_AT" || echo never)"
     printf 'REGRESS_LAST_TIP=%s\nREGRESS_LAST_RESULT=%s\nREGRESS_LAST_LOG=%s\n' \
       "${L_TIP:-none}" "${L_RESULT:-none}" "${L_LOG:-none}"
+    why=$(blocked) || why="no"
+    printf 'REGRESS_BLOCKS_DEPLOY=%s\n' "$why"
     [ -n "$tip" ] || exit 2
     # Last first: an on-demand re-run that went red outranks an older green.
     [ "$tip:red" = "$L_TIP:$L_RESULT" ] && exit 1
@@ -289,9 +388,16 @@ command -v caffeinate >/dev/null 2>&1 && [ -z "${LV_SUITE_WAIT_NO_CAFFEINATE:-}"
 
 wf_promote_fetch deploy-approval
 tip=$(tip_now) || give_up "no release branch"
+down=$("$SELF_DIR/lv-preflight.sh" --quiet 2>/dev/null) || give_up "prerequisite not up: $(printf '%s' "$down" | tr '\n' ';')"
 prepare_tree "$tip" || give_up "could not prepare release-branches/regress (see logs/regress.log)"
 put last "$tip" running "$(now)" "$ORCH/logs/regress.log"
 wf_event regression "${tip:0:9}" "started ($why)"
+
+load_state
+[ -f "$ST/red" ] && [ "$(cut -f1 "$ST/red")" = "$tip" ] && reuse="--no-reuse"
+# Read before the suite: a fix that lands while it runs is not in this tree,
+# and its bug must not look finished and be filed again.
+work=$(bugs_in_work)
 
 out=$(cd "$WT" && "$SELF_DIR/lv-suite-run.sh" --label regress --build "$reuse"); rc=$?
 printf '%s\n' "$out"
@@ -299,12 +405,23 @@ log=$(printf '%s\n' "$out" | sed -n 's/^SUITE_LOG=//p' | tail -1)
 result=$(printf '%s\n' "$out" | sed -n 's/^SUITE_RESULT=//p' | tail -1)
 
 case "$rc:$result" in
-  0:pass*) verdict=green; put green "$tip" "$(now)" "$log" ;;
+  0:pass*) verdict=green; put green "$tip" "$(now)" "$log"; rm -f "$ST/red" "$ST/filed" ;;
   1:fail*)
     verdict=red
-    grep -qx 'SUITE_INCONCLUSIVE=1' "$log.status" 2>/dev/null && verdict=inconclusive ;;
+    grep -qx 'SUITE_INCONCLUSIVE=1' "$log.status" 2>/dev/null && verdict=inconclusive
+    "$SELF_DIR/lv-preflight.sh" --quiet >/dev/null 2>&1 || verdict=inconclusive ;;
   *) verdict=error ;;
 esac
 put last "$tip" "$verdict" "$(now)" "${log:-$ORCH/logs/regress.log}"
 wf_event regression "${tip:0:9}" "$verdict — ${result:-no result}; log ${log:-none}"
+if [ "$verdict" = red ] && [ "$(wf_test_mode)" = "relaxed" ]; then
+  # The block first: filing can fail, and the deploy must still wait.
+  put red "$tip" "$(now)" "$log" ""
+  if bug=$(file_bug "$tip" "$log" "$result" "$work"); then
+    put red "$tip" "$(now)" "$log" "$bug"
+    wf_event regression "${tip:0:9}" "red is $bug"
+  else
+    wf_event regression "${tip:0:9}" "red, and no bug could be filed; see logs/regress.log"
+  fi
+fi
 [ "$verdict" = green ]

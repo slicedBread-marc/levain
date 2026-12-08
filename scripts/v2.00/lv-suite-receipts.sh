@@ -9,6 +9,8 @@
 #   --for <ref>   is there already a verdict for the tree at <ref>, so the
 #                 caller can act on it instead of spending the suite again.
 #                 Exit 0 it passed, 1 it failed, 2 no receipt for that tip.
+#                 Only a full run counts, or a smoke run while testMode is
+#                 relaxed: a plan's filtered pass is not a promotion's verdict.
 #   --all         every receipt, newest first. Always exit 0.
 #
 # WHY THIS EXISTS
@@ -59,7 +61,7 @@ while [ $# -gt 0 ]; do
     --all)       mode="all"; shift ;;
     --for)       mode="for"; ref="${2:?--for requires a ref}"; shift 2 ;;
     --min-age)   min_age="${2:?--min-age requires seconds}"; shift 2 ;;
-    -h|--help)   sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help)   sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "lv-suite-receipts.sh: unknown option '$1'" >&2; exit 2 ;;
   esac
 done
@@ -92,6 +94,10 @@ if [ "$mode" = "for" ]; then
   while IFS= read -r st; do
     [ -n "$st" ] || continue
     [ "$(field "$st" SUITE_TIP)" = "$want" ] || continue
+    case "$(field "${st%.status}.meta" SUITE_SCOPE)" in
+      filtered|none) continue ;;
+      smoke) [ "$(wf_test_mode)" = "relaxed" ] || continue ;;
+    esac
     cat "$st"
     read_at=$(field "$st.read" READ_AT)
     printf 'SUITE_COLLECTED=%s\n' "${read_at:-never}"

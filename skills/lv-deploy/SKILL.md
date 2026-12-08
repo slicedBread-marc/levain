@@ -108,6 +108,18 @@ Before starting, confirm E2E passed on release:
    recovering `main`. An hour of compute to learn one fact three times, and DEPLOY then parked
    `stuck` knowing no more than the first run had. Nothing was wrong with any of those runs; what
    was missing was a memory between them.
+
+2c. **Is a red regression blocking deploys?**
+   ```bash
+   scripts/lv-exec.sh lv-regress.sh --gate; echo "regression exit=$?"
+   ```
+   Exit `0` — continue at step 3; a `testMode: strict` project always gets this. Exit `1` — the
+   full regression on `release` went red and none has been green since. Quote its line, unclaim
+   and exit (unattended: exit 0). **Open no gate**: the red run filed its own bug, and the next
+   green run lifts the block. Attended, also tell the user that `scripts/lv-exec.sh lv-regress.sh`
+   runs it again now, and that `regression.onRed: file-only` in `levain.yml` stops a red run
+   blocking; changing that is their decision, never yours.
+
 3. **Show recent release commits** so the user can confirm what's being promoted:
    ```bash
    TOTAL=$(git rev-list --count release --not $BASE)
@@ -344,6 +356,8 @@ Before starting, confirm E2E passed on release:
    scripts/lv-exec.sh lv-suite-run.sh --label deploy --build --reuse-stage deploy
    ```
    It runs `build_command` then `test_command` from `levain.yml`, verbatim and unfiltered, against merged `main` in the worktree you are standing in, and ends with `SUITE_CMD=` / `SUITE_LOG=` / `SUITE_RESULT=`. **Exit 0 pass, 1 fail, 2 no suite configured** — 2 is a gap to report, never a pass. Report the `SUITE_RESULT=` line verbatim with `SUITE_CMD=` beside it; a count read out of the output is not evidence of what ran (WFI-252, where a release was pushed on one assembly's 474 tests reported as the whole E2E suite — **this step is what caught it**, and it only caught it because it ran the configured command).
+
+   **Under `testMode: relaxed` (pre-launch only) the same command runs the build and `smoke_command` instead**, and says so on stderr; step 2c already read the full suite's verdict. The script decides that, not you. Run the command as written, quote its lines, and call the result a smoke test, never the full suite.
 
    **`--reuse-stage deploy` reuses a receipt only when `levain.yml` says `suiteReuse: deploy`** — the default (`release`) and `none` always run the suite here (LVI-035). When it does reuse, the receipt is for this exact tree, command, toolchain and Levain version on a clean tree, and `SUITE_RESULT=pass (reused …)` says so: report it as reused, naming the run.
 

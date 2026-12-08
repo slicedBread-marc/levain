@@ -98,16 +98,15 @@ longer explains is worse than no rationale at all.
 
 `projectProfile.testMode` is `strict` (the default) or `relaxed` (the
 coordinator's LVI-074). It is being built in phases, one per library sweep.
-**Phases 1 to 3 have shipped; don't set `relaxed` before phase 5.** Until phase
-4 nothing acts on a red regression, and `/lv-release` and `/lv-deploy` still run
-their own full suites.
+**Phases 1 to 4 have shipped; don't set `relaxed` before phase 5**, which makes
+`lv-end-state.sh` ask for a green regression before go-live.
 
 | Phase | What | Shipped |
 |-|-|-|
 | 1 | The key, `wf_test_mode`, and the `lv-profile.sh --check` drift lines | yes |
 | 2 | Under relaxed: scoped tests in implement, verify and test; a build-only post-merge check | yes |
 | 3 | `lv-regress.sh`, one full suite on the release tip: nightly, overdue or on demand | yes |
-| 4 | Release and deploy gated on that result; red blocks the deploy and files a bug | no |
+| 4 | Release and deploy gated on that result; red blocks the deploy and files a bug | yes |
 | 5 | Strict again at go-live, with a green regression required by `lv-end-state.sh` | no |
 | 6 | Turned on in the pilot client, only after 1–5 | no |
 
@@ -138,6 +137,7 @@ What `relaxed` does today:
 regression:          # optional; these are the defaults
   at: "02:00"        # nightly, in display.timezone, if release moved since green
   maxAge: 24h        # or sooner, once the last green run is this old (m, h, d)
+  onRed: block-deploy  # or file-only
 ```
 
   A slot missed because the daemon was off or the host was asleep is taken late.
@@ -149,6 +149,22 @@ regression:          # optional; these are the defaults
   `lv-regress.sh --status` exits 0 for a green release tip, 1 for red, 2 for no
   verdict. Its receipt is an ordinary one, so a later suite on the same tree
   reuses it.
+
+- **`/lv-release` and `/lv-deploy` run `build_command`, then `smoke_command`**, a
+  short check of your own, or the build alone when that key is unset. So a break
+  between two plans can reach the pre-launch target before the next regression
+  finds it. That is the accepted cost.
+- **A red regression files a High bug** with the failing tests and the commits
+  since the last green run. A test already named by a bug still being worked is
+  not filed again.
+- **And it blocks deploys until a run is green** (`onRed: block-deploy`). A new
+  commit on release does not lift the block. It does make a run due at once when
+  the last green is older than `maxAge`. For a flake, run `lv-regress.sh` by hand:
+  a red tip always runs again for real. No verdict yet is not red, and does not
+  block. `lv-regress.sh --gate` answers for a script; `REGRESS_BLOCKS_DEPLOY=` in
+  `--status` says why. Nobody is asked at a gate.
+- **A prerequisite that is down is no verdict.** `e2ePrereqs` is checked before
+  the run and again after a red one.
 
 The saving is only as good as the scopes. A category naming the whole test
 assembly, and mandatory, makes every scoped run a full one. Split it first.

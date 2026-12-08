@@ -63,7 +63,11 @@
 # --only-e2e with --extra-args is the plan's own E2E scope and runs as always.
 # A plan with nothing in scope gets the build and no test, and SUITE_CMD= says
 # so. If the scope cannot be computed at all (no yq), the strict command runs.
-# A run with neither flag is never narrowed: /lv-release and /lv-deploy pass none.
+#
+# A run with --reuse-stage (/lv-release and /lv-deploy, nobody else) runs
+# build_command and then `smoke_command`, or the build alone when that is
+# unset; SUITE_SCOPE=smoke (phase 4). The full suite on the release tip is
+# lv-regress.sh's, which passes neither kind of flag and is never narrowed.
 #
 # RECEIPTS AND REUSE (LVI-035)
 #
@@ -134,6 +138,7 @@ reuse=false
 reuse_stage=""
 no_reuse=false
 build_only=false   # internal: relaxed mode found nothing in the plan's scope
+smoke=false        # internal: relaxed mode, a promotion stage
 # Set by the re-exec below so the detached child runs the suite for real.
 child="${LV_SUITE_CHILD_LOG:-}"
 while [ $# -gt 0 ]; do
@@ -148,7 +153,8 @@ while [ $# -gt 0 ]; do
     --reuse-stage) reuse_stage="${2:?--reuse-stage requires release or deploy}"; shift 2 ;;
     --no-reuse) no_reuse=true; shift ;;
     --build-only-child) build_only=true; shift ;;   # a detached child of that run
-    -h|--help) sed -n '2,117p' "$0"; exit 0 ;;
+    --smoke-child) smoke=true; shift ;;             # likewise
+    -h|--help) sed -n '2,/^$/p' "$0"; exit 0 ;;
     *) echo "lv-suite-run.sh: unknown option '$1'" >&2; exit 2 ;;
   esac
 done
@@ -195,7 +201,11 @@ if [ -n "$extras_cfg" ] && [ -z "${extra_args//[[:space:]]/}" ] \
     echo "testMode: relaxed — could not compute $plan's test scope (above); running the strict command." >&2
   fi
 fi
-$build_only && do_build=true
+if [ -n "$reuse_stage" ] && [ -z "$extras_cfg$extra_args" ] && [ "$(wf_test_mode)" = "relaxed" ]; then
+  smoke=true
+  echo "testMode: relaxed — build and smoke test only; lv-regress.sh runs the full suite on release." >&2
+fi
+if $build_only || $smoke; then do_build=true; fi
 
 # What actually runs: the configured command plus whatever the caller's scope
 # flag resolves to. An empty test_exclude_e2e leaves the full suite, and the
@@ -210,6 +220,11 @@ SCOPE="full"
 if $build_only; then
   TEST_RUN="true # no test in the plan's scope: build only (testMode: relaxed)"
   SCOPE="none"
+fi
+if $smoke; then
+  TEST_RUN=$(wf_cfg smoke_command)
+  [ -n "$TEST_RUN" ] || TEST_RUN="true # no smoke_command in levain.yml: build only (testMode: relaxed)"
+  SCOPE="smoke"
 fi
 
 BUILD_CMD=""
@@ -402,6 +417,7 @@ if $detach && [ -z "$child" ]; then
   args=(--label "$label")
   $do_build && args+=(--build)
   $build_only && args+=(--build-only-child)
+  $smoke && args+=(--smoke-child)
   [ "$extras_cfg" = "test_exclude_e2e" ] && args+=(--exclude-e2e)
   [ "$extras_cfg" = "test_only_e2e" ] && args+=(--only-e2e)
   [ -n "$extra_args" ] && args+=(--extra-args "$extra_args")
@@ -497,6 +513,7 @@ fi
 
 echo "  suite:  $TEST_RUN" | tee -a "$LOG"
 [ "$SCOPE" = "filtered" ] && echo "  scope:  FILTERED — not a full-suite run" | tee -a "$LOG"
+[ "$SCOPE" = "smoke" ] && echo "  scope:  SMOKE — not a full-suite run" | tee -a "$LOG"
 [ "$SCOPE" = "none" ] && echo "  scope:  NONE — no test runs here" | tee -a "$LOG"
 echo "" | tee -a "$LOG"
 

@@ -469,10 +469,15 @@ tunnel_command: "cloudflared tunnel --url http://localhost:$FEATURE_PORT"
 # Under `relaxed`, implement, verify and test run only the plan's test scope,
 # never the full suite, and the post-merge check is a build. One full
 # regression runs on the release tip instead (lv-regress.sh), by default at
-# 02:00, or once the last green run is 24h old. To change that, at top level:
+# 02:00, or once the last green run is 24h old. Release and deploy run the build
+# and `smoke_command`. A red regression files a bug and blocks deploys until one
+# is green; `onRed: file-only` files the bug and lets deploys go on. All of these
+# are top-level keys:
+#   smoke_command: "curl -fsS https://..."   # short; unset = build only
 #   regression:
 #     at: "02:00"
 #     maxAge: 24h
+#     onRed: block-deploy
 # Still being built:
 # leave it `strict` until "Test mode" in docs/project-profile.md says otherwise.
 #

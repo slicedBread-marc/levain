@@ -1056,6 +1056,13 @@ regress_tick() {
     return 0
   fi
   "$SELF_DIR/lv-regress.sh" --tick || true
+  # lv-list-deploy.sh withholds DEPLOY while a red run blocks it, on a stderr
+  # nobody reads. Said once, so the wait is not a silent one.
+  if why=$("$SELF_DIR/lv-regress.sh" --gate); then
+    skip_clear deploy regression
+  else
+    skip_note deploy regression "deploys wait: $why"
+  fi
 }
 
 sweep() {
