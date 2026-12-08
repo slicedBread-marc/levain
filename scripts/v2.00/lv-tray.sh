@@ -29,7 +29,8 @@
 #                 attn=<comma-separated gated plan IDs, most-important
 #                 first, `!` suffix on a stuck one, `~` on a collision:
 #                 a question whose plan's upstream or directives moved
-#                 after it was asked (LVI-033)>,
+#                 after it was asked (LVI-033); RELEASE>173+174 or
+#                 DEPLOY>173 is a promotion those plans wait on (LVI-068)>,
 #                 brainstorms=<briefs listed under ## Idea / ## Exploring in
 #                 plans/briefs/INDEX.md — thinking never carried to a
 #                 decision> with brainstorms_drift=<brief files that have no
@@ -481,6 +482,10 @@ render_plans() {
   if [ "$gates_n" -gt 0 ]; then
     first=$(printf '%s\n' "$gates" | head -1 | awk -F'\t' '{ print $1 " (" $2 ")" }')
     next="Run /lv-attend — $gates_n gate(s) waiting; start with $first."
+    case "$first" in
+      "RELEASE (release-wait)") next="Run /lv-release — $gates_n thing(s) waiting on you; plans are held until it ships." ;;
+      "DEPLOY (deploy-wait)")   next="Run /lv-deploy — $gates_n thing(s) waiting on you; plans are held until it ships." ;;
+    esac
     why="a gate only moves when a human answers it, and it holds up everything behind it"
     [ "$gates_stuck" -gt 0 ] && \
       why="$why. $gates_stuck stuck: those hit their attempt budget and need a human look, not another retry"
@@ -672,6 +677,12 @@ render() {
     attn=$(printf '%s\n' "$gates" | awk -F'\t' '{
       id = $1; sub(/^[A-Z]+-/, "", id)
       tok = id
+      # RELEASE>173+174: a promotion with no gate, and the plans waiting on it.
+      if ($2 == "release-wait" || $2 == "deploy-wait") {
+        held = $4; sub(/^[^(]*\(blocks /, "", held); sub(/\).*/, "", held)
+        gsub(/[A-Z]+-/, "", held); gsub(/, /, "+", held)
+        tok = id ">" held
+      }
       if ($2 ~ /stuck/) tok = tok "!"
       if ($9 == "moved") tok = tok "~"
       printf "%s%s", (NR > 1 ? "," : ""), tok

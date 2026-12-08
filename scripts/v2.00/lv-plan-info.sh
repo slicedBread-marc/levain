@@ -111,7 +111,12 @@ if [ "$deps" != "—" ] && [ -n "$deps" ]; then
       dep_state="$LV_EXTERNAL_DEP_STATE"
       if [ "$LV_EXTERNAL_DEP_DETAIL" = "abandoned" ]; then dep_state=abandoned; fi
     else
-      dep_state=$(wf_registry_field "$dep_id" state "$REGISTRY")
+      dep_state=$(wf_registry_field "${dep_id%@main}" state "$REGISTRY")
+      # Complete is not enough for PLN-X@main: its work has to be on main (LVI-068).
+      if [ "$dep_state" = "complete" ] && [ "$dep_id" != "${dep_id%@main}" ] &&
+         [ "$(wf_dep_stage "$dep_id" "$REGISTRY")" != "main" ]; then
+        dep_state="not on main"
+      fi
     fi
     if [ "$dep_state" != "complete" ]; then
       blocked=true

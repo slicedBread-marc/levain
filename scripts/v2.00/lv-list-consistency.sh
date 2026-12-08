@@ -107,7 +107,7 @@ while IFS=$'\037' read -r id slug state _priority _branch _updated _wf _tags dep
       # `ready` (and the build) is soon enough.
       gf=$(wf_gate_file "$id" || true)
       [ -f "$gf" ] && [ "$(wf_gate_field "$gf" GATE_NAME)" = "spec-approval" ] || continue
-      wf_blocking_deps "$deps" "$REGISTRY" >/dev/null || continue
+      wf_blocking_deps "${deps//@main/}" "$REGISTRY" >/dev/null || continue
       at_approval="at spec-approval — "
       ;;
     *) continue ;;

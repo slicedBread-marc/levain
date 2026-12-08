@@ -191,7 +191,12 @@ row_gates() {
     line=$(printf '%-14s %-11s %s' "$gname" "$gid" "$gq")
     [ "${gblk:-0}" -gt 0 ] 2>/dev/null && line="$line  (blocking $gblk)"
     [ "${gfit:-}" = "mismatch" ] && line="$line  (state is now $gstate — gate no longer fits)"
-    emit "$line" list "gate $gid"
+    # A promotion wait has no gate file; what is behind it is the stage's row.
+    case "$gname" in
+      release-wait) emit "$line" list "row release" ;;
+      deploy-wait)  emit "$line" list "row deploy" ;;
+      *)            emit "$line" list "gate $gid" ;;
+    esac
   done < <("$SELF_DIR/lv-list-gates.sh" 2>/dev/null || true)
 }
 

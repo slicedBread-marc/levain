@@ -66,9 +66,21 @@ for dep_id in "${dep_list[@]}"; do
     fi
     continue
   fi
-  dep_state=$(wf_registry_field "$dep_id" state "$REGISTRY")
+  # `PLN-172@main` is met once the work is on main, not at `complete` (LVI-068).
+  dep_state=$(wf_registry_field "${dep_id%@main}" state "$REGISTRY")
   case "$dep_state" in
-    complete) ;;
+    complete)
+      if [ "$dep_id" != "${dep_id%@main}" ]; then
+        stage=$(wf_dep_stage "$dep_id" "$REGISTRY")
+        if [ "$stage" != "main" ]; then
+          blocking="${blocking:+$blocking,}$dep_id"
+          if [ "$stage" = "unknown" ]; then
+            echo "lv-check-deps.sh: $dep_id — this project has no main branch to check" >&2
+          else
+            echo "lv-check-deps.sh: ${dep_id%@main} is complete and not on main — a human runs /lv-$stage" >&2
+          fi
+        fi
+      fi ;;
     abandoned) [ -n "$dead" ] && dead="$dead,$dep_id" || dead="$dep_id" ;;
     *) [ -n "$blocking" ] && blocking="$blocking,$dep_id" || blocking="$dep_id" ;;
   esac

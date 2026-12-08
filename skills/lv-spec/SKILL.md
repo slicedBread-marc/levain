@@ -912,6 +912,17 @@ Findings come in two categories:
     ```
     Example goal: "Fix show-stopper: auth bypass on /api/settings (+ 2 behavior findings)"
     Example trigger: "Verify: 3 findings (1 ESCALATED)"
+1c. **Is this plan waiting for another one to be deployed?** When an answer of record in `findings.md` says the operator releases or deploys PLN-X first, and `lv-check-deps.sh PLN-NNN` does not already name `PLN-X@main`, record the wait and stop. Do not re-ask the question, and do not re-ready the plan:
+    ```bash
+    scripts/lv-exec.sh lv-set-deps.sh PLN-NNN <its current Deps, if any>,PLN-X@main
+    scripts/lv-exec.sh lv-check-deps.sh PLN-NNN
+    ```
+    | `lv-check-deps.sh` says | Do |
+    |-|-|
+    | `BLOCKED` naming `PLN-X@main` | Leave the plan in `draft` with its findings as they are, unclaim, and exit. The dispatcher does not send anyone back until PLN-X's work is on main, and the queue shows the release as the human step |
+    | Anything else | PLN-X is on main already. Carry on at step 2 |
+
+    A client's PLN-173 had such an answer and no verb for it, so a spec worker was sent to read "PLN-172 still not on main" on every sweep (LVI-039). When you open the question yourself, put the wait on it instead: `lv-gate-open.sh … --recommend "<answer>" --hold-until PLN-X@main`.
 2. **Triage findings:**
    - **ESCALATED findings** — present to the user and discuss how to resolve. Write amendments as needed.
    - **Behavior findings** — review each finding. Add implementation guidance to `findings.md` (append a line under the finding with context, root cause hints, or file pointers). If a behavior finding reveals a spec gap, write an amendment.
@@ -1063,6 +1074,8 @@ scripts/lv-exec.sh lv-set-deps.sh PLN-NNN PLN-003,PLN-005
 ```
 
 Set `Deps` whenever this plan consumes an API, entity, schema, or config key that another plan provides — including plans not yet built. That is the case the pass is most valuable in: a mismatch against an unbuilt dependency is a dated amendment, while the same mismatch against a built one is a migration.
+
+**`PLN-X@main` when this plan needs PLN-X deployed, not just finished** — it changes something that runs from the main worktree or from production. The plan is then dispatched in no state until PLN-X's work is on main. Use it only for that: a plain dependency is met at `complete`, without a human's release.
 
 If a consistency pass amends *your* plan, its amendment lands in `## Amendments` with the triggering plan named. Treat it as you would any other amendment — never rewrite Steps, Tests, or Design Decisions in place.
 

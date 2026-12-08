@@ -118,6 +118,7 @@ An artifact is not dispatched when any of these hold:
 | A gate is open on it | `lv-list-gates.sh <ID>` |
 | Another session holds its claim | `claims/<NNN>/.wf-claim` (via the list scripts) |
 | Its deps are not `complete` | `PLAN_BLOCKED` / list-script `blocked` rows |
+| Its Deps name `PLN-X@main` and PLN-X's work is not on main (every role but consistency) | `wf_main_holds`; the missing release is listed by `lv-list-gates.sh` as `release-wait` / `deploy-wait` |
 | Its role is at `max_concurrent` | live pidfiles under `.claude/orchestrator/logs/` |
 | It's over `max_attempts_per_plan` | `.claude/orchestrator/attempts/<ID>.<role>` (a launch that never reached a session is refunded there — see *A launch is not a run*) |
 | The hourly spawn budget is spent | `.claude/orchestrator/spawns-<YYYYMMDDHH>` |

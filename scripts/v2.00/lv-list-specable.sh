@@ -143,6 +143,17 @@ while IFS=$'\037' read -r id slug state priority _rest; do
     continue
   fi
 
+  # A draft whose Deps name PLN-X@main waits for PLN-X to be deployed, and
+  # re-offering it sends a worker that can only read "still not on main" and
+  # leave (the coordinator's LVI-068, a client's LVI-039). lv-list-gates.sh
+  # shows the release it waits on. A directive still gets through, above: it is
+  # how an overseer drops the wait. A gated row stays, per gate_note.
+  deps=$(wf_registry_field "$id" deps "$REGISTRY" 2>/dev/null || true)
+  if main_hold=$(wf_main_holds "$deps" "$REGISTRY") && ! wf_gate_file "$id" >/dev/null; then
+    not_offered "$id" "waits on $main_hold"
+    continue
+  fi
+
   findings="$plan_dir/findings.md"
   unchecked=$(wf_unchecked_count "$findings")
   if [ "$unchecked" -gt 0 ]; then
@@ -153,10 +164,10 @@ while IFS=$'\037' read -r id slug state priority _rest; do
     # back once the dependency has a row; completion is still enforced at
     # implement, per the note above.
     waiting=""
-    deps=$(wf_registry_field "$id" deps "$REGISTRY" 2>/dev/null || true)
     if [ -n "$deps" ] && [ "$deps" != "—" ]; then
       for dep in ${deps//,/ }; do
         wf_is_external_dep "$dep" && continue
+        dep="${dep%@main}"
         [ "$(wf_state_of "$dep" "$REGISTRY")" = "—" ] || continue
         compgen -G "bugs/closed/$dep-*" >/dev/null && continue
         waiting="${waiting:+$waiting, }$dep"

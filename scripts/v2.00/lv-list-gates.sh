@@ -52,6 +52,12 @@
 # every other plan for 25 hours while the queue presented it alongside a gate
 # blocking nothing. Ties still break oldest-first, so nothing starves.
 #
+# A row can have no gate file behind it: `release-wait` on RELEASE and
+# `deploy-wait` on DEPLOY, when a plan's Deps name PLN-X@main and PLN-X is
+# complete and not on main (the coordinator's LVI-068). The question reads
+# "release (blocks PLN-173) — …". There is nothing to close: running the
+# promotion clears it. List mode only, never the single-artifact probe.
+#
 # stderr: GATES: N
 #
 # Exit 0 if any gate is open, 1 if none.
@@ -154,6 +160,23 @@ question_fit() {
 # N full re-reads of REGISTRY.md rebuilding the identical graph each time.
 _blocked_map=""
 _blocked_map_built=""
+
+# Plans held until another plan is deployed (`PLN-172@main` in Deps), one line
+# per held plan and dependency: RELEASE|DEPLOY, held plan, dependency, and the
+# dependency's Updated date. No gate file stands behind these. The wait is read
+# off the registry and git, so it clears itself when the work reaches main.
+_waits=""
+_build_waits() {
+  local pid state updated deps dep stage _s _p _b _w _t
+  while IFS=$'\037' read -r pid _s state _p _b updated _w _t deps; do
+    case "$deps" in *@main*) ;; *) continue ;; esac
+    case "$state" in draft|ready|active|verify|testing) ;; *) continue ;; esac
+    while IFS=$'\t' read -r dep stage; do
+      case "$stage" in release) stage=RELEASE ;; deploy) stage=DEPLOY ;; *) continue ;; esac
+      _waits="$_waits$stage"$'\t'"$pid"$'\t'"$dep"$'\t'"$(wf_registry_field "$dep" updated "$REGISTRY")"$'\n'
+    done < <(wf_main_waits "$deps" "$REGISTRY" || true)
+  done < <(wf_registry_rows "$REGISTRY")
+}
 # Built on FIRST USE, not at startup. The dispatcher calls this script once per
 # candidate per tick only to ask whether that artifact has a gate open, and
 # `wf_gate_file` in the probe below exits before any blocked_by call when it
@@ -163,7 +186,17 @@ _ensure_blocked_map() {
   if [ -n "$_blocked_map_built" ]; then return 0; fi
   _blocked_map_built=1
   if [ ! -f "$REGISTRY" ]; then return 0; fi
-  _blocked_map=" $(awk -F'|' '
+  _build_waits
+  _blocked_map=" $(LV_WAITS="$_waits" awk -F'|' '
+    BEGIN {
+      # A RELEASE or DEPLOY holds every plan waiting on it, so it is a root too.
+      n = split(ENVIRON["LV_WAITS"], w, "\n")
+      for (i = 1; i <= n; i++) {
+        if (split(w[i], f, "\t") < 2) continue
+        if (!(f[1] in rdeps)) ids[++nids] = f[1]
+        rdeps[f[1]] = rdeps[f[1]] "," f[2]
+      }
+    }
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     /^\|/ {
       pid = trim($2)
@@ -172,7 +205,7 @@ _ensure_blocked_map() {
       state[pid] = trim($4)
       n = split(trim($10), d, ",")
       for (i = 1; i <= n; i++) {
-        dep = trim(d[i])
+        dep = trim(d[i]); sub(/@main$/, "", dep)
         if (dep != "" && dep != "—") rdeps[dep] = rdeps[dep] "," pid
       }
     }
@@ -251,6 +284,22 @@ for gate_file in "$gates_dir"/*.gate; do
       "$gstate" "$(gate_fit "$GATE_NAME" "$gstate")" \
       "$(question_fit "$GATE_ID" "${GATE_PLAN_BODY_FP_AT_OPEN:-}" "${GATE_PLAN_CONTEXT_AT_OPEN:-}")"
   ) >> "$tmp" 2>/dev/null || true
+done
+
+# The human waits with no gate file. List mode only: the single-artifact probe is
+# the dispatcher's "skip this one?", and a wait on a release must never stop the
+# release itself from being dispatched.
+for stage in RELEASE DEPLOY; do
+  held=$(printf '%s' "$_waits" | awk -F'\t' -v s="$stage" '$1 == s && !seen[$2]++ { printf "%s%s", c, $2; c = ", " }')
+  [ -n "$held" ] || continue
+  needs=$(printf '%s' "$_waits" | awk -F'\t' -v s="$stage" '$1 == s && !seen[$3]++ { printf "%s%s", c, $3; c = ", " }')
+  since=$(printf '%s' "$_waits" | awk -F'\t' -v s="$stage" '$1 == s && $4 ~ /^[0-9-]+$/ { print $4 }' | sort | head -1)
+  since="${since:+${since}T00:00:00Z}"
+  word=$(printf '%s' "$stage" | tr '[:upper:]' '[:lower:]')
+  printf '%06d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    "$(blocked_by "$stage")" "${since:-$(wf_now)}" "$stage" "$word-wait" \
+    "$word (blocks $held) — $needs is complete and not on main; run /lv-$word" \
+    "—" "—" ok current >> "$tmp"
 done
 
 if [ ! -s "$tmp" ]; then

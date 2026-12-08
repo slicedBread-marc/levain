@@ -1475,6 +1475,17 @@ case "$mode" in
         gate_info=$(gate_line "$probe_id"); result="blocked-on-human"; break
       fi
 
+      # Held until another plan is deployed (PLN-X@main in Deps, LVI-068). The
+      # list scripts hold it for a sweep; this path reads the state alone. A
+      # plan with a directive to apply still goes to spec, as it does there.
+      if [ -n "$state" ] && [ "$role" != "consistency" ] \
+         && main_wait=$(wf_main_holds "$(wf_registry_field "$pln_id" deps "$REGISTRY")" "$REGISTRY") \
+         && ! { [ "$role" = "spec" ] && wf_directives_live "$pln_id" \
+                | awk -F'\037' '($2 == "constraint" || $2 == "replan") && $3 == "open" { f = 1 } END { exit !f }'; }; then
+        gate_info=$(printf '%s\tmain-wait\t-\tnot dispatched: waits on %s\t-' "$pln_id" "$main_wait")
+        result="blocked-on-human"; break
+      fi
+
       $as_json || echo "→ $role  ($artifact${state:+, state=$state})"
 
       if $dry_run; then

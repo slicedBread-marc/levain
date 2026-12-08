@@ -516,6 +516,56 @@ out=$("$S/lv-gate-close.sh" PLN-001 "hold" --gate needs-input --hold-until PLN-9
 assert_eq "a hold on nothing is refused" 1 "$rc"
 assert_has "…before anything is closed" "Nothing was closed" "$out"
 
+# ── 1c. PLN-X@main: a hold until another plan is deployed (LVI-068, LVI-039) ──
+#
+# A client's PLN-173 waited in draft for PLN-172 to reach main. PLN-172 was
+# complete, so nothing held PLN-173, and nothing said a release was owed.
+echo ""
+echo "1c. 'the operator releases X first' is recorded as X@main"
+new_client "$PRE"
+git branch main; git branch release
+printf '# Findings\n\n- [ ] ESCALATED: PLN-002 must be on main first\n' > plans/PLN-001-alpha/findings.md
+sed -i.bak 's/^| PLN-002 | beta | testing |/| PLN-002 | beta | active |/' plans/REGISTRY.md && rm -f plans/REGISTRY.md.bak
+git add -A; git commit -qm "findings"
+deps_of() { bash -c '. "$1/lv-orch-lib.sh"; wf_registry_field "$2" deps plans/REGISTRY.md' _ "$S" "$1"; }
+assert_has "before: spec is offered PLN-001" "PLN-001-alpha" "$("$S/lv-list-specable.sh" 2>/dev/null)"
+"$S/lv-set-deps.sh" PLN-001 PLN-002 >/dev/null
+LV_UNATTENDED=1 "$S/lv-gate-open.sh" PLN-001 needs-input "PLN-002 is not on main. Wait?" \
+  --recommend "the operator releases PLN-002 first" --hold-until PLN-002@main >/dev/null 2>&1
+assert_eq "the plain entry becomes PLN-002@main" "PLN-002@main" "$(deps_of PLN-001)"
+assert_has "…named in the decision of record" "Held until:** PLN-002 is on main" "$(cat plans/PLN-001-alpha/findings.md)"
+assert_not "not complete yet: spec is not offered PLN-001" "PLN-001-alpha" "$("$S/lv-list-specable.sh" 2>/dev/null)"
+assert_not "…and it is no human wait: the pipeline moves PLN-002" "release-wait" "$("$S/lv-list-gates.sh" 2>/dev/null)"
+# PLN-002 completes with its work still on its own branch, merged nowhere.
+git checkout -qb feature/PLN-002-beta; echo y >> src/app.txt; git commit -qam "feat(PLN-002): the work"; git checkout -q develop
+sed -i.bak 's/^| PLN-002 | beta | active |/| PLN-002 | beta | complete |/' plans/REGISTRY.md && rm -f plans/REGISTRY.md.bak
+git commit -qam "test(PLN-002): complete"
+assert_has "complete, merged nowhere: waits for a release" "waits for /lv-release" "$("$S/lv-list-specable.sh" 2>&1 >/dev/null)"
+git merge -q --no-ff -m "Merge feature/PLN-002-beta" feature/PLN-002-beta; git branch -qD feature/PLN-002-beta
+assert_not "complete on develop: spec is still not offered PLN-001" "PLN-001-alpha" "$("$S/lv-list-specable.sh" 2>/dev/null)"
+rows=$("$S/lv-list-gates.sh" 2>/dev/null)
+assert_has "the queue lists the release as a human wait" "RELEASE	release-wait	" "$rows"
+assert_has "…naming the plan it blocks" "release (blocks PLN-001)" "$rows"
+assert_eq "…and how many it holds" 1 "$(printf '%s\n' "$rows" | awk -F'\t' '$2 == "release-wait" { print $6 }')"
+"$S/lv-list-gates.sh" RELEASE >/dev/null 2>&1; assert_eq "the dispatcher's own probe of RELEASE sees no gate" 1 "$?"
+assert_has "the tray's attn field carries it" "attn=RELEASE>001	" "$("$S/lv-tray.sh" --fields 2>/dev/null)"
+assert_has "lv-check-deps.sh says BLOCKED" "BLOCKED PLN-002@main" "$("$S/lv-check-deps.sh" PLN-001 2>/dev/null)"
+assert_has "lv-plan-info.sh agrees" "PLAN_BLOCKED='true'" "$("$S/lv-plan-info.sh" PLN-001 2>/dev/null | sed "s/=true/='true'/")"
+assert_has "the closure still follows the edge" "PLN-002" "$("$S/lv-list-closure.sh" PLN-001)"
+out=$("$S/lv-orchestrate.sh" PLN-001 --dry-run --force --json 2>&1)
+assert_has "driving the one plan does not dispatch it either" "blocked-on-human" "$out"
+sed -i.bak 's/^| PLN-001 | alpha | draft |/| PLN-001 | alpha | ready |/' plans/REGISTRY.md
+assert_has "in ready, implement lists it as blocked" "blocked	PLN-001-alpha" "$("$S/lv-list-implementable.sh" 2>/dev/null)"
+mv plans/REGISTRY.md.bak plans/REGISTRY.md
+git branch -f release develop
+assert_has "on release: the wait is the deploy" "deploy (blocks PLN-001)" "$("$S/lv-list-gates.sh" 2>/dev/null)"
+git branch -f main release
+assert_eq "on main: nothing waits" "" "$("$S/lv-list-gates.sh" 2>/dev/null)"
+assert_has "…and spec is offered PLN-001 again" "PLN-001-alpha" "$("$S/lv-list-specable.sh" 2>/dev/null)"
+assert_eq "…and lv-check-deps.sh says CLEAR" "CLEAR" "$("$S/lv-check-deps.sh" PLN-001 2>/dev/null)"
+out=$("$S/lv-set-deps.sh" PLN-001 PLN-002@prod 2>&1); rc=$?
+assert_eq "another qualifier is refused" 1 "$rc"
+
 # ── 10. Every answer on a bug or brief survives the next one (LVI-036) ─────
 #
 # A client's BUG-164: an unattended /lv-spec self-answered a second needs-input

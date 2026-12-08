@@ -10,7 +10,13 @@
 #   lv-set-deps.sh PLN-004 BUG-081
 #   lv-set-deps.sh PLN-004 client-d:BRF-009
 #   lv-set-deps.sh PLN-004 PLN-001,client-d:BRF-009
+#   lv-set-deps.sh PLN-004 PLN-003@main
 #   lv-set-deps.sh PLN-004 —
+#
+# `PLN-003@main` waits until PLN-003's work is on main, not just `complete`:
+# for a plan that needs the other one deployed. The dispatcher leaves the plan
+# alone until then, and lv-list-gates.sh lists the release or deploy as the
+# human step it waits on (the coordinator's LVI-068).
 #
 # A DEPENDENCY IN ANOTHER REPO
 #
@@ -73,6 +79,11 @@ if [ "$deps" != "—" ]; then
   IFS=',' read -ra dep_list <<< "$deps"
   for dep in "${dep_list[@]}"; do
     dep=$(echo "$dep" | xargs)
+    case "$dep" in
+      *:*@*) echo "Error: '$dep' — @main works on this project's own plans only, not another project's" >&2; exit 1 ;;
+      *@main) dep="${dep%@main}" ;;
+      *@*) echo "Error: '$dep' — the only qualifier is @main, e.g. ${dep%%@*}@main" >&2; exit 1 ;;
+    esac
     if wf_is_external_dep "$dep"; then
       proj="${dep%%:*}"
       if ! wf_dep_project_path "$proj" >/dev/null; then

@@ -707,7 +707,7 @@ apply_record() {
 # on either puts a gate on either in hand.
 gate_in_hand() {
   local tok="${1%\~}" claims=",${2:-},"
-  tok="${tok%!}"
+  tok="${tok%!}"; tok="${tok%%>*}"
   [ "$claims" = ",," ] && return 1
   case "$tok" in
     RELEASE|DEPLOY) [[ "$claims" == *,RELEASE,* || "$claims" == *,DEPLOY,* ]] ;;
@@ -1765,6 +1765,15 @@ render_text() {
       # either way (WFI-002, client-g).
       case "$tok" in
         RELEASE|DEPLOY) ;;
+        # A promotion with plans frozen behind it (LVI-068): name them. A
+        # client's plan sat in draft behind a release the board drew as a
+        # plain count.
+        RELEASE\>*|DEPLOY\>*)
+          local held="${tok#*>}" word=release
+          [ "${tok%%>*}" = "DEPLOY" ] && word=deploy
+          tok="$word (blocks $LV_PLN-${held%%+*}"
+          [ "$held" = "${held%%+*}" ] || { held="${held//[!+]/}"; tok="$tok +${#held}"; }
+          tok="$tok)" ;;
         *) [ "$shown_count" -eq 1 ] && tok="$LV_PLN-$tok" ;;
       esac
       # `*` is in hand: a session holds this gate's claim right now, so it
@@ -3029,7 +3038,7 @@ drill_rows_lines() {
       running)  val="${f_running[$i]}" ;;
       gates)    val="${f_gates[$i]}"
                 [ "${f_gates_stuck[$i]:-0}" -gt 0 ] 2>/dev/null && val="$val (${f_gates_stuck[$i]} stuck)" ;;
-      attn)     val="${f_attn[$i]:--}" ;;
+      attn)     val="${f_attn[$i]:--}"; val="${val//>/ blocks }" ;;
       intake)   val="${f_intake[$i]:-0}${f_intake_group[$i]:+ ${f_intake_group[$i]}}" ;;
       ideas)    val="${f_ideas[$i]}"
                 [ "${f_ideas_drift[$i]:-0}" -gt 0 ] 2>/dev/null && val="$val (+${f_ideas_drift[$i]} not indexed)" ;;

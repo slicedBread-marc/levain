@@ -251,8 +251,8 @@ if [ -n "$hold_until" ]; then
     echo "Error: --hold-until records an answer; a withdrawn question was not answered." >&2
     exit 1
   fi
-  if ! [[ "$hold_until" =~ ^($LV_WORK_RE)-[0-9]+$ ]]; then
-    echo "Error: --hold-until takes the id of the plan to wait on (e.g. $LV_PLN-NNN), not '$hold_until'" >&2
+  if ! [[ "$hold_until" =~ ^($LV_WORK_RE)-[0-9]+(@main)?$ ]]; then
+    echo "Error: --hold-until takes the id of the plan to wait on (e.g. $LV_PLN-NNN, or $LV_PLN-NNN@main to wait until it is deployed), not '$hold_until'" >&2
     exit 1
   fi
 fi
@@ -426,14 +426,17 @@ if [ -n "$hold_until" ]; then
     echo "Error: --hold-until holds a plan in the registry; $id is not one. Nothing was closed." >&2
     exit 1
   fi
-  if [ "${hold_until##*-}" -eq "${id##*-}" ] 2>/dev/null; then
+  hold_id="${hold_until%@main}"
+  hold_what="$hold_id lands"
+  if [ "$hold_id" != "$hold_until" ]; then hold_what="$hold_id is on main"; fi
+  if [ "${hold_id##*-}" -eq "${id##*-}" ] 2>/dev/null; then
     echo "Error: $id cannot be held until itself. Nothing was closed." >&2
     exit 1
   fi
   _hroot="$(wf_develop_root)"
-  if [ "$(wf_state_of "$hold_until")" = "—" ] &&
-     ! compgen -G "$_hroot/bugs/*/$hold_until-*" >/dev/null &&
-     ! compgen -G "$_hroot/plans/briefs/$hold_until-*" >/dev/null; then
+  if [ "$(wf_state_of "$hold_id")" = "—" ] &&
+     ! compgen -G "$_hroot/bugs/*/$hold_id-*" >/dev/null &&
+     ! compgen -G "$_hroot/plans/briefs/$hold_id-*" >/dev/null; then
     echo "Error: --hold-until $hold_until names nothing in the registry, bugs/ or plans/briefs/. Nothing was closed." >&2
     exit 1
   fi
@@ -889,7 +892,7 @@ transcribe_resolution() {
       printf '> **Answered by:** %s\n' "${basis:-a human at an attended terminal}"
     fi
     printf '> **State at close:** %s\n' "${gate_state:-—}"
-    [ -n "$hold_until" ] && printf '> **Held until:** %s lands — recorded in Deps, so the dispatcher holds this plan until then\n' "$hold_until"
+    [ -n "$hold_until" ] && printf '> **Held until:** %s — recorded in Deps, so the dispatcher holds this plan until then\n' "$hold_what"
     printf '> Recorded by lv-gate-close.sh. This is the decision of record — act on it rather than re-deriving the question (WFI-181).\n'
   } >> "$findings"
 
@@ -905,14 +908,20 @@ transcribe_resolution || true
 # The hold, written where the dispatcher reads it — see --hold-until above.
 if [ -n "$hold_until" ]; then
   cur_deps=$(wf_registry_field "$id" deps "$(wf_develop_root)/plans/REGISTRY.md" 2>/dev/null || true)
+  # An entry for the same plan is one entry: @main replaces a plain one, and a
+  # plain hold adds nothing to an @main that already waits for more.
+  _cur=",${cur_deps// /},"
   case "$cur_deps" in ""|"—") new_deps="$hold_until" ;;
-    *) if [[ ",${cur_deps// /}," == *",$hold_until,"* ]]; then new_deps=""; else new_deps="$cur_deps,$hold_until"; fi ;;
+    *) if [[ "$_cur" == *",$hold_until,"* || "$_cur" == *",$hold_until@main,"* ]]; then new_deps=""
+       elif [[ "$_cur" == *",$hold_id,"* ]]; then
+         new_deps="${_cur/,$hold_id,/,$hold_until,}"; new_deps="${new_deps#,}"; new_deps="${new_deps%,}"
+       else new_deps="$cur_deps,$hold_until"; fi ;;
   esac
   if [ -z "$new_deps" ]; then
-    echo "$id: already depends on $hold_until — held until it lands"
+    echo "$id: already depends on $hold_until — $hold_what is what it waits for"
   elif "$SELF_DIR/lv-set-deps.sh" "$id" "$new_deps" >/dev/null 2>&1; then
-    wf_event gate-hold "$id" "$gate_name: held until $hold_until lands (Deps → $new_deps)"
-    echo "$id: held until $hold_until lands — Deps → $new_deps"
+    wf_event gate-hold "$id" "$gate_name: held until $hold_what (Deps → $new_deps)"
+    echo "$id: held until $hold_what — Deps → $new_deps"
   else
     echo "lv-gate-close: $id's gate is closed, but its hold on $hold_until could NOT be written to Deps." >&2
     echo "  Record it by hand: lv-set-deps.sh $id $new_deps" >&2

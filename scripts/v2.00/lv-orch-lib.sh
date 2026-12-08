@@ -124,6 +124,7 @@ wf_registry_rows() {
 }
 
 # wf_promotable_plans <root> <from-ref> <to-ref> [registry-path]
+# <to-ref> may be several refs, space-separated: on <from> and on none of them.
 # The plans a promotion from <from> to <to> would carry: every plan ID named in
 # a commit subject on <from> and not on <to>, kept only when its registry state
 # is `complete`, one per line, sorted. The subject scan alone counted the
@@ -145,6 +146,7 @@ wf_registry_rows() {
 # `fix(rack): follow-up to PLN-172` is a mention, `fix: PLN-172 …` is not.
 wf_promotable_plans() {
   local root="$1" from="$2" to="$3" reg="${4:-$1/plans/REGISTRY.md}"
+  local IFS=$' \t\n'   # $to is split on purpose, and a caller may be mid-`IFS=,`
   awk -v re="($LV_PLN_RE)-[0-9]+" '
     function flush(   s, k) {
       if (subj != "" && work) {
@@ -164,7 +166,7 @@ wf_promotable_plans() {
     $0 !~ /^(plans|bugs)\// { work = 1 }
     END { flush() }
   ' <(wf_registry_rows "$reg") \
-    <(git -C "$root" log --no-merges --format=%x1e%s --name-only "$from" --not "$to" 2>/dev/null) | sort
+    <(git -C "$root" log --no-merges --format=%x1e%s --name-only "$from" --not $to 2>/dev/null) | sort
 }
 
 # wf_registry_field <id> <column> [registry-path]
@@ -420,8 +422,97 @@ wf_is_external_dep() {
   esac
 }
 
+# ── `PLN-172@main`: a dependency that has to be deployed, not just done ────
+#
+# `complete` says a plan's work is finished, which happens before a release. A
+# client's PLN-173 needed PLN-172 on main (a service it changes runs from the
+# main worktree), and Deps could not say so: every sweep sent a spec worker that
+# read "PLN-172 still not on main", left the plan in draft and exited, and no
+# surface said the release was what a human owed (the coordinator's LVI-068, a
+# client's LVI-039). `@main` on a Deps entry is that wait. The list scripts hold
+# the plan until the work is on main, and lv-list-gates.sh lists the promotion
+# as a human wait.
+
+# wf_dep_stage <ID[@main]> [registry-path] → where a COMPLETE local dependency's
+# work has got to: `main` (arrived, or it never had any to ship), `release`
+# (/lv-release has to carry it), `deploy` (on release, /lv-deploy has to), or
+# `unknown` when there is no main to compare against. Which commits are a plan's
+# work is wf_promotable_plans' answer, so this and the rack's RELEASE and DEPLOY
+# rows agree. The plan's own branch is asked too: one completed on a branch that
+# is merged nowhere yet is on neither develop nor release.
+wf_dep_stage() {
+  local id="${1%@main}" reg="${2:-}" root main rel ref slug plan
+  local IFS=$' \t\n'   # a caller may be mid-`IFS=,` split of a Deps column
+  root="$(wf_develop_root)"
+  [ -n "$reg" ] || reg="$root/plans/REGISTRY.md"
+  plan="$id"
+  [[ "$id" =~ ^($LV_PLN_RE)- ]] || plan=$(wf_plan_id_for_num "${id##*-}")
+  main=$(_wf_first_ref "$root" main origin/main) || { printf 'unknown'; return 0; }
+  rel=$(_wf_first_ref "$root" release origin/release) || rel=""
+  slug=$(wf_registry_field "$plan" slug "$reg")
+  for ref in develop "feature/$plan-$slug" "origin/feature/$plan-$slug"; do
+    git -C "$root" rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1 || continue
+    # On the branch, on neither main nor release: /lv-release has not carried it.
+    # `--not A B` excludes both, so a release behind main cannot resurrect it.
+    if _wf_work_ahead "$root" "$ref" "$plan" "$reg" "$main" ${rel:+"$rel"}; then
+      printf 'release'; return 0
+    fi
+  done
+  if [ -n "$rel" ] && _wf_work_ahead "$root" "$rel" "$plan" "$reg" "$main"; then
+    printf 'deploy'; return 0
+  fi
+  printf 'main'
+}
+
+_wf_first_ref() {   # _wf_first_ref <root> <ref>… → the first that resolves
+  local root="$1" r; shift
+  for r in "$@"; do
+    git -C "$root" rev-parse -q --verify "$r^{commit}" >/dev/null 2>&1 && { printf '%s' "$r"; return 0; }
+  done
+  return 1
+}
+
+_wf_work_ahead() {   # _wf_work_ahead <root> <from> <plan> <registry> <to>… 
+  local root="$1" from="$2" plan="$3" reg="$4" got; shift 4
+  # Captured, not piped into `grep -q`: an early exit there is a SIGPIPE that
+  # pipefail reports as "not ahead".
+  got=$(wf_promotable_plans "$root" "$from" "$*" "$reg")
+  case $'\n'"$got"$'\n' in *$'\n'"$plan"$'\n'*) return 0 ;; esac
+  return 1
+}
+
+# wf_main_waits <deps-column> [registry-path] → `<dep-id>\t<stage>` for each
+# `@main` entry whose plan is complete and whose work is not on main yet. Exit 1
+# with nothing when there is none. An entry that is not complete is an ordinary
+# unmet dependency: the pipeline moves it, not a human.
+wf_main_waits() {
+  local deps_raw="$1" reg="${2:-}" dep stage found=1
+  case "$deps_raw" in *@main*) ;; *) return 1 ;; esac
+  local IFS=$' ,'
+  for dep in $deps_raw; do
+    case "$dep" in *:*) continue ;; *@main) ;; *) continue ;; esac
+    [ "$(wf_state_of "${dep%@main}" ${reg:+"$reg"})" = "complete" ] || continue
+    stage=$(wf_dep_stage "$dep" "$reg")
+    [ "$stage" = "main" ] && continue
+    printf '%s\t%s\n' "${dep%@main}" "$stage"; found=0
+  done
+  return "$found"
+}
+
+# wf_main_holds <deps-column> [registry-path] → the `@main` entries that are not
+# on main, comma-separated, whatever state their plans are in; exit 1 when none.
+wf_main_holds() {
+  local d only=""
+  case "$1" in *@main*) ;; *) return 1 ;; esac
+  local IFS=$' ,'
+  for d in $1; do
+    case "$d" in *@main) only="${only:+$only,}$d" ;; esac
+  done
+  [ -n "$only" ] && wf_blocking_deps "$only" "${2:-}"
+}
+
 wf_blocking_deps() {
-  local deps_raw="$1" reg="${2:-}" blocking="" dep_id dep_state
+  local deps_raw="$1" reg="${2:-}" blocking="" dep_id dep_state at_main stage
   [ -n "$deps_raw" ] && [ "$deps_raw" != "—" ] || return 1
   local IFS=','
   for dep_id in $deps_raw; do
@@ -439,8 +530,19 @@ wf_blocking_deps() {
       fi
       continue
     fi
+    at_main=""
+    case "$dep_id" in *@main) at_main="@main"; dep_id="${dep_id%@main}" ;; esac
     dep_state=$(wf_state_of "$dep_id" ${reg:+"$reg"})
-    [ "$dep_state" = "complete" ] && continue
+    if [ "$dep_state" = "complete" ]; then
+      [ -n "$at_main" ] || continue
+      stage=$(wf_dep_stage "$dep_id" "$reg")
+      case "$stage" in
+        main)    continue ;;
+        unknown) blocking="${blocking:+$blocking,}$dep_id@main (no main branch to check)" ;;
+        *)       blocking="${blocking:+$blocking,}$dep_id@main (complete; waits for /lv-$stage)" ;;
+      esac
+      continue
+    fi
     # A bug named before it had a plan (lv-set-deps.sh, LVI-022) may be closed
     # without ever getting one. It has no row to read, so ask bugs/closed/.
     if [ "$dep_state" = "—" ]; then
@@ -450,6 +552,7 @@ wf_blocking_deps() {
         continue
       fi
     fi
+    dep_id="$dep_id$at_main"
     [ "$dep_state" = "abandoned" ] && dep_id="$dep_id (abandoned)"
     blocking="${blocking:+$blocking,}$dep_id"
   done
@@ -2855,6 +2958,7 @@ wf_plan_dependents() {
   local want="$1" out="" did _s state _p _b _u _w _t deps d g gf
   while IFS=$'\037' read -r did _s state _p _b _u _w _t deps; do
     case "$state" in draft|ready) ;; *) continue ;; esac
+    deps="${deps//@main/}"
     case ",${deps// /}," in *",$want,"*) ;; *) continue ;; esac
     d="$did ($state"
     gf=$(wf_gate_file "$did" || true)

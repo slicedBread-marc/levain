@@ -116,7 +116,7 @@ dependents=$(awk -F'|' -v id="$plan_id" -v work_re="^($LV_WORK_RE)-[0-9]+$" '
   function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
   trim($2) ~ work_re {
     n = split(trim($10), d, ",")
-    for (i = 1; i <= n; i++) if (trim(d[i]) == id) print trim($2)
+    for (i = 1; i <= n; i++) { dep = trim(d[i]); sub(/@main$/, "", dep); if (dep == id) print trim($2) }
   }
 ' "$REGISTRY" | tr '\n' ' ' | sed 's/ $//')
 

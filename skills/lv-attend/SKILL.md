@@ -46,6 +46,8 @@ Never clear a block without the human's yes — the reason was recorded by someo
 
 `<blocking>` is how many other incomplete plans cannot start until this gate is answered, and the queue is **ordered by it, costliest first** (ties break oldest-first). A gate at the root of a dependency chain holds everything behind it; one blocking nothing costs only the minute it takes to answer. Present them in the order given — do not re-sort by age.
 
+**A `release-wait` or `deploy-wait` row is not a gate.** A plan's Deps name `PLN-X@main`, PLN-X is complete, and nothing moves the plan until a human runs the promotion (the coordinator's LVI-068). There is no gate file, so never call `lv-gate-close.sh` on it and never ask its question. Show it in the table with its text as given (`release (blocks PLN-173) — …`), count it apart from the gates, and tell the human to run `/lv-release` or `/lv-deploy`. The row goes away by itself once the work is on main. When only such rows are listed, say that and stop. `lv-list-gates.sh RELEASE` does not report one, so its exit 1 here means only that no gate is open.
+
 Render it under a heading that names the project, as a numbered table:
 
 ```
@@ -518,6 +520,8 @@ scripts/lv-exec.sh lv-unclaim.sh <plan-name>
 ```bash
 scripts/lv-exec.sh lv-gate-close.sh <PLN-ID> "<the answer>" --only needs-input --hold-until <PLN-ID it waits on>
 ```
+
+**When the answer is that the operator releases or deploys X first, pass `--hold-until PLN-X@main`.** Plain `PLN-X` is met as soon as X is `complete`, which is before the release. With `@main` the plan is not dispatched in any state, `draft` included, until X's work is on main, and the queue shows the release as what it waits on. A client's PLN-173 was re-dispatched to `/lv-spec` on every sweep because that answer was recorded only in prose (LVI-039).
 
 Everywhere else in this skill the gate still closes last.
 

@@ -64,5 +64,14 @@ out=$(render_text 2>&1)
 ck "with no claim the running cell is the bare count" "$(printf '%s\n' "$out" | grep '^  running' | tr -s ' ' | sed 's/ $//')" " running 0"
 ck "and the gate is unmarked" "$(printf '%s\n' "$out" | grep '^  attn' | tr -s ' ' | sed 's/ $//')" " attn DEPLOY"
 
+# A promotion with plans frozen behind it names them (the coordinator's LVI-068).
+attn_cell() { render_text 2>&1 | grep '^  attn' | tr -s ' ' | sed 's/ $//'; }
+f_attn[0]="RELEASE>173"
+ck "a release a plan waits on says so" "$(attn_cell)" " attn release (blocks PLN-173)"
+f_attn[0]="DEPLOY>173+174+180"
+ck "a deploy several wait on counts the rest" "$(attn_cell)" " attn deploy (blocks PLN-173 +2)"
+f_claims[0]="RELEASE"; f_attn[0]="RELEASE>173"
+ck "and it is in hand while a session runs the promotion" "$(attn_cell)" " attn release (blocks PLN-173)*"
+
 [ "$fails" -eq 0 ] && { echo "all passed"; exit 0; }
 echo "$fails failed"; exit 1

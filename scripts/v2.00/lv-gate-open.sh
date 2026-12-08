@@ -22,7 +22,8 @@
 #               The recommendation is to hold this plan until <plan-id> lands.
 #               A pre-launch self-answer records it in the plan's Deps through
 #               lv-gate-close.sh --hold-until, so the dispatcher stops sending
-#               the plan's role back to re-ask (a client's LVI-064).
+#               the plan's role back to re-ask (a client's LVI-064). Use
+#               <plan-id>@main when a human has to release or deploy it first.
 # --floor <why> Ask a human even while pre-launch: the answer spends money,
 #               touches a secret, destroys data, or reaches real people. The
 #               reason goes into the question.
