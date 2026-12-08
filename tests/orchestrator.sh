@@ -786,6 +786,19 @@ assert_eq "a dry run leaves the hold in place" "true" \
   "$([ -f .claude/orchestrator/auth-hold ] && echo true || echo false)"
 rm -f .claude/orchestrator/auth-hold
 
+# So does the account's usage limit, but only for a while (a client's LVI-048).
+printf '%s\tYou have hit your 5-hour limit\n' "$(( $(date +%s) + 600 ))" > .claude/orchestrator/limit-hold
+plan=$(orch --sweep --dry-run 2>/dev/null)
+assert_eq "usage-limit hold: nothing dispatched, and the pause says why" "0:1" \
+  "$(printf '%s' "$plan" | grep -c 'would spawn' | xargs):$(printf '%s' "$plan" | grep -c 'paused — usage limit; trying again at' | xargs)"
+assert_eq "the board says so too" "true" \
+  "$(b=$("$SCRIPT_DIR/lv-tray.sh" 2>&1); printf '%s' "$b" | grep -c 'USAGE LIMIT.*5-hour limit' | sed 's/^1$/true/')"
+printf '%s\tYou have hit your 5-hour limit\n' "$(( $(date +%s) - 1 ))" > .claude/orchestrator/limit-hold
+plan=$(orch --sweep --dry-run 2>/dev/null)
+assert_eq "once it has run out, the sweep dispatches again" "true" \
+  "$(printf '%s' "$plan" | grep -q 'would spawn' && echo true || echo false)"
+rm -f .claude/orchestrator/limit-hold
+
 # Disabled by default is the safety posture that matters most.
 sed 's/enabled: true/enabled: false/' levain.yml > cfg.tmp && mv cfg.tmp levain.yml
 assert_fails "sweep refuses to run when disabled" orch --sweep
@@ -3436,6 +3449,25 @@ assert_eq "and sets the daemon-wide auth hold" "true" \
 assert_eq "the hold is on the record" "true" \
   "$(grep -q 'auth-hold.*PLN-016' .claude/orchestrator/events.log && echo true || echo false)"
 rm -f .claude/orchestrator/auth-hold "$RLOG.auth"
+
+# The usage limit, verbatim from a client's LVI-048: refunded, and held for a
+# while. A second worker dying beside the first does not push the hold out.
+LH=.claude/orchestrator/limit-hold; rm -f "$LH"
+printf "You've hit your 5-hour limit · resets 5:10pm (America/Toronto)\n" > "$RLOG.limit"
+echo 3 > "$ATT/PLN-016.consistency"
+"$REFUND" PLN-016 consistency "$RLOG.limit" 1 >/dev/null 2>&1
+assert_eq "a usage limit gives the attempt back" "2" "$(cat "$ATT/PLN-016.consistency" 2>/dev/null)"
+assert_eq "and holds dispatch for a while, not for good" "true" \
+  "$(u=$(cut -f1 "$LH"); n=$(date +%s); [ "$u" -gt "$n" ] && [ "$u" -le $((n + 1200)) ] && echo true || echo false)"
+soon=$(( $(date +%s) + 60 )); printf '%s\tx\n' "$soon" > "$LH"
+"$REFUND" PLN-016 consistency "$RLOG.limit" 1 >/dev/null 2>&1
+assert_eq "a live hold is not extended" "1:$soon" "$(cat "$ATT/PLN-016.consistency"):$(cut -f1 "$LH")"
+printf '1\tx\n' > "$LH"
+"$REFUND" PLN-016 consistency "$RLOG.limit" 1 >/dev/null 2>&1
+assert_eq "one that has run out is set again" "true" "$([ "$(cut -f1 "$LH")" -gt 1 ] && echo true || echo false)"
+assert_eq "both are on the record" "true" \
+  "$(grep -q 'limit-hold.*PLN-016' .claude/orchestrator/events.log && grep -q 'refund.*PLN-016.*stopped by the usage limit' .claude/orchestrator/events.log && echo true || echo false)"
+rm -f "$LH" "$RLOG.limit"
 
 rm -rf "$ATT/PLN-016.consistency" "$RLOG" "$RLOG.big" "$RLOG.refusal"
 

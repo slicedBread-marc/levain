@@ -509,6 +509,28 @@ auth_available() {
   return 1
 }
 
+# ── Preflight: is the account out of usage? ───────────────────────────────
+#
+# lv-attempt-refund.sh writes $ORCH/limit-hold, "<epoch> TAB <what claude
+# said>", when a worker ends on the usage limit (a client's LVI-048). Nothing is
+# dispatched until that time; then the hold is dropped and the sweep tries
+# again. Still out: the first worker to end sets it again, at no cost to any
+# artifact. Deleting the file, once there is usage again, resumes at once.
+limit_available() {
+  [ -f "$ORCH/limit-hold" ] || return 0
+  local until_s why
+  IFS=$'\t' read -r until_s why < "$ORCH/limit-hold" || true
+  case "$until_s" in ''|*[!0-9]*) until_s=0 ;; esac
+  if [ "$until_s" -le "$(date +%s)" ]; then
+    $dry_run || rm -f "$ORCH/limit-hold"
+    skip_clear "orchestrator" "limit"
+    return 0
+  fi
+  skip_note "orchestrator" "limit" "usage limit (${why:-no reason recorded}) — trying again at $(wf_show_time "$until_s"); dispatching nothing" blocked
+  echo "$(wf_now)  paused — usage limit; trying again at $(wf_show_time "$until_s")"
+  return 1
+}
+
 # dispatch <role> <artifact> — run every skip rule, then spawn.
 # Returns 0 if a worker was spawned, 1 if skipped.
 dispatch() {
@@ -1083,9 +1105,9 @@ sweep() {
   fi
   skip_clear "orchestrator" "—"
 
-  # No worker can sign in: dispatching would only charge attempts to
+  # No worker can sign in, or the account is out of usage: dispatching would only charge attempts to
   # artifacts that have nothing wrong with them.
-  if ! auth_available; then
+  if ! auth_available || ! limit_available; then
     SWEPT=0
     SWEEP_LIVE=$(workers_live)
     return 0
@@ -1153,6 +1175,8 @@ stall_note() {
     echo "$(wf_now)  STALLED — claude login expired; run \`claude auth login\`"
     return 0
   fi
+  # Out of usage resumes by itself, and the sweep has said when. Not a stall.
+  [ -f "$ORCH/limit-hold" ] && return 0
   # "The pipeline is empty or complete" is an assertion about gates, so it may
   # only be made when the gate list was actually READ. A failing lv-list-gates
   # returns the same empty string as a clean pipeline, and in WFI-257 it failed

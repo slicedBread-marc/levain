@@ -1887,6 +1887,9 @@ render_text() {
       # nothing, and the fix is `claude auth login`, not any gate.
       running) if [ -f "${paths[$i]}/.claude/orchestrator/auth-hold" ]; then
                  f_daemon_disp[$i]="LOGIN"
+               # Out of usage (limit_available): resumes by itself.
+               elif [ -f "${paths[$i]}/.claude/orchestrator/limit-hold" ]; then
+                 f_daemon_disp[$i]="LIMIT"
                elif [ "${f_running[$i]:-0}" -gt 0 ] 2>/dev/null; then
                  f_daemon_disp[$i]="cooking"; else f_daemon_disp[$i]="idle"; fi ;;
       *)       f_daemon_disp[$i]="${f_daemon[$i]}" ;;

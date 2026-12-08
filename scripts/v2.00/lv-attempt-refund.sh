@@ -79,9 +79,23 @@ size=$(wc -c < "$log" 2>/dev/null | tr -d ' ')
 # (lv-orchestrate.sh auth_available), which stops dispatch until the login
 # is valid again rather than letting the next candidate burn its budget too.
 AUTH_RE='Failed to authenticate|Invalid API key|Please run /login|OAuth token (has )?expired|not logged in|login reached its time limit|authentication_error'
+# The account's usage limit. Two clients, 2026-12-08: 21 workers in ten minutes
+# ended on the one line "You've hit your 5-hour limit · resets 5:10pm", each was
+# charged, and five artifacts opened `stuck` gates (a client's LVI-048). Like the
+# login it belongs to the machine, so it holds the daemon too
+# (lv-orchestrate.sh limit_available). Unlike it, nothing local can say when it
+# is over, and the printed reset time is not it: that day the limit was lifted
+# three hours early. So the hold is LIMIT_HOLD_SECS long, and then the next
+# sweep finds out by dispatching. `claude -p` prints only its last message, so a
+# worker cut off mid-run leaves this same one line; it gets its attempt back too.
+LIMIT_RE="hit your ([[:alnum:]-]+ ){0,3}limit|usage limit reached|out of extra usage"
+LIMIT_HOLD_SECS=1200
 auth=false
+limit=false
 if grep -qiE "$AUTH_RE" "$log" 2>/dev/null; then
   auth=true
+elif grep -qiE "$LIMIT_RE" "$log" 2>/dev/null; then
+  limit=true
 # Transient transport failures: the API refused the session, or the network
 # never reached it. Anything the model itself said is out of scope — a refusal,
 # a usage error, a bad prompt is a real run with a real answer, and it is
@@ -100,6 +114,17 @@ if $auth; then
     wf_event auth-hold "$id" "claude login refused a $role worker — dispatch held until sign-in: ${why:-no output}" 2>/dev/null || true
   fi
 fi
+if $limit; then
+  why=$(grep -iE "$LIMIT_RE" "$log" 2>/dev/null | head -1 | cut -c1-160 | tr '\t' ' ')
+  now_s=$(date +%s)
+  until_s=$(cut -f1 "$ORCH/limit-hold" 2>/dev/null | head -1)
+  case "$until_s" in ''|*[!0-9]*) until_s=0 ;; esac
+  # Workers of one sweep die together: the first sets the hold, the rest keep it.
+  if [ "$until_s" -le "$now_s" ]; then
+    printf '%s\t%s\n' "$((now_s + LIMIT_HOLD_SECS))" "$why" > "$ORCH/limit-hold" 2>/dev/null || true
+    wf_event limit-hold "$id" "usage limit stopped a $role worker — dispatch held $((LIMIT_HOLD_SECS / 60))m, then tried again: $why" 2>/dev/null || true
+  fi
+fi
 file="$ORCH/attempts/$id.$role"
 n=$(wf_read1 "$file" 0)
 case "$n" in ''|*[!0-9]*) n=0 ;; esac
@@ -113,5 +138,7 @@ else
 fi
 
 why=$(head -1 "$log" 2>/dev/null | cut -c1-120)
-wf_event refund "$id" "$role never reached a session — attempt refunded (now $n): ${why:-no output}" 2>/dev/null || true
+what="never reached a session"
+$limit && what="was stopped by the usage limit"
+wf_event refund "$id" "$role $what — attempt refunded (now $n): ${why:-no output}" 2>/dev/null || true
 exit 0

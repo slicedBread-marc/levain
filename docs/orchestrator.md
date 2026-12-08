@@ -342,6 +342,14 @@ a non-zero exit **and** a log small enough to prove no session happened **and**
 a transient transport error in it. A model's own refusal, a bad prompt, a usage
 error: all real runs with real answers, all charged.
 
+Two more endings are refunded, and they also hold the whole daemon, because the
+next worker on any artifact would end the same way. An expired login holds
+dispatch until somebody signs in (`auth-hold`). The account's usage limit holds
+it for 20 minutes, then the next sweep tries again (`limit-hold`; a client's
+LVI-048). The reset time claude prints is not used: the limit can be lifted
+sooner. To resume at once, delete `.claude/orchestrator/limit-hold`. The board
+shows `LOGIN` or `LIMIT`.
+
 ## Gates
 
 A gate is how an unattended worker says *"a human has to decide this"* without

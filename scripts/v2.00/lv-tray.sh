@@ -828,6 +828,10 @@ render() {
     printf '  %sLOGIN EXPIRED%s — workers cannot sign in; dispatch is held. Run %sclaude auth login%s; the next sweep resumes.\n\n' \
       "${YEL}${B}" "${R}" "${B}" "${R}"
   fi
+  if [ -f "$ORCH/limit-hold" ]; then
+    printf '  %sUSAGE LIMIT%s — %s. Dispatch is held; the daemon tries again at %s.\n\n' \
+      "${YEL}${B}" "${R}" "$(cut -f2 "$ORCH/limit-hold" | head -1)" "$(wf_show_time "$(cut -f1 "$ORCH/limit-hold" | head -1)")"
+  fi
   $plans_mode && ! $stats_only && plans_context
 
   if $stats_only; then
