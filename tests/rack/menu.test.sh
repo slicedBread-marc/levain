@@ -128,6 +128,16 @@ run_dmenu '2 b' "$FIX/d3.out"
 says "daemon menu: 2 runs one sweep" "$WF_MENU_CALLS" "wf-orchestrate.sh --sweep"
 says "and offers the daemon's logs"  "$FIX/d3.out"    "open its logs"
 
+# ── g: the full regression, from either menu (the coordinator's LVI-074) ──
+seed off
+run_menu 'g b' "$FIX/g1.out"
+says "g in the project menu starts the regression" "$WF_MENU_CALLS" "wf-regress.sh"
+seed off
+run_dmenu '6 b' "$FIX/g2.out"
+says "daemon menu: 6 starts the regression" "$WF_MENU_CALLS" "wf-regress.sh"
+says "and then shows what is known"         "$WF_MENU_CALLS" "wf-regress.sh --status"
+says "and says what it is doing"            "$FIX/g2.out"    "full regression for alpha"
+
 seed off
 run_dmenu $'\x1b' "$FIX/d4.out"
 if [ -s "$WF_MENU_CALLS" ]; then bad "daemon menu: esc acts on nothing"

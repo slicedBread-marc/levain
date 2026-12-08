@@ -2660,6 +2660,15 @@ sweep_now() {
   refresh_one "$i"
 }
 
+# regress_now <index> — the full regression on that project's release tip
+# (lv-regress.sh): started in the background, or queued behind a running suite.
+# Then what is already known about the tip.
+regress_now() {
+  local i="$1"
+  echo "  full regression for ${names[$i]}..."
+  (cd "${paths[$i]}" && { hx lv-regress.sh; hx lv-regress.sh --status; }) 2>&1 | sed 's/^/  /'
+}
+
 # kill_all <index> — daemon down AND every live worker terminated. The one
 # action here that can cut off in-progress work rather than just stop new
 # work from starting, so it asks first.
@@ -3345,6 +3354,8 @@ pm_action() {
     # down rather than race it. Both move plans, so the numbers are stale.
     8) skill_session "${paths[$i]}" lv-release; refresh_one "$i" ;;
     9) skill_session "${paths[$i]}" lv-deploy;  refresh_one "$i" ;;
+    # Past the digit row: `g` in both menus, and a line in the daemon's.
+    10) regress_now "$i" ;;
   esac
 }
 
@@ -3388,7 +3399,7 @@ project_menu() {
         printf '    %d) %s\n' "$(( (a + 1) % 10 ))" "${actions[$a]}"
       fi
     done
-    printf '  b) back   m) main\n\n  arrows + enter, a digit, b or m   %s(d daemon, s stop all, R resume — same keys as the board)%s\n' \
+    printf '  b) back   m) main\n\n  arrows + enter, a digit, b or m   %s(d daemon, s stop all, R resume — same keys as the board; g full regression)%s\n' \
       "$DIM" "$R"
 
     read_key key
@@ -3423,6 +3434,7 @@ project_menu() {
       d|D) pm_action "$i" 0; printf '\n  (press any key to continue) '; read_key key ;;
       s|S) pm_action "$i" 6; printf '\n  (press any key to continue) '; read_key key ;;
       R)   pm_action "$i" 7; printf '\n  (press any key to continue) '; read_key key ;;
+      g)   pm_action "$i" 10; printf '\n  (press any key to continue) '; read_key key ;;
       *) : ;;
     esac
   done
@@ -3434,8 +3446,8 @@ project_menu() {
 # directly. Same keys as project_menu: arrows + Enter, a digit, b or Esc, m.
 daemon_menu() {
   local i="$1" key sub=0 a pick
-  local -a acts=(0 1 2 3 daemon-logs)
-  local -a labels=("" "run one sweep now" "kill daemon + all live workers" "tail recent events" "open its logs")
+  local -a acts=(0 1 2 3 daemon-logs 10)
+  local -a labels=("" "run one sweep now" "kill daemon + all live workers" "tail recent events" "open its logs" "run the full regression now (g)")
   local n="${#acts[@]}"
   while true; do
     printf '\033[2J\033[H'
@@ -3466,6 +3478,7 @@ daemon_menu() {
       ''|$'\n') pick="$sub" ;;
       [1-9]) [ "$key" -le "$n" ] && pick=$((key - 1)) ;;
       d|D) pick=0 ;;
+      g) pick=5 ;;
       b|B|$'\x1b') return ;;
       m|M) to_main=true; return ;;
     esac

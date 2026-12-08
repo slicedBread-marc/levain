@@ -98,15 +98,15 @@ longer explains is worse than no rationale at all.
 
 `projectProfile.testMode` is `strict` (the default) or `relaxed` (the
 coordinator's LVI-074). It is being built in phases, one per library sweep.
-**Phases 1 and 2 have shipped; don't set `relaxed` before phase 5.** Until phase
-3 there is no scheduled full regression, so the only full suites left are the
-ones `/lv-release` and `/lv-deploy` still run.
+**Phases 1 to 3 have shipped; don't set `relaxed` before phase 5.** Until phase
+4 nothing acts on a red regression, and `/lv-release` and `/lv-deploy` still run
+their own full suites.
 
 | Phase | What | Shipped |
 |-|-|-|
 | 1 | The key, `wf_test_mode`, and the `lv-profile.sh --check` drift lines | yes |
 | 2 | Under relaxed: scoped tests in implement, verify and test; a build-only post-merge check | yes |
-| 3 | `lv-regress.sh`, one full suite on the release tip: nightly, overdue or on demand | no |
+| 3 | `lv-regress.sh`, one full suite on the release tip: nightly, overdue or on demand | yes |
 | 4 | Release and deploy gated on that result; red blocks the deploy and files a bug | no |
 | 5 | Strict again at go-live, with a green regression required by `lv-end-state.sh` | no |
 | 6 | Turned on in the pilot client, only after 1–5 | no |
@@ -128,6 +128,27 @@ What `relaxed` does today:
   With `testScopes` empty or `testFilterStyle: none`, that is every plan. The one
   exception is a scope that cannot be computed (no `yq`): the strict command runs.
 - **The post-merge check is a build**, whatever `postMergeCheck` says.
+
+- **One full regression on the release tip** replaces that coverage.
+  `lv-regress.sh` runs `build_command` and the whole `test_command` in its own
+  worktree, `release-branches/regress`. The daemon starts it when no other suite
+  is running in the project:
+
+```yaml
+regression:          # optional; these are the defaults
+  at: "02:00"        # nightly, in display.timezone, if release moved since green
+  maxAge: 24h        # or sooner, once the last green run is this old (m, h, d)
+```
+
+  A slot missed because the daemon was off or the host was asleep is taken late.
+  A tip that went red is not run again until something lands on release. A run
+  with no verdict is retried at the next slot.
+
+  `lv-regress.sh` starts one by hand, in any test mode, or queues it behind a
+  running suite; on the rack it is `g` in the project or daemon menu.
+  `lv-regress.sh --status` exits 0 for a green release tip, 1 for red, 2 for no
+  verdict. Its receipt is an ordinary one, so a later suite on the same tree
+  reuses it.
 
 The saving is only as good as the scopes. A category naming the whole test
 assembly, and mandatory, makes every scoped run a full one. Split it first.

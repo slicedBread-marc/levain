@@ -417,6 +417,9 @@ fi
 
 # An inline run records its receipt too: the next step may reuse it.
 [ -z "$child" ] && write_meta
+# The process the suite lives in, so lv-regress.sh can tell a run in progress
+# from one that was killed. A detached run's child appends its own.
+printf 'SUITE_PID=%s\n' "$$" >> "$LOG.meta"
 
 # The child records its verdict where lv-suite-wait.sh will look for it. A
 # `trap` rather than a line at the bottom: a child killed mid-suite must leave

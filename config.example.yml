@@ -467,7 +467,13 @@ tunnel_command: "cloudflared tunnel --url http://localhost:$FEATURE_PORT"
 #
 # projectProfile.testMode (pre-launch only): `strict` (default) or `relaxed`.
 # Under `relaxed`, implement, verify and test run only the plan's test scope,
-# never the full suite, and the post-merge check is a build. Still being built:
+# never the full suite, and the post-merge check is a build. One full
+# regression runs on the release tip instead (lv-regress.sh), by default at
+# 02:00, or once the last green run is 24h old. To change that, at top level:
+#   regression:
+#     at: "02:00"
+#     maxAge: 24h
+# Still being built:
 # leave it `strict` until "Test mode" in docs/project-profile.md says otherwise.
 #
 # Leave unset until you've deliberately picked one — lv-profile.sh --show

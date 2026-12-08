@@ -124,6 +124,10 @@ cfg_cap_consistency=$(wf_cfg orchestrator.max_concurrent.consistency 1)
 cfg_cap_release=1
 cfg_cap_deploy=1
 
+# testMode: relaxed moves the full suite out of the stages and into one
+# scheduled run (lv-regress.sh, the coordinator's LVI-074).
+cfg_test_mode=$(wf_test_mode)
+
 # Indirect lookup, not a case arm per role: the five cfg_cap_* reads above are
 # the only place role names are enumerated, so adding a role means adding one
 # read instead of a read AND a matching case line that silently returns empty
@@ -1041,6 +1045,19 @@ SWEPT=0
 # daemon loop's stall test reads this rather than re-walking the pidfiles.
 SWEEP_LIVE=0
 
+# regress_tick — start the scheduled full regression when it is due. It needs
+# neither the develop checkout nor a login, so it comes before both holds. A
+# strict project forks nothing here unless somebody asked for a run.
+regress_tick() {
+  local why
+  [ "$cfg_test_mode" = "relaxed" ] || [ -f "$ORCH/regression/requested" ] || return 0
+  if $dry_run; then
+    why=$("$SELF_DIR/lv-regress.sh" --due) && echo "would start the regression ($why)"
+    return 0
+  fi
+  "$SELF_DIR/lv-regress.sh" --tick || true
+}
+
 sweep() {
   local spawned=0 role cap running artifact
 
@@ -1048,6 +1065,8 @@ sweep() {
   _TICK_CONSISTENCY=""
   _TICK_CONSISTENCY_SET=""
   SWEEP_LIVE=0
+
+  regress_tick
 
   # Nothing is dispatchable into a checkout somebody else is standing in.
   if ! checkout_available; then

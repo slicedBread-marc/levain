@@ -597,6 +597,10 @@ Everything below is configurable in `levain.yml → orchestrator`:
 - Config is read **once, at startup**. Changing `sweep_interval`,
   `max_attempts_per_plan` or any other `orchestrator.*` key needs a daemon
   restart to take effect.
+- Under `projectProfile.testMode: relaxed`, each sweep also starts the full
+  regression on the release tip when it is due (`lv-regress.sh`; "Test mode" in
+  `docs/project-profile.md`). It is a suite, not a worker, so no cap or budget
+  counts it.
 - Per-role `max_concurrent` caps.
 - `max_attempts_per_plan` parks thrashing plans.
 - `max_spawns_per_hour` is the hard ceiling on a runaway pipeline.

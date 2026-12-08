@@ -42,6 +42,7 @@ For as long as either checkout lasted:
 <project root>/              → develop's worktree. Never leaves develop. Ever.
 release-branches/release/    → release's worktree. Pinned by /lv-release step 1.
 release-branches/main/       → main's worktree. Pinned by /lv-deploy step 5.
+release-branches/regress/    → detached at origin/release. lv-regress.sh only; reset before every run.
 ```
 
 `lv-worktree-pin.sh <branch> <path>` (in `scripts/v*/`) creates the worktree
