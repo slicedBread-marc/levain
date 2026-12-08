@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lv-end-state.sh [--count] [--since <YYYY-MM-DD>]
+# lv-end-state.sh [--count | --ready] [--since <YYYY-MM-DD>]
 #
 # What a human owes a pre-launch project at its end state (a client's LVI-034).
 #
@@ -16,10 +16,20 @@
 #                  plan.md when it holds; file a bug when it does not.
 #   3. DEFERRED    how many plans/deferred-criteria.md rows are still open
 #                  (external, soak, unbuilt) — lv-deferred-check.sh has them.
+#   4. REGRESSION  with projectProfile.testMode: relaxed written down, a green
+#                  full regression on the release tip is owed before live_from
+#                  is set: no plan ran the whole suite (the coordinator's
+#                  LVI-074, phase 5). The key is read, not wf_test_mode: going
+#                  live turns the mode strict, and what shipped under relaxed
+#                  is still untested then. A strict project owes nothing here.
 #
-# Read-only. Exit 0 always, unless the project cannot be found.
+# Read-only. Exit 0 always, unless the project cannot be found, except --ready.
 #
 #   --count          one line: DECISIONS=<n> CHECKLIST=<n> DEFERRED=<n>
+#                    REGRESSION=<1 owed, 0 not>
+#   --ready          may live_from be set, as far as the regression goes? Exit 0
+#                    yes; 1 no, saying why. Sections 1 to 3 are a human's to
+#                    judge, so they never fail it
 #   --since <date>   decisions on or after this UTC date only
 
 set -euo pipefail
@@ -28,16 +38,38 @@ set -euo pipefail
 source "$(dirname "$0")/lv-orch-lib.sh"
 
 count_only=false
+ready=false
 since=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --count) count_only=true; shift ;;
+    --ready) ready=true; shift ;;
     --since) since="${2:?--since requires YYYY-MM-DD}"; shift 2 ;;
-    *) echo "Usage: $0 [--count] [--since YYYY-MM-DD]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--count | --ready] [--since YYYY-MM-DD]" >&2; exit 2 ;;
   esac
 done
 
 root=$(wf_develop_root)
+
+# owed=1 while a green regression is missing; reg says what is known.
+owed=0
+reg="not asked for — testMode is strict"
+if [ "$(wf_cfg projectProfile.testMode strict)" = "relaxed" ]; then
+  rc=0
+  st=$("$(dirname "$0")/lv-regress.sh" --status) || rc=$?
+  tip=$(printf '%s\n' "$st" | sed -n 's/^REGRESS_TIP=//p')
+  case "$rc" in
+    0) reg="green on release ${tip:0:9}" ;;
+    1) owed=1; reg="RED on release ${tip:0:9} — fix it and get a green run before live_from is set" ;;
+    *) owed=1
+       if [ "${tip:-none}" = none ]; then reg="OWED — there is no release branch to run it on"
+       else reg="OWED — no verdict on release ${tip:0:9}; run scripts/lv-exec.sh lv-regress.sh before live_from is set"; fi ;;
+  esac
+fi
+if $ready; then
+  echo "Full regression: $reg"
+  exit "$owed"
+fi
 resolved="$(wf_orch_dir)/gates/resolved"
 
 # <when> TAB <id> TAB <gate> TAB <answer>
@@ -72,7 +104,7 @@ n_dec=$(printf '%s' "$decisions" | grep -c . || true)
 n_chk=$(printf '%s' "$checklist" | grep -c . || true)
 
 if $count_only; then
-  echo "DECISIONS=$n_dec CHECKLIST=$n_chk DEFERRED=$deferred"
+  echo "DECISIONS=$n_dec CHECKLIST=$n_chk DEFERRED=$deferred REGRESSION=$owed"
   exit 0
 fi
 
@@ -104,3 +136,6 @@ echo "   Holds: tick it in that plan.md. Does not: /lv-bug, naming the plan."
 echo ""
 
 echo "3. Deferred criteria still open: $deferred (scripts/lv-exec.sh lv-deferred-check.sh)"
+echo ""
+
+echo "4. Full regression: $reg"

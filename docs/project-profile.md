@@ -98,8 +98,8 @@ longer explains is worse than no rationale at all.
 
 `projectProfile.testMode` is `strict` (the default) or `relaxed` (the
 coordinator's LVI-074). It is being built in phases, one per library sweep.
-**Phases 1 to 4 have shipped; don't set `relaxed` before phase 5**, which makes
-`lv-end-state.sh` ask for a green regression before go-live.
+**Phases 1 to 5 have shipped.** Phase 6 turns it on in the pilot client; every
+other client stays `strict`.
 
 | Phase | What | Shipped |
 |-|-|-|
@@ -107,7 +107,7 @@ coordinator's LVI-074). It is being built in phases, one per library sweep.
 | 2 | Under relaxed: scoped tests in implement, verify and test; a build-only post-merge check | yes |
 | 3 | `lv-regress.sh`, one full suite on the release tip: nightly, overdue or on demand | yes |
 | 4 | Release and deploy gated on that result; red blocks the deploy and files a bug | yes |
-| 5 | Strict again at go-live, with a green regression required by `lv-end-state.sh` | no |
+| 5 | Strict again at go-live, with a green regression required by `lv-end-state.sh` | yes |
 | 6 | Turned on in the pilot client, only after 1–5 | no |
 
 A stage asks `wf_test_mode`, never the key: it answers `relaxed` only while the
@@ -165,6 +165,21 @@ regression:          # optional; these are the defaults
   `--status` says why. Nobody is asked at a gate.
 - **A prerequisite that is down is no verdict.** `e2ePrereqs` is checked before
   the run and again after a red one.
+
+**Going live.** From `live_from`, or under `tier: governed`, the mode in force is
+strict with no edit: the next post-merge check, release and deploy run the full
+suite, and no smoke receipt stands in for one. What had already shipped never
+ran it, so get a green regression on the release tip **before** setting
+`live_from`:
+
+```bash
+scripts/lv-exec.sh lv-end-state.sh --ready   # exit 0 green, 1 red or no verdict
+```
+
+`--count` carries the same answer as `REGRESSION=1` while one is owed, and
+`lv-profile.sh --check` reports a `live_from` set without one as drift. It is
+asked for while `testMode: relaxed` is written down, so remove that key after
+the green run, not before. Nothing refuses the edit itself.
 
 The saving is only as good as the scopes. A category naming the whole test
 assembly, and mandatory, makes every scoped run a full one. Split it first.
@@ -238,6 +253,9 @@ The rules:
   `live_from` as drift: set `tier: governed` and apply its knobs.
 - **Not a date** — malformed. `lv-autonomy.sh` refuses every action (exit 2)
   until it is fixed.
+
+**Under `testMode: relaxed`, run `lv-end-state.sh --ready` first** (see
+[Test mode](#test-mode)).
 
 **Setting it only tightens, so an agent may set it** — `/lv-spec` writing a
 go-live-prep plan, say, or any session that learns real users have arrived.

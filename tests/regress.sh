@@ -4,6 +4,7 @@
 # phase 3): when it is due, that it runs alone and in its own worktree, and
 # that the daemon's sweep starts it. Phase 4: release and deploy run a smoke
 # test, and a red regression files a bug and blocks deploys until one is green.
+# Phase 5: going live is strict again, and a green regression is owed first.
 #
 # Usage: ./tests/regress.sh
 
@@ -234,6 +235,30 @@ assert_eq "smoke_command runs, detached too, and no suite does" "0:smoked:$n:smo
 cfg pre-launch strict
 "$SD/lv-suite-receipts.sh" --for HEAD >/dev/null 2>&1; assert_eq "but not once the project is strict" 2 "$?"
 stage deploy >/dev/null; assert_eq "where the stage runs the suite" $((n + 1)) "$(runs)"
+cfg pre-launch relaxed
+
+section "Going live: strict again, and a green regression owed first"
+ready() { "$SD/lv-end-state.sh" --ready >/dev/null 2>&1; echo $?; }
+owed() { "$SD/lv-end-state.sh" --count | sed -n 's/.*REGRESSION=//p'; }
+drift() { "$SD/lv-profile.sh" --check | grep -c 'live_from: 2999-01-01 is set with testMode: relaxed'; }
+ship seven
+assert_eq "a tip with no verdict is not ready" "1:1" "$(ready):$(owed)"
+has "and the review says what to run" "$("$SD/lv-end-state.sh")" '^4\. Full regression: OWED .*lv-regress\.sh'
+assert_eq "with no live_from that is not drift" 0 "$(drift)"
+cfg pre-launch relaxed '  live_from: 2999-01-01'
+assert_eq "a live_from set without one is" 1 "$(drift)"
+touch "$FAILFLAG"; "$REG" --no-reuse >/dev/null; settle; rm -f "$FAILFLAG"
+assert_eq "a red tip is not ready" "1:1:1" "$(ready):$(owed):$(drift)"
+has "and says so" "$("$SD/lv-end-state.sh" --ready)" 'RED on release'
+"$REG" >/dev/null; settle
+assert_eq "a green one is" "0:0:0" "$(ready):$(owed):$(drift)"
+cfg pre-launch relaxed '  live_from: 2020-01-01'; git add -A; git commit -qm live; n=$(runs)
+stage deploy >/dev/null
+assert_eq "live_from reached: deploy runs the suite, the key still relaxed" $((n + 1)) "$(runs)"
+ship eight
+assert_eq "and what shipped under relaxed is still owed a run" 1 "$(ready)"
+cfg governed strict
+assert_eq "a strict project owes none" "0:0" "$(ready):$(owed)"
 cfg pre-launch relaxed
 
 section "The daemon's sweep starts it"

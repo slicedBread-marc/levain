@@ -237,7 +237,7 @@ assert_eq "the completion guard lets it complete" 0 \
 echo ""
 echo "7. lv-end-state.sh lists what the human owes"
 out=$("$S/lv-end-state.sh" --count)
-assert_eq "counts" "DECISIONS=4 CHECKLIST=2 DEFERRED=0" "$out"
+assert_eq "counts" "DECISIONS=4 CHECKLIST=2 DEFERRED=0 REGRESSION=0" "$out"
 out=$("$S/lv-end-state.sh")
 assert_has "the needs-input decision" "(b) Print sheet" "$out"
 assert_has "the spec-approval decision" "approve — review Approved" "$out"

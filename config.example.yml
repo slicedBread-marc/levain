@@ -478,8 +478,8 @@ tunnel_command: "cloudflared tunnel --url http://localhost:$FEATURE_PORT"
 #     at: "02:00"
 #     maxAge: 24h
 #     onRed: block-deploy
-# Still being built:
-# leave it `strict` until "Test mode" in docs/project-profile.md says otherwise.
+# Going live (`live_from` reached, or `tier: governed`) makes the project strict
+# again by itself. Get a green regression first: `lv-end-state.sh --ready`.
 #
 # Leave unset until you've deliberately picked one — lv-profile.sh --show
 # refuses rather than assume a tier for you.

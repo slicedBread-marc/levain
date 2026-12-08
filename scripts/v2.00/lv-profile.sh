@@ -109,6 +109,10 @@ case "$mode" in
         elif printf '%s' "$live_from" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' && ! [ "$live_from" \> "$today" ]; then
           echo "DRIFT projectProfile.testMode: relaxed, but live_from $live_from has passed — strict is in force; set testMode: strict or remove it"
           drift=1
+        elif [ -n "$live_from" ] && ! why=$("$(dirname "$0")/lv-end-state.sh" --ready); then
+          # A go-live date is set, and what is on release never ran the suite.
+          echo "DRIFT projectProfile.live_from: $live_from is set with testMode: relaxed and no green regression. $why"
+          drift=1
         fi ;;
       *) echo "DRIFT projectProfile.testMode: '$test_mode' — expected strict or relaxed; strict is in force"; drift=1 ;;
     esac

@@ -553,7 +553,7 @@ When the queue is empty: "Queue clear. The daemon will pick these up on its next
 ```bash
 scripts/lv-exec.sh lv-end-state.sh --count
 ```
-When it is not all zeros, offer `scripts/lv-exec.sh lv-end-state.sh` and walk it with the user against the running app: a decision they disagree with becomes a directive or a bug, a checklist item that holds is ticked in its plan.md, one that does not is a `/lv-bug` naming the plan.
+When it is not all zeros, offer `scripts/lv-exec.sh lv-end-state.sh` and walk it with the user against the running app: a decision they disagree with becomes a directive or a bug, a checklist item that holds is ticked in its plan.md, one that does not is a `/lv-bug` naming the plan. `REGRESSION=1` means the project runs `testMode: relaxed` and the release tip has no green full regression. It blocks nothing today, but one is owed before `live_from` is set: say so, and offer `scripts/lv-exec.sh lv-regress.sh`, which runs it in the background.
 
 ## Rules
 
