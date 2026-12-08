@@ -533,7 +533,25 @@ no_tests_ran() {
     ! tail -n +"$1" "$LOG" | grep -qiE '(Passed|Failed|Total|Total tests): *[1-9]'
     return
   fi
-  no_result_after_banner "$1"
+  node_none_matched "$1" || no_result_after_banner "$1"
+}
+
+# node_none_matched <from-line> — `node --test --test-name-pattern X` where X
+# named no test. Node then reports each FILE as one passing test, so a run of
+# zero tests read "tests 2 / pass 2" (a client's LVI-069). What ran is the
+# summary's count, less the skipped and less the results that are only a file's
+# path. Asked only of a name pattern: without one, a test file that is a plain
+# script reports itself by path too, and really ran. An indented result is a
+# test inside a suite, or inside its file in an old Node, and always counts.
+node_none_matched() {
+  case "$TEST_RUN" in *--test-name-pattern*) ;; *) return 1 ;; esac
+  tail -n +"$1" "$LOG" | sed $'s/\033\\[[0-9;]*m//g' | awk '
+    /^(ℹ|#) tests [0-9]+$/   { seen = 1; n += $3; next }
+    /^(ℹ|#) skipped [0-9]+$/ { n -= $3; next }
+    /# SKIP/ { next }
+    /^[ \t]+(✔|✖|ok [0-9]+ -|not ok [0-9]+ -) / { inner = 1; next }
+    /^✔ [^ \t]+\.[cm]?[jt]sx? \([0-9.]+ms\)$/ || /^ok [0-9]+ - [^ \t]+\.[cm]?[jt]sx?$/ { n-- }
+    END { exit !(seen && !inner && n <= 0) }'
 }
 
 # no_result_after_banner <from-line> — the runner announced its test files and

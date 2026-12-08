@@ -303,6 +303,32 @@ assert_eq "one project with no match beside one that ran tests is a pass" 0 "$?"
 assert_eq "MTP's 'Zero tests ran' with exit 8 ignored is not" 1 "$?"
 
 # ═══════════════════════════════════════════════════════════════════════
+section "node --test: a name pattern that matches nothing reports each file as a pass (a client's LVI-069)"
+
+# Node's own output, recorded: spec (a pipe's default since 23) and tap (before).
+cat > t.sh <<'SH'
+#!/bin/sh
+sum() { printf "$1 tests $2\n$1 suites 0\n$1 pass $2\n$1 fail 0\n$1 skipped ${3:-0}\n$1 todo 0\n"; }
+case "$*" in
+  *files*)   printf '✔ tests/a.test.ts (284.1ms)\n✔ tests/b.test.ts (213.7ms)\n'; sum ℹ 2 ;;
+  *partly*)  printf '✔ tests/a.test.ts (68.3ms)\n✔ E2E b (0.3ms)\n'; sum ℹ 2 ;;
+  *nested*)  printf '▶ group\n  ✔ E2E x (0.4ms)\n✔ group (0.9ms)\n✔ a.test.ts (3ms)\n'; sum ℹ 1 ;;
+  *named*)   printf '✔ E2E loads app.js (0.3ms)\n'; sum ℹ 1 ;;
+  *tapzero*) printf 'TAP version 13\n1..0\n# Subtest: a.test.ts\nok 1 - a.test.ts\n1..1\n'; sum '#' 1 ;;
+  *tapone*)  printf 'TAP version 13\n# Subtest: E2E b\nok 1 - E2E b\n1..1\n'; sum '#' 1 ;;
+  *skipped*) printf 'ok 1 - T1 # SKIP test name does not match pattern\n'; sum '#' 1 1 ;;
+  *)         printf '✔ tests/a.test.ts (9ms)\n'; sum ℹ 1 ;;
+esac
+SH
+printf 'test_command: "./t.sh"\ntest_only_e2e: "--test-name-pattern E2E"\n' > levain.yml; git add -A; git commit -qm node
+node_run() { result_of "$("$RUN" --label t --only-e2e --extra-args "$1" --no-reuse 2>&1)"; }
+for c in files tapzero skipped; do has "$c: no test ran" "$(node_run "$c")" "^fail \(no tests ran"; done
+for c in partly nested named tapone; do has "$c: a test ran" "$(node_run "$c")" "^pass"; done
+out=$("$RUN" --label t --only-e2e --no-reuse 2>&1)
+has "no plan scope: the full suite runs instead, where a plain script file is a pass" "$out" "^SUITE_CMD=\./t\.sh$"
+has "…and it passes" "$(result_of "$out")" "^pass"
+
+# ═══════════════════════════════════════════════════════════════════════
 section "testMode: relaxed runs the plan's scope, never the full suite (LVI-074, phase 2)"
 
 if command -v yq >/dev/null 2>&1; then
