@@ -250,7 +250,10 @@ manualTestGate:
   blockOnCosmetic: false
 '
 assert_eq "relaxed before live_from is in force"       "testMode: relaxed" "$(LV_LANE_TODAY=2026-09-30 mode_of)"
-assert_eq "and is no drift"                            "0" "$(LV_AUTONOMY_TODAY=2026-09-30 rc "$SD/lv-profile.sh" --check)"
+# Phase 5 (09b118a): a live_from written down with no green regression on the release tip
+# is drift of its own; tests/regress.sh covers the green case that clears it.
+has "and with no green regression, live_from is drift" "$(LV_AUTONOMY_TODAY=2026-09-30 "$SD/lv-profile.sh" --check 2>&1)" "DRIFT projectProfile.live_from: 2026-10-01 is set with testMode: relaxed and no green regression"
+has "but not the date drift"                           "$(LV_AUTONOMY_TODAY=2026-09-30 "$SD/lv-profile.sh" --check 2>&1 | grep -c 'live_from 2026-10-01 has passed' || true)" "^0$"
 assert_eq "from live_from on, strict is in force"      "testMode: strict" "$(LV_LANE_TODAY=2026-10-01 mode_of)"
 has "and the key left behind is drift"                 "$(LV_AUTONOMY_TODAY=2026-10-01 "$SD/lv-profile.sh" --check 2>&1)" "DRIFT projectProfile.testMode: relaxed, but live_from 2026-10-01 has passed"
 prof 'projectProfile:
