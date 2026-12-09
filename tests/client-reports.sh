@@ -7337,6 +7337,31 @@ assert_eq "once committed the merge runs" "merged" "$(sed -n 2p "$D12_DIR.out")"
 assert_eq "and the filing survives it" "1" "$(sed -n 3p "$D12_DIR.out")"
 rm -rf "$D12_DIR" "$D12_DIR.out"
 
+# ── Step 12 runs the merge instead of predicting a refusal (a client's LVI-049) ──
+# The worker stopped before merging because main "also changes" a dirty
+# progress.md; main's change was already on develop, and the merge succeeded.
+DEP12=$(sed -n '/^12\. \*\*Return to the develop worktree/,/^12a\./p' "$LIB_ROOT/skills/lv-deploy/SKILL.md")
+assert_eq "step 12 says to run the merge, never predict a refusal" "true" \
+  "$(printf '%s\n' "$DEP12" | grep -q 'never predict that they will refuse' && echo true || echo false)"
+assert_eq "and stops only on a non-zero exit from git" "true" \
+  "$(printf '%s\n' "$DEP12" | grep -q 'actually exited non-zero' && echo true || echo false)"
+assert_eq "the old 'stop before step 12' wording is gone" "false" \
+  "$(printf '%s\n' "$DEP12" | grep -q 'stop before step 12,' && echo true || echo false)"
+D49_DIR=$(mktemp -d)
+(
+  cd "$D49_DIR" && git init -q -b develop && git config user.email t@t && git config user.name t
+  printf 'a\n' > progress.md && printf 'r\n' > REGISTRY.md && git add . && git commit -qm init
+  git checkout -qb main && printf 'a\nb\n' > progress.md && git commit -qam step
+  git checkout -q develop && git merge -q --ff-only main 2>/dev/null; git checkout -q main
+  printf 'r\nmain\n' > REGISTRY.md && git commit -qam release && git checkout -q develop
+  printf 'a\nb\nlive work\n' > progress.md
+  git merge -X ours main -m sync >/dev/null 2>&1 && echo merged || echo refused
+  grep -c 'live work' progress.md
+) > "$D49_DIR.out" 2>&1
+assert_eq "a dirty file main also touched in history does not block the merge" "merged" "$(sed -n 1p "$D49_DIR.out")"
+assert_eq "and the live work is left as it was" "1" "$(sed -n 2p "$D49_DIR.out")"
+rm -rf "$D49_DIR" "$D49_DIR.out"
+
 # ── A branch older than develop's test recipe is merged up to it (LVI-020) ──
 # A client's tester read develop's test_account_note (`GET /dev/round`) and ran
 # it against a branch cut before the plan that added that route: 404. The
