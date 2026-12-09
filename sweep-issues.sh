@@ -194,6 +194,7 @@ add_note() {
 total=0
 clients=0
 noted=0
+resolved=0
 
 while IFS= read -r client; do
   [ -n "$client" ] || continue
@@ -232,7 +233,8 @@ while IFS= read -r client; do
       # of its IDs were already on the record rather than a uniform "resolved".
       out=$( cd "$client" && ./scripts/lv-exec.sh lv-issue.sh --resolve "$resolve_id" "$resolve_note" 2>&1 )
       case "$out" in
-        *"not overwriting"*) echo -e "${YELLOW}  $name: $out${NC}"; continue ;;
+        # Already resolved is the end state the caller asked for, so it counts.
+        *"not overwriting"*) echo -e "${YELLOW}  $name: $out${NC}"; resolved=$((resolved + 1)); continue ;;
       esac
 
       # Commit it, here, now. lv-issue.sh commits its own writes as of the
@@ -261,6 +263,7 @@ while IFS= read -r client; do
       # A client on 16.12.0+ committed it already (lv-issue.sh, LVI-060).
       if ( cd "$client" && git diff --quiet HEAD -- WORKFLOW-ISSUES.md 2>/dev/null ); then
         echo -e "${GREEN}  $name: $resolve_id resolved and committed${NC}"
+        resolved=$((resolved + 1))
         continue
       fi
       crc=0
@@ -270,6 +273,7 @@ while IFS= read -r client; do
              -m "$resolve_note" -- WORKFLOW-ISSUES.md 2>&1 ) || crc=$?
       if [ "$crc" -eq 0 ]; then
         echo -e "${GREEN}  $name: $resolve_id resolved and committed${NC}"
+        resolved=$((resolved + 1))
       else
         echo -e "${YELLOW}  $name: $resolve_id resolved but NOT committed — it will be lost${NC}"
         printf '%s\n' "$cout" | sed 's/^/      /'
@@ -336,8 +340,7 @@ done <<< "$CLIENT_LIST"
 
 if [ "$mode" = "list" ]; then
   echo
-  if [ "$mode" = note ] && { [ "$noted" -gt 0 ]; exit; }
-[ "$total" -gt 0 ]; then
+  if [ "$total" -gt 0 ]; then
     echo -e "${YELLOW}${total} open workflow issue(s) across ${clients} client(s).${NC}"
     echo "Fix them in this library, then:"
     echo "  ./deploy-all.sh"
@@ -349,4 +352,9 @@ if [ "$mode" = "list" ]; then
 fi
 
 [ "$mode" = note ] && { [ "$noted" -gt 0 ]; exit; }
+# --resolve: 0 when the entry ends resolved and committed (or already was), 1 when
+# no client holds it or the write was not committed. lv-library-sweep.sh's
+# resolve-pending keeps an entry on 1; falling through to the open count below
+# made that every entry, every time, and pending grew to 42 (2026-12-09).
+[ "$mode" = resolve ] && { [ "$resolved" -gt 0 ]; exit; }
 [ "$total" -gt 0 ]

@@ -1761,6 +1761,28 @@ before=$(cat "$SWEEP_B/WORKFLOW-ISSUES.md")
 assert_fails "a resolved entry is not noted" "$LIB_ROOT/sweep-issues.sh" --note WFI-002 --client client-b "unsure: x"
 assert_eq "and its file is untouched" "$before" "$(cat "$SWEEP_B/WORKFLOW-ISSUES.md")"
 assert_fails "an unknown id is not noted" "$LIB_ROOT/sweep-issues.sh" --note WFI-404 --client client-b "unsure: x"
+
+# --resolve exits 0 when the entry ends resolved and committed, already-resolved
+# included, and 1 otherwise. It used to fall through to the open count and exit 1
+# every time, so lv-library-sweep.sh resolve-pending kept every entry it had just
+# resolved, and pending grew to 42 across held sweeps (2026-12-09).
+mkdir -p "$SWEEP_B/scripts"
+cat > "$SWEEP_B/scripts/lv-exec.sh" <<'STUB'
+#!/usr/bin/env bash
+# stands in for lv-issue.sh --resolve <id> <note>: commits its own write (16.12.0+)
+[ "$1" = lv-issue.sh ] && [ "$2" = --resolve ] || exit 2
+if grep -A2 "^## $3 " WORKFLOW-ISSUES.md | grep -q '^\*\*Status:\*\* resolved'; then
+  echo "$3: already resolved — not overwriting"; exit 0
+fi
+awk -v id="$3" '$0 ~ "^## " id " " {t=1} t && /^\*\*Status:\*\*/ {print "**Status:** resolved — " ENVIRON["N"]; t=0; next} {print}' N="$4" WORKFLOW-ISSUES.md > .w && mv .w WORKFLOW-ISSUES.md
+git add WORKFLOW-ISSUES.md && git commit -qm "resolve $3"
+STUB
+chmod +x "$SWEEP_B/scripts/lv-exec.sh"
+(cd "$SWEEP_B" && git init -q && gitid git add WORKFLOW-ISSUES.md scripts && gitid git commit -qm init)
+assert_ok "--resolve of an open entry exits 0" gitid "$LIB_ROOT/sweep-issues.sh" --resolve WFI-001 --client client-b "fixed in v9"
+assert_eq "and the entry is resolved" "0" "$(sweep --count | awk -F': ' '$1 == "client-b" { print $2 }')"
+assert_ok "--resolve of an already-resolved entry exits 0" gitid "$LIB_ROOT/sweep-issues.sh" --resolve WFI-002 --client client-b "fixed in v9"
+assert_fails "--resolve of an unknown id exits 1" "$LIB_ROOT/sweep-issues.sh" --resolve WFI-404 --client client-b "fixed in v9"
 unset LV_DEPLOYMENTS
 
 section "One writer at a time in the library (lock.sh)"
