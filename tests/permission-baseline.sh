@@ -158,6 +158,12 @@ allows "a pack's provider, deploying" Bash '{"command":"acmectl deploy -a app"}'
 allows "a provider no pack names"  Bash '{"command":"fly ssh console -a app"}'
 allows "rm -rf inside the worktree" Bash '{"command":"rm -rf ./bin obj"}'
 allows "rm -rf under /tmp"         Bash '{"command":"rm -rf /tmp/wf-scratch"}'
+# A newline ends the rm: later lines' paths are not its targets (LVI-070/011/003).
+allows "rm then a cat on the next line"     Bash '{"command":"rm -rf /tmp/probe.*\ncat ../ops/issues/TEMPLATE.md"}'
+allows "rm then a build of a home tool"     Bash '{"command":"rm -r /tmp/wf-x\n~/.dotnet/dotnet build"}'
+allows "rm then F= and a heredoc append"    Bash '{"command":"rm -rf /tmp/v.XXXXXX\nF=plans/findings.md\ncat >> $F <<EOF\nok\nEOF"}'
+refuses "rm on a later line is still judged" rm-outside Bash '{"command":"echo hi\nrm -rf ~/dev/client-f"}'
+refuses "a continued rm line keeps its target" rm-outside Bash '{"command":"rm -rf /tmp/a \\\n  ~/dev/client-f"}'
 allows "dotnet test"               Bash '{"command":"export DOTNET_ROOT=~/.dotnet && dotnet test --filter X"}'
 python3 -c 'import json;print(json.dumps({"tool_name":"Write","cwd":"/x","tool_input":{"file_path":"/x/big.txt","content":"x"*3000000}}))' > "$TEST_DIR/big.json"
 if (cd "$PROJ" && LV_UNATTENDED=1 CLAUDE_PROJECT_DIR="$PROJ" "$GUARD" < "$TEST_DIR/big.json" >/dev/null 2>&1); then

@@ -510,8 +510,15 @@ else:
         elif fetched and sep == "|" and words_[0] in INTERPRETERS:
             block("pipe-to-shell", "piping a download into an interpreter")
 
+# Simple-command segments for the word-level rules below. A newline ends a
+# command just as ';' does: without it, 'rm -rf /tmp/x' on line 1 took every
+# word of the lines after it as more rm targets, and a later cat's or dotnet's
+# path was refused as the thing being removed (a client's LVI-070, LVI-011,
+# LVI-003). A backslash-newline continues the line, so it is joined first.
+SEGMENTS = re.split(r"&&|\|\||;|\||\n", re.sub(r"\\\n", " ", cmd))
+
 # git push: flags and refspecs, per push in a compound command.
-for seg in re.split(r"&&|\|\||;|\|", cmd):
+for seg in SEGMENTS:
     try:
         sw = shlex.split(seg)
     except ValueError:
@@ -545,7 +552,7 @@ def inside(path, root):
     return path == root or path.startswith(root.rstrip("/") + "/")
 
 
-for seg in re.split(r"&&|\|\||;|\|", cmd):
+for seg in SEGMENTS:
     try:
         sw = shlex.split(seg)
     except ValueError:
