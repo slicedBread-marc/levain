@@ -226,6 +226,11 @@ function audit(minTarget) {
   };
   for (const el of document.body.querySelectorAll('*')) {
     if (['INPUT', 'TEXTAREA', 'SELECT', 'SCRIPT', 'STYLE', 'SVG', 'svg'].includes(el.tagName)) continue;
+    // SVG content has no CSS box: a <text>'s clientWidth is in the viewBox's
+    // unscaled user units while its text is measured in screen pixels, so a
+    // label inside an <svg> scaled 1.78x read "84px wide in a 54px box" (a
+    // client's LVI-005). Whether the svg itself fits is the overflow check's.
+    if (el instanceof SVGElement) continue;
     if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
     if (!visible(el)) continue;
     const cs = getComputedStyle(el);

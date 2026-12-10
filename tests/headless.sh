@@ -158,6 +158,7 @@ a.cta{position:relative} .corner{position:absolute;right:-6px;top:-6px;width:12p
 <a class="btn cta" href="/y">Book a call<span class="corner"></span></a>
 <form><label><input type="radio" name="q"> A long answer that wraps over more than one line at phone width easily enough</label>
 <label for="e">Email</label><input id="e" style="height:40px"></form>
+<svg viewBox="0 0 200 40" style="width:100%;display:block"><text x="54" y="20" font-size="12">Model 2400 Large</text><text x="120" y="35" font-size="12">Builder <tspan>Brand</tspan></text></svg>
 </body></html>
 HTML
   cat > "$TEST_DIR/www/layout-bad.html" <<'HTML'
@@ -382,7 +383,7 @@ PY
 
   echo "  layout (LVI-044)"
   L="http://127.0.0.1:$PORT"
-  assert_eq "a clean page passes at both widths, visually-hidden text and decorative corners included (LVI-047, LVI-017)"          "0|PASS layout 390x844 1280x800: no overflow, targets >= 24px, radios and checkboxes on their label's line, no text overflow" \
+  assert_eq "a clean page passes at both widths, visually-hidden text, decorative corners and scaled SVG text included (LVI-047, LVI-017, LVI-005)"          "0|PASS layout 390x844 1280x800: no overflow, targets >= 24px, radios and checkboxes on their label's line, no text overflow" \
     "$(run lv-headless-layout.sh "$L/layout-good.html")"
   lay=$(bash "$SD/lv-headless-layout.sh" "$L/layout-bad.html" 2>/dev/null); rc=$?
   assert_eq "a page with defects is FAIL, exit 1"          1 "$rc"
