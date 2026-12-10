@@ -12,6 +12,7 @@
 #   lv-rack.sh --wake <name>     put a dormant project back on the board
 #   lv-rack.sh --services        every project's services: state, checkout, how long up
 #   lv-rack.sh --hosts           the hosts the owner runs things on, from the hosts hook (`h` live)
+#   lv-rack.sh --deps            who depends on whom, and edges only one side declares (`g` live)
 #   lv-rack.sh --decide          the issues a blind sweep left for the operator (LVI-051)
 #   lv-rack.sh --collect         the collector: keep the snapshot every board reads (LVI-048)
 #
@@ -386,7 +387,7 @@ include_dormant=false
 # portfolio and a resize is picked up on the next refresh.
 MAX_COLS=4
 
-usage() { sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
+usage() { sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -402,6 +403,7 @@ while [ $# -gt 0 ]; do
     --dormant) mode="dormant"; shift ;;
     --services) mode="services"; shift ;;
     --hosts) mode="hosts"; shift ;;
+    --deps) mode="deps"; shift ;;
     --decide) mode="decide"; shift ;;
     --collect) mode="collect"; shift ;;
     --sleep|--wake)
@@ -2578,7 +2580,7 @@ render_frame() {
     # The legend is the three shades themselves, drawn in the shades they
     # name: "fresh → aging → stale" spelled out in white, grey and dark grey
     # explains the tint in less space than a sentence about it would.
-    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
+    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, g deps, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
       "$DIM" "$watch_secs" \
       "$AGE0" "$R" "$AGE1" "$R" "$AGE2" "$R" "$DIM" \
       "$([ "${f_daemon[$sel_idx]}" = "running" ] && echo "stops" || echo "starts")" \
@@ -4369,6 +4371,118 @@ hosts_screen() {
   return 0
 }
 
+# ── Dependencies (--deps, `g` live) ──────────────────────────────────────
+# Who builds against whom, as each project's config declares it:
+# `dependencies:` (what it builds against, where /lv-bug files) and
+# `dependents:` (who /lv-dep-notify reaches). The two are hand-kept on
+# opposite sides of each edge and nothing scans one from the other
+# (lv-dep-notify.sh's header), so they drift; this view puts both sides next
+# to each other and names every edge only one side declares.
+
+# dp_list <project_path> <key> — the names in a top-level list key of that
+# project's config, one per line: `- "name:/path"` items, read until the first
+# line that is not an item, comment or blank. Same reading as wf_cfg_list,
+# without its tie to the current checkout.
+dp_list() {
+  local cfg; lv_config_into cfg "$1"
+  [ -f "$cfg" ] || return 0
+  awk -v key="$2" '
+    { line = $0; sub(/\r$/, "", line) }
+    !on { if (line ~ "^" key ":[ \t]*(#.*)?$") on = 1; next }
+    { probe = line; sub(/^[ \t]*/, "", probe) }
+    probe == "" || probe ~ /^#/ { next }
+    probe ~ /^- / {
+      item = probe; sub(/^-[ \t]*/, "", item); sub(/[ \t]+#.*$/, "", item)
+      gsub(/^["\047]|["\047]$/, "", item)
+      sub(/:.*/, "", item)
+      if (item != "") print item
+      next
+    }
+    { exit }
+  ' "$cfg"
+}
+
+# DP_NAME / DP_DEPS / DP_DEPTS: per registered project, its name and the
+# space-separated names it lists under dependencies: and dependents:.
+DP_NAME=(); DP_DEPS=(); DP_DEPTS=()
+dp_collect() {
+  local p
+  DP_NAME=(); DP_DEPS=(); DP_DEPTS=()
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    DP_NAME+=("$(basename "$p")")
+    DP_DEPS+=("$(dp_list "$p" dependencies | tr '\n' ' ' | sed 's/ $//')")
+    DP_DEPTS+=("$(dp_list "$p" dependents | tr '\n' ' ' | sed 's/ $//')")
+  done <<< "$(each_project)"
+}
+
+# dp_has <word> <space-separated list>
+dp_has() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
+
+# dp_idx <name> — its index in DP_NAME, or nothing.
+dp_idx() { local i; for i in "${!DP_NAME[@]}"; do [ "${DP_NAME[$i]}" = "$1" ] && { echo "$i"; return 0; }; done; return 1; }
+
+# dp_mismatches — one line per edge only one side declares, and per name that
+# is not a registered project. Prints nothing when both sides agree.
+dp_mismatches() {
+  local i d j
+  for i in "${!DP_NAME[@]}"; do
+    for d in ${DP_DEPS[$i]}; do
+      if ! j=$(dp_idx "$d"); then
+        printf '%s depends on %s, which is not on the registry\n' "${DP_NAME[$i]}" "$d"
+      elif ! dp_has "${DP_NAME[$i]}" "${DP_DEPTS[$j]}"; then
+        printf '%s depends on %s but is missing from its dependents: — %s notices never reach it\n' "${DP_NAME[$i]}" "$d" "$d's"
+      fi
+    done
+    for d in ${DP_DEPTS[$i]}; do
+      if ! j=$(dp_idx "$d"); then
+        printf '%s lists %s as a dependent, which is not on the registry\n' "${DP_NAME[$i]}" "$d"
+      elif ! dp_has "${DP_NAME[$i]}" "${DP_DEPS[$j]}"; then
+        printf '%s lists %s as a dependent, but %s does not declare it under dependencies:\n' "${DP_NAME[$i]}" "$d" "$d"
+      fi
+    done
+  done
+}
+
+# dp_table — both directions per project, then the mismatches. Returns 3 when
+# there are any, like --list-daemons does when daemons are live.
+dp_table() {
+  local i used mm
+  if [ "${#DP_NAME[@]}" -eq 0 ]; then
+    printf '  %sthe project registry is empty%s\n' "$DIM" "$R"; return 0
+  fi
+  printf '  %s%-20s %-34s %s%s\n' "$B" "PROJECT" "DEPENDS ON" "USED BY" "$R"
+  for i in "${!DP_NAME[@]}"; do
+    used=$(for j in "${!DP_NAME[@]}"; do dp_has "${DP_NAME[$i]}" "${DP_DEPS[$j]}" && printf '%s ' "${DP_NAME[$j]}"; done | sed 's/ $//')
+    printf '  %-20s %-34s %s\n' "${DP_NAME[$i]}" "${DP_DEPS[$i]:--}" "${used:--}"
+  done
+  printf '  %sUSED BY is read from the other projects'"'"' dependencies:%s\n' "$DIM" "$R"
+  mm=$(dp_mismatches)
+  if [ -z "$mm" ]; then
+    printf '\n  %sdependents: agrees with dependencies: everywhere%s\n' "$GRN" "$R"; return 0
+  fi
+  printf '\n  %sMISMATCHED (%d)%s\n' "$YEL" "$(printf '%s\n' "$mm" | wc -l | tr -d ' ')" "$R"
+  while IFS= read -r i; do printf '    %s\n' "$i"; done <<< "$mm"
+  return 3
+}
+
+# deps_screen — the table behind `g`. r refresh, esc back, m main.
+deps_screen() {
+  local key
+  while true; do
+    dp_collect
+    printf '\033[2J\033[H%sDEPENDENCIES%s  %sr refresh · esc back · m main%s\n\n' "$B" "$R" "$DIM" "$R"
+    dp_table || true
+    read_key key
+    $key_eof && break
+    case "$key" in
+      r|R) continue ;;
+      m|M) to_main=true; break ;;
+      *) break ;;
+    esac
+  done
+}
+
 # daemon_alive <project_path> — is that client's orchestrator daemon live?
 # Reads the pidfile rather than asking lv-tray.sh --fields, because this has
 # to stay truthful for a client whose harness is broken, half-deployed, or too
@@ -4528,6 +4642,7 @@ case "$mode" in
   dormant)      list_dormant; exit 0 ;;
   services)     sv_collect; sv_table; exit 0 ;;
   hosts)        hs_collect; hs_table; exit 0 ;;
+  deps)         dp_collect; dp_table; exit $? ;;
   collect)      collector_main; exit $? ;;
   decide)       refresh_library_count; decide_list; exit 0 ;;
   sleep|wake)
@@ -4730,6 +4845,12 @@ if $watch_mode; then
       h|H)                              # the hosts the owner runs things on, and their actions
         printf '\033[?25h'
         hosts_screen
+        resume_board
+        age_sig=$(age_signature)
+        ;;
+      g|G)                              # who depends on whom, and edges only one side declares
+        printf '\033[?25h'
+        deps_screen
         resume_board
         age_sig=$(age_signature)
         ;;

@@ -65,6 +65,13 @@ limit is the owner's and refuses under an agent (`docs/services.md`).
 The grid's `services` row reads running/available per project: `-` for none declared, otherwise
 `N/M` (`0/5` when none run), in green once any has a live beacon.
 
+**`deps`:** run `scripts/lv-exec.sh lv-rack.sh --deps --plain` and show the table: each project,
+what it depends on (its `dependencies:`) and what uses it (read from the others' `dependencies:`).
+Exit 3 means mismatches follow — an edge only one side declares, or a name not on the registry.
+List each; a project missing from a `dependents:` list never receives that project's
+`/lv-dep-notify` notices. The fix is a one-line edit to that project's `levain.yml`, made in its
+own repo. `g` on the live board opens the same view.
+
 **`hosts`:** run `scripts/lv-exec.sh lv-rack.sh --hosts --plain` and show each host the owner's
 pack reports (the `hosts` hook): its state (`up`, `locked`, `down`, `warn`) and one-line summary.
 Its actions (unlock, reboot, logs, whatever the pack declares) run from `h` on the live board, in
@@ -74,7 +81,7 @@ the owner's terminal, because one may ask for a passphrase. Never run them from 
 daemon's menu — start/stop, sweep, kill, its logs — and on a `services` cell the services screen
 for that project alone), daemon toggles (`d`), stop/resume of
 every daemon (`s`/`R`), attend (`t` — on the release or deploy row it starts `/lv-release` or
-`/lv-deploy` instead), the dormant-project toggle (`z`, which offers to stop a running daemon first), the services view (`v`), the hosts screen (`h`), the library deploy (`U`),
+`/lv-deploy` instead), the dormant-project toggle (`z`, which offers to stop a running daemon first), the services view (`v`), the hosts screen (`h`), the dependency view (`g`), the library deploy (`U`),
 the blind library sweep (`W`, or Enter on `heal (N)`), the decide listing (Enter on `decide (N)`), the restart (`X`) and the settings screen (`,`, where
 auto-heal is turned on) need a real terminal. Any number of boards can be open at once and
 they share one collector, so point the owner at
@@ -87,6 +94,7 @@ they share one collector, so point the owner at
 /lv-rack             the board, summarised: what waits on you, what can ship
 /lv-rack daemons     which orchestrator daemons are live
 /lv-rack hosts       the machines the owner runs things on, and their state
+/lv-rack deps        who depends on whom, and edges only one side declares
 /lv-rack help        this block
 In a terminal:  scripts/lv-exec.sh lv-rack.sh --watch      the live board
 ```
