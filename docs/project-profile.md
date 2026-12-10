@@ -98,8 +98,8 @@ longer explains is worse than no rationale at all.
 
 `projectProfile.testMode` is `strict` (the default) or `relaxed` (the
 coordinator's LVI-074). It is being built in phases, one per library sweep.
-**Phases 1 to 5 have shipped.** Phase 6 turns it on in the pilot client; every
-other client stays `strict`.
+**All six phases have shipped**, the last turning it on in the pilot client;
+every other client stays `strict`.
 
 | Phase | What | Shipped |
 |-|-|-|
@@ -108,7 +108,7 @@ other client stays `strict`.
 | 3 | `lv-regress.sh`, one full suite on the release tip: nightly, overdue or on demand | yes |
 | 4 | Release and deploy gated on that result; red blocks the deploy and files a bug | yes |
 | 5 | Strict again at go-live, with a green regression required by `lv-end-state.sh` | yes |
-| 6 | Turned on in the pilot client, only after 1–5 | no |
+| 6 | Turned on in the pilot client, only after 1–5 | yes |
 
 A stage asks `wf_test_mode`, never the key: it answers `relaxed` only while the
 project is pre-launch with `live_from` unset or ahead. `lv-profile.sh --show`
