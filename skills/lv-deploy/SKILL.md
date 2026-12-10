@@ -143,7 +143,8 @@ Before starting, confirm E2E passed on release:
    ```
    Exit `0` — the project sets `deploy_target`, `origin/main` was pushed, and no deploy of it is
    recorded: the session that pushed it stopped before step 14a. Run step 14a now (it works from
-   `main`'s worktree), report its outcome as this run's result, then carry on with the rest of
+   `main`'s worktree; this is the one case 14a runs without this run's own push, and 14a says
+   so), report its outcome as this run's result, then carry on with the rest of
    this step. `lv-list-deploy.sh` offers DEPLOY on exactly this, so saying "nothing to deploy"
    here would bring the next worker back to say it again. Exit `1` — nothing is waiting.
 
@@ -516,8 +517,12 @@ Before starting, confirm E2E passed on release:
       `DEPLOY` quoting them, so a human reads the failure: the outcome is recorded against this
       commit, so no later dispatch retries it until `main` moves.
 
-    Never run it when this run did not push: an unpushed `main` is refused anyway, and a human
-    who pushes by hand runs it themselves (step 15 tells them to).
+    Run it on one other occasion only: step 4, when `lv-production-deploy.sh --pending` exits `0`.
+    That `main` was pushed by an earlier run that stopped before this step, and `--pending` has
+    already checked it is pushed with no recorded deploy, so step 4 runs this step for it even
+    though this run pushed nothing. That is not a conflict to gate on (a client's LVI-001).
+    Otherwise, never run it when this run did not push: an unpushed `main` is refused anyway, and
+    a human who pushes by hand runs it themselves (step 15 tells them to).
 
 15. **Unclaim, then display success:**
     ```bash

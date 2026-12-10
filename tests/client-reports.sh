@@ -7362,6 +7362,17 @@ assert_eq "a dirty file main also touched in history does not block the merge" "
 assert_eq "and the live work is left as it was" "1" "$(sed -n 2p "$D49_DIR.out")"
 rm -rf "$D49_DIR" "$D49_DIR.out"
 
+# ── Step 4's pending deploy is the one case 14a runs without this run's push (a client's LVI-001) ──
+# --pending exited 0 on a pushed main with no recorded deploy; 14a said "never
+# run it when this run did not push", so the worker gated instead of deploying.
+DEP14A=$(sed -n '/^14a\. \*\*Whenever this run pushes/,/^15\./p' "$LIB_ROOT/skills/lv-deploy/SKILL.md")
+assert_eq "14a names step 4's --pending exit 0 as the exception to its never-without-a-push rule" "true" \
+  "$(printf '%s\n' "$DEP14A" | grep -q 'step 4, when `lv-production-deploy.sh --pending` exits `0`' && echo true || echo false)"
+assert_eq "…and says it is not a conflict to gate on" "true" \
+  "$(printf '%s\n' "$DEP14A" | grep -q 'not a conflict to gate on' && echo true || echo false)"
+assert_eq "the bare unconditional 'Never run it when this run did not push' is gone" "false" \
+  "$(printf '%s\n' "$DEP14A" | grep -q '^ *Never run it when this run did not push' && echo true || echo false)"
+
 # ── A branch older than develop's test recipe is merged up to it (LVI-020) ──
 # A client's tester read develop's test_account_note (`GET /dev/round`) and ran
 # it against a branch cut before the plan that added that route: 404. The
