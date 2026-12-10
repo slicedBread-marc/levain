@@ -25,6 +25,8 @@ Under `LV_UNATTENDED=1` you were launched by the orchestrator. Everything here i
 |-|-|-|
 | Which plan to check | [AUTO] | The plan named in your instructions |
 | Amend an **unbuilt** dependency | [AUTO] | Write the amendment — it is a spec edit to a plan nobody has built |
+| Amend **this** plan, `ready` or `draft` with no pending question | [AUTO] | Write the amendment on this plan — whatever state its dependency is in; see [Routing findings](#routing-findings) |
+| Amend **this** plan at spec-approval | [AUTO] | Withdraw the question — see [the spec-approval routing](#a-plan-waiting-at-spec-approval) |
 | Reconcile two cited reference docs | [AUTO] | Correct them and record it as an amendment — see check 5 |
 | Amend a **built** dependency | **[GATE]** | `consistency-migration` — this is a migration, not an amendment |
 | Nothing found | [AUTO] | Record the clean result and exit |
@@ -95,12 +97,16 @@ Not your job: code quality, security review, test coverage, whether the plan is 
 
 ## Routing findings
 
-Where a finding lands depends entirely on whether the dependency has been **built**, which you read from its REGISTRY state:
+A finding is a contradiction between two plans, so first decide **which plan the fix lands on**: the one whose text has to change for the two to agree. When either side could change, the fix lands on the unbuilt one — adapting a document to what already shipped is an amendment, changing what shipped is a migration. Then route by that plan, and read its state from REGISTRY:
 
-| Dependency state | It is | What you do |
+| The fix lands on | Its state | What you do |
 |-|-|-|
-| `draft`, `ready` | Unbuilt — still just a document | **Amend it.** Append a dated entry to that plan's `## Amendments`, naming this plan as the trigger. Never rewrite its Steps, Tests, or Design Decisions. |
-| `active`, `verify`, `testing`, `complete` | Built — code exists | **Escalate.** This is a migration and a human should see it. |
+| **This plan** (the one you claimed) | `ready`, or `draft` with no pending spec-approval | **Amend it**, whatever state the dependency is in. Append a dated entry to this plan's `## Amendments`, naming the dependency it now agrees with. Open no gate: nothing built changes. |
+| **This plan** | `draft` at spec-approval (the lister said `at spec-approval —`) | **Withdraw the question** — [below](#a-plan-waiting-at-spec-approval). Never amend under a pending question. |
+| **A dependency** | `draft`, `ready` | Unbuilt — still just a document. **Amend it.** Append a dated entry to that plan's `## Amendments`, naming this plan as the trigger. |
+| **A dependency** | `active`, `verify`, `testing`, `complete` | Built — code exists. **Escalate** (the escalation block below). This is a migration and a human should see it. |
+
+Never rewrite any plan's Steps, Tests, or Design Decisions — an amendment is appended. The dependency's state decides only whether a fix *on the dependency* is an amendment or a migration; it never makes a fix on this plan an escalation. A client's LVI-002: PLN-002 (`ready`) depended on PLN-001 (`active`), the fixes belonged to PLN-002, and the table then keyed only on the dependency's state — so "built" read as "escalate" for a change nobody had to migrate. Amending PLN-002 with no gate was right, and is now the row.
 
 Amending an unbuilt plan is cheap and correct — that is exactly how the paging mismatch above was fixed, as a dated amendment adding a `before=` parameter to a plan still sitting in `ready`.
 
@@ -131,7 +137,7 @@ scripts/lv-exec.sh lv-gate-close.sh PLN-NNN "consistency at spec-approval: <one 
 
 client-d's PLN-010 is the editorial case going wrong: amendment A-2 corrected a false sentence in a README and told step 6 not to restate it — no step, test, criterion or goal touched — and the pass did not re-stamp. The plan was already `ready` and dispatchable, so the next reader was told to re-run a review over an edit that changed nothing reviewable (WFI-011). The amendment itself was worth writing: it caught a third copy of a claim two plan-level fixes had missed.
 
-**Escalation (built dependency):**
+**Escalation (the fix lands on a built dependency):**
 
 ```bash
 # Write to THIS plan's findings.md, not the dependency's:
@@ -166,7 +172,7 @@ The `— substantive, …` / `— editorial, re-stamped` clause is not decoratio
 
 Then:
 
-**Clean or amended (unbuilt deps only):**
+**Clean or amended (this plan, or an unbuilt dep):**
 ```bash
 # Scoped commit: on develop the index is shared with other unattended
 # workers, so a bare `git commit` takes whatever they have staged. This run

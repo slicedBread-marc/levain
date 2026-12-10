@@ -869,6 +869,18 @@ assert_eq "lv-consistency reads the cited docs" "true" \
 assert_eq "and checks them against each other, not just the plan" "true" \
   "$(grep -q 'Two reference docs that disagree' "$LIB_ROOT/skills/lv-consistency/SKILL.md" && echo true || echo false)"
 
+# The routing table keyed only on the dependency's state, so a finding whose
+# fix belonged to the ready plan being checked, against a built dependency,
+# had no row: amend, or escalate? (a client's LVI-002). It routes by the plan
+# the fix lands on, and a fix on this plan is an amendment with no gate.
+cons_skill="$LIB_ROOT/skills/lv-consistency/SKILL.md"
+assert_eq "lv-consistency routes a finding by the plan its fix lands on" "true" \
+  "$(grep -q '^| The fix lands on | Its state | What you do |' "$cons_skill" && echo true || echo false)"
+assert_eq "…and a fix on this ready plan is an amendment whatever the dependency's state" "true" \
+  "$(grep -qE '^\| \*\*This plan\*\* \(the one you claimed\) \| `ready`.*\*\*Amend it\*\*, whatever state the dependency is in.*Open no gate' "$cons_skill" && echo true || echo false)"
+assert_eq "…and only a fix on a built dependency escalates" "true" \
+  "$(grep -qE '^\| \*\*A dependency\*\* \| `active`, `verify`, `testing`, `complete` \|.*\*\*Escalate\*\*' "$cons_skill" && echo true || echo false)"
+
 # ═══════════════════════════════════════════════════════════════════════
 section "A replan cannot quietly shrink the Goal (client-a WFI-031)"
 
