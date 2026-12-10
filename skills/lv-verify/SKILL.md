@@ -30,7 +30,7 @@ This skill is **always** unattended. Unlike `lv-spec`, `lv-implement` and `lv-te
 | Exit | The plan needs a decision no finding can express | **[GATE]** | Park it and exit cleanly rather than guessing:<br>`scripts/lv-exec.sh lv-gate-open.sh <PLN-ID> needs-input "<question>" --skill lv-verify --recommend "<your answer>"`<br>When your answer is to hold this plan until another plan lands, also pass `--hold-until <that PLN-ID>`. The answer then goes into Deps, so the plan is not dispatched to verify again before that plan completes. Without it, a client's PLN-143 asked and answered the same hold three times in four minutes (LVI-064) |
 
 4. **Never guess.** Anything not covered above is a [GATE] with gate name `needs-input`.
-5. **Never leave work running when you stop.** Run the build and the test suite in the **foreground** and read their output — never `&`, never a backgrounded Bash call, never "I'll collect this later". There is no later: your session ends when you stop producing output, and anything still running is killed with nothing recorded. The one sanctioned wait is the full-suite fallback's `lv-suite-run.sh --detach` collected by an `lv-suite-wait.sh` loop in the build+test agent's prompt: every call in it is a foreground call, and the loop does not end until the verdict is in (LVI-035).
+5. **Never leave work running when you stop.** Run the build and the test suite in the **foreground** and read their output — never `&`, never a backgrounded Bash call, never "I'll collect this later". There is no later: your session ends when you stop producing output, and anything still running is killed with nothing recorded. The one sanctioned wait is the build+test agent's `lv-suite-run.sh --detach` run — scoped or full-suite fallback alike (LVI-056) — collected by an `lv-suite-wait.sh` loop in its prompt: every call in it is a foreground call, and the loop does not end until the verdict is in (LVI-035).
 
    client-e's PLN-100 verify worker exited rc=0 after six minutes having written two lines — a permission warning, then *"Waiting for the background test run to complete."* It was still waiting. `findings.md` was never written, REGISTRY still read `verify`, and the plan sat in a state whose only owner is you (WFI-012).
 
@@ -85,7 +85,7 @@ if scripts/lv-exec.sh lv-profile.sh --show 2>/dev/null | grep -q '^testMode: rel
 fi
 ```
 
-If `$TEST_ARGS` is empty → run the **full suite** (backward-compat fallback) **through `lv-suite-run.sh --reuse`** — never typed. `/lv-implement` step 18 ran the identical command on what is usually the identical commit and left a receipt; the script hands that verdict back instead of running the suite again when, and only when, the tree, the command, the toolchain and the Levain version all match and both trees were clean (LVI-035). A reused verdict reads `SUITE_RESULT=pass (reused <log>, <tip>, <ended>)` and names the original output in `SUITE_REUSED_FROM=`: the counts and the failure-line check below come from **that** log, and `findings.md` says the suite result was reused and from which run. A scoped run (`$TEST_ARGS` non-empty) is never a receipt for the full suite and is run as below. Otherwise append it to the test command **through `eval`** — `eval "{{test_command}} $TEST_ARGS < /dev/null"` — because the string carries its own quoting and may be several flags, not one. The `< /dev/null` is rule 6 and belongs on every form below.
+If `$TEST_ARGS` is empty → run the **full suite** (backward-compat fallback) **through `lv-suite-run.sh --reuse`** — never typed. `/lv-implement` step 18 ran the identical command on what is usually the identical commit and left a receipt; the script hands that verdict back instead of running the suite again when, and only when, the tree, the command, the toolchain and the Levain version all match and both trees were clean (LVI-035). A reused verdict reads `SUITE_RESULT=pass (reused <log>, <tip>, <ended>)` and names the original output in `SUITE_REUSED_FROM=`: the counts and the failure-line check below come from **that** log, and `findings.md` says the suite result was reused and from which run. A scoped run (`$TEST_ARGS` non-empty) is never a receipt for the full suite and is run as below. Otherwise it goes to the same script as `--extra-args`, which appends it to the test command and runs it **through `eval`**, because the string carries its own quoting and may be several flags, not one; started `--detach` like the fallback, because a scope can be as large as the suite (LVI-056). When you run a command yourself (below), append it the same way — `eval "{{test_command}} $TEST_ARGS < /dev/null"`. The `< /dev/null` is rule 6 and belongs on every form you type.
 
 **If that printed `testMode: relaxed`**, `$TEST_ARGS` is empty on purpose: take the empty-`$TEST_ARGS` path below, and `lv-suite-run.sh` runs this plan's scope itself, or reuses `/lv-implement`'s receipt for it. It is not a full run. Never add one: a checklist line such as "`{{test_command}}` — all tests pass" is met by the scoped pass, and "zero tests ran" is not a finding when `SUITE_CMD=` says `no test in the plan's scope: build only`. Quote `SUITE_CMD=` in the verify log so the next reader sees what was covered (LVI-074).
 
@@ -149,18 +149,18 @@ the corruption.
 
 ```
 # Launch all in parallel — build+test is ONE of these agents, run sequentially inside it:
-Agent(model: haiku, prompt: "In feature-branches/PLN-NNN-<slug>/, run these ONE AFTER THE OTHER
-  in the SAME Bash call (the second only if the first succeeds) — never as two separate agents,
-  and never concurrently with anything else that touches this worktree's build output:
-
-  1. `{{build_command}} < /dev/null` — report success/failure, any errors or warnings.
-  2. Then the test command, tee'd to a log: append ` 2>&1 | tee /tmp/wf-tests-PLN-NNN.log` to
-     whichever command you run.
-  If TEST_ARGS is non-empty: `eval \"{{test_command}} $TEST_ARGS < /dev/null\"`
-  Otherwise (full-suite fallback, or testMode: relaxed) do NOT run steps 1 and 2 separately — start ONE detached run,
-  which builds and then tests, sequentially, and returns at once with SUITE_HANDLE=<path>:
+Agent(model: haiku, prompt: "In feature-branches/PLN-NNN-<slug>/, build and then test, ONE AFTER
+  THE OTHER — never as two separate agents, and never concurrently with anything else that touches
+  this worktree's build output. Start ONE detached run, which builds and then tests, sequentially,
+  and returns at once with SUITE_HANDLE=<path>. Exactly one of these two commands:
+  If TEST_ARGS is non-empty (a scoped run) — the scope recomputed in place, never retyped, because
+  the string carries quotes of its own:
+    `../../scripts/lv-exec.sh lv-suite-run.sh --label verify-PLN-NNN --build --extra-args "$(../../scripts/lv-exec.sh lv-test-scope.sh PLN-NNN-<slug> --args 2>/dev/null)" --reuse --detach`
+  Otherwise (full-suite fallback, or testMode: relaxed):
     `../../scripts/lv-exec.sh lv-suite-run.sh --label verify-PLN-NNN --build --exclude-e2e --reuse --detach`
-  then collect it, each call its own foreground Bash call:
+  A scope can be as large as the suite: one filter value naming a whole test assembly took 19
+  minutes and cannot be split (a client's LVI-056), so the scoped run is detached too.
+  Then collect it, each call its own foreground Bash call:
     `../../scripts/lv-exec.sh lv-suite-wait.sh <SUITE_HANDLE>`
   Exit 3 means STILL RUNNING: call it again with the same handle until it exits 0 or 1. A single
   foreground suite call is killed at the 600-second Bash ceiling, and a full suite under load
@@ -170,8 +170,8 @@ Agent(model: haiku, prompt: "In feature-branches/PLN-NNN-<slug>/, run these ONE 
   'reused', the suite was not run now: read the counts and any failure lines from the log named
   in SUITE_REUSED_FROM=, and say 'reused from <that log>' in your report.
   The `< /dev/null` is not optional: a single test that reads stdin blocks forever without it (WFI-240).
-  RUN IT IN THE FOREGROUND, in ONE Bash call (the detached fallback above: each
-  lv-suite-wait.sh call in the foreground), with an explicit generous timeout
+  RUN EVERY CALL IN THE FOREGROUND (the detached run above: each
+  lv-suite-wait.sh call its own foreground call), with an explicit generous timeout
   (timeout: 600000). Do not use run_in_background. Do not use Monitor. Do not
   poll a log file and do not start something you intend to check on later —
   there is no later, and the runner is killed unread the moment you stop. Do not
@@ -184,7 +184,7 @@ Agent(model: haiku, prompt: "In feature-branches/PLN-NNN-<slug>/, run these ONE 
   For each failure, quote the runner's own failure line VERBATIM — copy it from the
   output, do not paraphrase it, do not reconstruct the test name or the expected
   value from memory. If you cannot quote a line, do not report the failure.
-  Report BOTH steps: build success/failure and warnings, then the test counts.
+  Report both halves: build success/failure and warnings (from the log), then the test counts.
   End with the log path. Response under 1800 chars.")
 
 Agent(model: haiku, prompt: "Read [file] in feature-branches/PLN-NNN-<slug>/. 
@@ -218,7 +218,13 @@ runs out:
   included a bare `*Tracker.Cli.Tests*` matching 1,972 tests, so scoping
   changed nothing about whether it would finish (WFI-228).
 
-**Run it split from the start when the scope names an assembly.** One
+The build+test agent's run is detached for exactly this reason — the ceiling
+bounds each `lv-suite-wait.sh` call, not the suite — so it needs no splitting,
+and a scope that is ONE filter value naming a whole assembly cannot be split
+anyway (a client's LVI-056: 764 tests, 19 minutes). What follows is for a
+command you run **yourself**, in the foreground.
+
+**Run it split from the start when the scope names several assemblies.** One
 invocation per filter value, each well inside the ceiling:
 
 ```bash

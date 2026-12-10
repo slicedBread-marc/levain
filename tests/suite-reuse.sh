@@ -454,6 +454,10 @@ has "…and collects it with the lv-suite-wait.sh loop" "$step18" 'lv-suite-wait
 hasnt "…no longer says to run it in one foreground call" "$step18" 'run it yourself, in the foreground, and read the'
 has "verify's full-suite fallback is detached too" "$(cat "$VER")" 'verify-PLN-NNN --build --exclude-e2e --reuse --detach'
 has "…and waited on until it is not 3" "$(cat "$VER")" 'Exit 3 means STILL RUNNING'
+# A client's LVI-056: a scope naming one whole assembly (764 tests, 19 min) ran
+# as a single foreground eval, hit the 600s ceiling, and could not be split.
+has "verify's scoped run is detached too (LVI-056)" "$(cat "$VER")" 'verify-PLN-NNN --build --extra-args "\$\(\.\./\.\./scripts/lv-exec\.sh lv-test-scope\.sh PLN-NNN-<slug> --args 2>/dev/null\)" --reuse --detach'
+hasnt "…the agent no longer runs the scope as one foreground eval" "$(cat "$VER")" 'If TEST_ARGS is non-empty: `eval'
 
 echo ""
 echo "suite-reuse: $PASS passed, $FAIL failed"
