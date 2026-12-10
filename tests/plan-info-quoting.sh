@@ -96,6 +96,29 @@ SEED
   assert_eq "an empty Goal section is still missing" "" "${PLAN_GOAL-<unset>}"
   assert_eq "and says so" "true" "${PLAN_GOAL_MISSING:-<unset>}"
 
+  # A dep named by its bug's ID resolves through the plan that inherited the
+  # number. BUG-212 has no row of its own; PLN-212 is complete, so PLN-213 is
+  # not blocked (a client's LVI-050). A bug closed with no plan clears too, and
+  # a bug whose plan is still active keeps blocking.
+  mkdir -p bugs/closed
+  touch bugs/closed/BUG-300-closed-unplanned.md
+  cat > plans/REGISTRY.md << 'SEED'
+| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |
+|-|-|-|-|-|-|-|-|-|
+| PLN-212 | fix-thing | complete | high | — | 2026-12-08 | 2.00 | — | — |
+| PLN-213 | uses-fix | testing | high | — | 2026-12-08 | 2.00 | — | BUG-212,BUG-300 |
+| PLN-214 | busy | active | high | — | 2026-12-08 | 2.00 | — | — |
+| PLN-215 | waits | ready | high | — | 2026-12-08 | 2.00 | — | BUG-214 |
+SEED
+  unset PLAN_BLOCKED PLAN_BLOCKING
+  eval "$("$scripts/lv-plan-info.sh" PLN-213)" 2>/dev/null || true
+  assert_eq "a bug dep whose plan is complete does not block" "false" "${PLAN_BLOCKED:-<unset>}"
+  assert_eq "…and nothing is named as blocking" "" "${PLAN_BLOCKING-<unset>}"
+  unset PLAN_BLOCKED PLAN_BLOCKING
+  eval "$("$scripts/lv-plan-info.sh" PLN-215)" 2>/dev/null || true
+  assert_eq "a bug dep whose plan is active still blocks" "true" "${PLAN_BLOCKED:-<unset>}"
+  assert_eq "…naming the bug" "BUG-214" "${PLAN_BLOCKING:-<unset>}"
+
   cd "$REPO_ROOT"
   rm -rf "$TEST_DIR"
   TEST_DIR=""

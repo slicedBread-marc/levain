@@ -111,7 +111,17 @@ if [ "$deps" != "—" ] && [ -n "$deps" ]; then
       dep_state="$LV_EXTERNAL_DEP_STATE"
       if [ "$LV_EXTERNAL_DEP_DETAIL" = "abandoned" ]; then dep_state=abandoned; fi
     else
-      dep_state=$(wf_registry_field "${dep_id%@main}" state "$REGISTRY")
+      # wf_state_of, not a row lookup by the dep's own ID: a bug or brief
+      # named as a dep has no row of its own once planned — its plan inherits
+      # the number — so BUG-212 read as missing, and blocked forever, while
+      # PLN-212 was complete (a client's LVI-050). Same resolver as
+      # wf_blocking_deps, which the dispatcher reads.
+      dep_state=$(wf_state_of "${dep_id%@main}" "$REGISTRY")
+      # A bug closed without ever getting a plan has no row at all.
+      if [ "$dep_state" = "—" ] &&
+         { compgen -G "bugs/closed/${dep_id%@main}-*" >/dev/null || [ -e "bugs/closed/${dep_id%@main}" ]; }; then
+        dep_state=complete
+      fi
       # Complete is not enough for PLN-X@main: its work has to be on main (LVI-068).
       if [ "$dep_state" = "complete" ] && [ "$dep_id" != "${dep_id%@main}" ] &&
          [ "$(wf_dep_stage "$dep_id" "$REGISTRY")" != "main" ]; then
