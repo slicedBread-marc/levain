@@ -380,6 +380,18 @@ Y
   has "…and prints it for the tester"                   "$(cat "$TEST_DIR/stage.err")" "serving no items"
   "$SD/lv-docker-down.sh" >/dev/null 2>&1; sleep 0.2
 
+  # A client's LVI-004: dotnet's zero-count build summary was counted as a
+  # warning and an error. A nonzero count still is one.
+  cat > levain.yml <<'Y'
+project_slug: "demo"
+local_start_command: "printf 'Build succeeded.\n    0 Warning(s)\n    0 Error(s)\nBuild FAILED with 0 errors, 3 warnings\n'; cd www && exec python3 -m http.server $FEATURE_PORT --bind 127.0.0.1"
+Y
+  stage lv-docker-up.sh
+  assert_eq "zero-count summaries are not warnings; a nonzero one is" "1" "${STARTUP_WARNINGS:-}"
+  assert_eq "…and STARTUP_LOG holds only that one" \
+    "Build FAILED with 0 errors, 3 warnings" "$(cat "${STARTUP_LOG:-/nonexistent}" 2>/dev/null)"
+  "$SD/lv-docker-down.sh" >/dev/null 2>&1; sleep 0.2
+
   printf 'project_slug: "demo"\nlocal_start_command: "echo boom-from-app; exit 1"\n' > levain.yml
   stage lv-docker-up.sh
   assert_eq "a command that dies exits 1"               "1" "$RC"

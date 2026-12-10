@@ -265,6 +265,10 @@ if [ -n "$startup_src" ] && [ -f "$startup_src" ]; then
       if (held != "" && line ~ /^[ \t]+[^ \t]/) { sub(/^[ \t]+/, "", line); print held " " line; held = ""; next }
       flush()
       if (l ~ /(^|[^a-z])(warn|fail|crit|error): /) { held = $0; next }
+      # A count of zero names a level without reporting one: dotnet build
+      # ends "    0 Warning(s)" / "    0 Error(s)", and those two lines were
+      # STARTUP_WARNINGS=2 on a clean start (LVI-004, from a client).
+      gsub(/(^|[^0-9.])0 (warnings?|errors?|failures?|failed)(\(s\))?/, " ", l)
       if (l ~ /(^|[^a-z])(warn|warning|error|errors|fail|failed|failure|fatal|crit|critical|exception|missing|panic|traceback|unhandled)([^a-z]|$)/) print $0
     }
     END { flush() }
