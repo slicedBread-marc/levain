@@ -72,7 +72,9 @@ case "$cmd" in
     done
     printf ']\n' ;;
   ps)   [ -f "$DOCKER_STATE/$project.up" ] && echo "c0ffee$project" ; exit 0 ;;
-  up)   [ -n "${DOCKER_FAIL_UP:-}" ] && { echo "build failed" >&2; exit 1; }
+  up)   # LVI-055: is the implement-commit hook's run still alive beside us?
+        [ -n "${HOOK_PG:-}" ] && kill -0 -- "-$HOOK_PG" 2>/dev/null && echo "HOOK_RUN_ALIVE_AT_UP" >> "$DOCKER_LOG"
+        [ -n "${DOCKER_FAIL_UP:-}" ] && { echo "build failed" >&2; exit 1; }
         touch "$DOCKER_STATE/$project.up" ;;
   down) [ -n "${DOCKER_FAIL_DOWN:-}" ] && { echo "daemon unreachable" >&2; exit 1; }
         rm -f "$DOCKER_STATE/$project.up" ;;
@@ -444,6 +446,29 @@ Y
     "$(curl -fsS "http://127.0.0.1:$((8100 + n))/health" >/dev/null 2>&1 && echo true || echo false):$(printf '%s' "$down_out" | grep -q 'STILL held' && echo true || echo false)"
   ( .claude/on-implement-commit.sh stop ) >/dev/null 2>&1
   rm -rf .claude
+
+  # A client's LVI-055: the hook's detached `docker compose up --build -d` was
+  # still building when lv-docker-up ran its own `up` on the same compose
+  # project, and the two collided on the container name. The hook's run holds
+  # no port yet, so own_env_release never saw it.
+  mkdir -p .claude docker && compose_file > docker/docker-compose.yml
+  sed -e 's|{{local_start_command}}||' -e 's|{{local_deploy_command}}|sleep 60|' \
+      -e 's|{{local_stop_command}}||' -e 's|{{project_slug}}|demo|' \
+      "$REPO_ROOT/templates/on-implement-commit.sh" > .claude/on-implement-commit.sh
+  chmod +x .claude/on-implement-commit.sh
+  FEATURE_PORT=$((8100 + n)) PORT=$((8100 + n)) .claude/on-implement-commit.sh deploy >/dev/null 2>&1
+  hook_pg=$(tr -d '[:space:]' < .claude/local-env-run.pid 2>/dev/null)
+  assert_eq "the hook's build-in-progress run is alive" "true" \
+    "$(kill -0 -- "-$hook_pg" 2>/dev/null && echo true || echo false)"
+  : > "$DOCKER_LOG"
+  HOOK_PG=$hook_pg DOCKER_FAIL_UP=1 stage lv-docker-up.sh
+  has "compose up ran"                                  "$(cat "$DOCKER_LOG")" "compose .* up --build -d"
+  assert_eq "…only after the hook's run had stopped"    "false" \
+    "$(grep -q HOOK_RUN_ALIVE_AT_UP "$DOCKER_LOG" && echo true || echo false)"
+  has "…and the tester is told why"                     "$(cat "$TEST_DIR/stage.err")" "implement-commit environment is still running"
+  assert_eq "…its idle watcher is gone too"             "false" "$([ -f .claude/local-env.pid ] && echo true || echo false)"
+  kill -- "-$hook_pg" 2>/dev/null
+  rm -rf .claude docker
 
   printf 'project_slug: "demo"\nlocal_start_command: "docker compose -f docker/docker-compose.yml up -d"\n' > levain.yml
   stage lv-docker-up.sh

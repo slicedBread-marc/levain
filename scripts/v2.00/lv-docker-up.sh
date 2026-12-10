@@ -98,6 +98,38 @@ own_env_release() {
     fi
   done
 }
+# own_env_settle — stop this worktree's implement-commit run if it is still
+# going, whatever it holds. own_env_release only acts on a listener, but the
+# hook's run is detached and can still be mid-`docker compose up --build`,
+# holding no port yet: lv-docker-up then ran a second `up` on the same compose
+# project beside it, and the two collided ("container name … is already in
+# use", "Network …_default Error" — a client's LVI-055). The same holds for a
+# native server still compiling. The run is this tree's own, started from this
+# tree's command, so it is ended here rather than raced; our own `up --build`
+# does the same work, and a cancelled build keeps its cache. Its idle watcher
+# goes too, so it never runs the stop command over the app started below.
+own_env_settle() {
+  local root run_pid w
+  root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+  [ -f "$root/.claude/local-env-run.pid" ] || return 0
+  run_pid=$(tr -d '[:space:]' < "$root/.claude/local-env-run.pid")
+  case "$run_pid" in ''|*[!0-9]*) return 0 ;; esac
+  kill -0 -- "-$run_pid" 2>/dev/null || return 0
+  echo "lv-docker-up: this worktree's implement-commit environment is still running (pgid $run_pid) — stopping it so it does not race this start" >&2
+  kill -TERM -- "-$run_pid" 2>/dev/null || true
+  for _ in $(seq 1 20); do
+    kill -0 -- "-$run_pid" 2>/dev/null || break
+    sleep 0.5
+  done
+  kill -0 -- "-$run_pid" 2>/dev/null && { kill -KILL -- "-$run_pid" 2>/dev/null || true; }
+  rm -f "$root/.claude/local-env-run.pid"
+  if [ -f "$root/.claude/local-env.pid" ]; then
+    w=$(tr -d '[:space:]' < "$root/.claude/local-env.pid")
+    [ -n "$w" ] && { kill "$w" 2>/dev/null || true; }
+    rm -f "$root/.claude/local-env.pid" "$root/.claude/local-env.timestamp"
+  fi
+  return 0
+}
 port_refuse() {
   echo "lv-docker-up: port $FEATURE_PORT is already in use, so this plan's app cannot start on it:" >&2
   printf '%s\n' "$1" | sed 's/^/      /' >&2
@@ -128,6 +160,7 @@ fi
 # (a client's LVI-002). The command the project already declared for local
 # runs is the one to use. It is eval'd in the worktree, in its own process
 # group (so `dotnet run`'s child app dies with it), logging to APP_LOG.
+own_env_settle
 native_pidfile="$(wf_app_run_dir)/lv-app-$COMPOSE_PROJECT_NAME.pid"
 if [ ! -f docker/docker-compose.yml ]; then
   # The start command is the tree's own: a feature branch that changes it runs
