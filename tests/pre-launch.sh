@@ -107,6 +107,8 @@ out=$(LV_UNATTENDED=1 "$S/lv-gate-open.sh" PLN-001 needs-input "Which label word
   --recommend "(b) Print sheet — matches the brief" 2>&1); rc=$?
 assert_eq "exit 0" 0 "$rc"
 assert_has "…says it was answered by its recommendation" "answered by its recommendation (pre-launch)" "$out"
+assert_has "…and tells the worker to exit, its claim released (LVI-072)" "Exit as on a parked gate" "$out"
+assert_not "…never to act on it without a claim" "Act on it" "$out"
 assert_eq "no gate is left open" "" "$(ls $G/*.gate 2>/dev/null)"
 assert_has "the ledger records it as self-answered" "self-answered (pre-launch): (b) Print sheet" "$(cat $G/resolved/PLN-001.needs-input.log)"
 assert_has "the slot says who answered" "pre-launch" "$(cat $G/resolved/PLN-001.needs-input)"

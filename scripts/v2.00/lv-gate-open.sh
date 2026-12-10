@@ -131,7 +131,9 @@ SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 # RELEASE and DEPLOY hold across a gate on purpose: their skills resume in place
 # after an answer, and the claim keeps a second promotion out while a human is
 # deciding on the first.
-release_claim_if_parked() {
+# Whether a parked gate drops the caller's claim: --hold-claim / --unclaim,
+# else hold for RELEASE/DEPLOY and release for everything else.
+claim_released_on_park() {
   local disposition="$claim_disposition"
   if [ "$disposition" = "default" ]; then
     case "$id" in
@@ -139,7 +141,10 @@ release_claim_if_parked() {
       *)              disposition=release ;;
     esac
   fi
-  [ "$disposition" = "release" ] || return 0
+  [ "$disposition" = "release" ]
+}
+release_claim_if_parked() {
+  claim_released_on_park || return 0
   # Idempotent, so a skill that also unclaims on its own exit path is not an
   # error — the second call is a no-op and that prose stays true.
   "$SELF_DIR/lv-unclaim.sh" "$id" >&2 || true
@@ -687,7 +692,17 @@ if wf_self_answers "$gate_name"; then
            ${hold_until:+--hold-until "$hold_until"} >&2; then
         wf_event gate-self-answered "$id" "$gate_name: $recommend"
         echo "$id: '$gate_name' answered by its recommendation (pre-launch) — $recommend"
-        echo "  Act on it. It is the decision of record; lv-end-state.sh lists it for the human's end-state review."
+        # What the caller does next depends on whether it still holds the
+        # claim. Released (every plan, bug and brief by default), it exits as
+        # on a parked gate and the next dispatch reads this answer — which is
+        # what every skill that passes --recommend says. Telling that worker
+        # to "act on it" contradicted its skill and had it carry on without a
+        # claim (a client's LVI-072).
+        if claim_released_on_park; then
+          echo "  Exit as on a parked gate: your claim is released, and the next dispatch reads this answer as the decision of record. lv-end-state.sh lists it for the human's end-state review."
+        else
+          echo "  Act on it — you still hold the claim. It is the decision of record; lv-end-state.sh lists it for the human's end-state review."
+        fi
       else
         echo "$id: pre-launch self-answer was refused by lv-gate-close.sh — the gate stays open for a human." >&2
       fi
