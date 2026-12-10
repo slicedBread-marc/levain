@@ -329,6 +329,27 @@ has "no plan scope: the full suite runs instead, where a plain script file is a 
 has "…and it passes" "$(result_of "$out")" "^pass"
 
 # ═══════════════════════════════════════════════════════════════════════
+section "node --test: a cancelled test is not a pass, even at exit 0 (a client's LVI-071)"
+
+# The tail of the client's log, recorded: a file whose promise never settled.
+cat > t.sh <<'SH'
+#!/bin/sh
+p=ℹ; case "$*" in *tap*) p='#' ;; esac
+printf '✔ T398: the strip is drag-resizable (0.27ms)\n'
+printf "$p tests 942\n$p suites 1\n$p pass 941\n$p fail 0\n$p cancelled 1\n$p skipped 0\n$p todo 0\n"
+printf '\n✖ failing tests:\n\ntest at tests/family-race.test.ts:1:1\n✖ tests/family-race.test.ts (1815174.6ms)\n'
+printf "  'Promise resolution is still pending but the event loop has already resolved'\n"
+SH
+printf 'test_command: "./t.sh"\n' > levain.yml; git add -A; git commit -qm cancelled
+out=$("$RUN" --label t --no-reuse 2>&1); rc=$?
+assert_eq "one cancelled test, exit 0: the run fails" 1 "$rc"
+has "…and says the runner's summary counted it" "$(result_of "$out")" "^fail \(1 failed or cancelled test\(s\)"
+out=$("$RUN" --label t --reuse 2>&1)
+hasnt "…and --reuse never hands it back as a pass" "$out" "SUITE_RESULT=pass"
+out=$("$RUN" --label t --no-reuse --extra-args tap 2>&1); rc=$?
+assert_eq "the TAP reporter's '# cancelled 1' fails the same way" 1 "$rc"
+
+# ═══════════════════════════════════════════════════════════════════════
 section "testMode: relaxed runs the plan's scope, never the full suite (LVI-074, phase 2)"
 
 if command -v yq >/dev/null 2>&1; then

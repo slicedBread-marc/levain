@@ -574,11 +574,25 @@ no_result_after_banner() {
 # to call three xUnit [FAIL] lines "nothing was executed" (two client LVI-045/047).
 # Counted: xUnit's "[FAIL]" lines or VSTest's "  Failed <Name> [time]" lines,
 # whichever is more — `dotnet test` over xUnit prints both for one failure.
+#
+# Also counted: node --test's own summary, "ℹ fail N" and "ℹ cancelled N" (or
+# "# fail N" / "# cancelled N" in TAP). A test file whose promise never settles
+# is cancelled, and node can still exit 0: "941 pass, 0 fail, 1 cancelled"
+# with "✖ tests/family-race.test.ts" was recorded as a pass, and --reuse then
+# handed that pass to a later step (a client's LVI-071). A cancelled test is
+# a test that did not pass.
+failed_tests_node() {
+  tail -n +"$1" "$LOG" | sed $'s/\033\\[[0-9;]*m//g' \
+    | awk '/^(ℹ|#) (fail|cancelled) [0-9]+$/ { n += $3 } END { print n + 0 }'
+}
 failed_tests() {
-  local x v
+  local x v n
   x=$(tail -n +"$1" "$LOG" | grep -cE '\[FAIL\]') || true
   v=$(tail -n +"$1" "$LOG" | grep -cE '^[[:space:]]+Failed [A-Za-z_][^[:space:]]* \[') || true
-  [ "${x:-0}" -ge "${v:-0}" ] && echo "${x:-0}" || echo "${v:-0}"
+  n=$(failed_tests_node "$1")
+  [ "${v:-0}" -gt "${x:-0}" ] && x=$v
+  [ "${n:-0}" -gt "${x:-0}" ] && x=$n
+  echo "${x:-0}"
 }
 
 set -o pipefail
@@ -609,7 +623,11 @@ echo ""
 nfail=$(failed_tests "$from")
 if [ "$nfail" -gt 0 ]; then
   if [ "$rc" -eq 0 ]; then
-    finish "fail ($nfail failed test(s) — exit 0 with no result summary, so the run was cut short; see the log)" "$TEST_RUN"
+    if [ "$(failed_tests_node "$from")" -gt 0 ]; then
+      finish "fail ($nfail failed or cancelled test(s) — the runner's summary says so, though it exited 0; see the log)" "$TEST_RUN"
+    else
+      finish "fail ($nfail failed test(s) — exit 0 with no result summary, so the run was cut short; see the log)" "$TEST_RUN"
+    fi
   else
     finish "fail ($nfail failed test(s), exit $rc)" "$TEST_RUN"
   fi
