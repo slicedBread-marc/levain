@@ -281,6 +281,13 @@ HTML
     "$(run lv-headless-session.sh '{"contexts":[{"name":"phone","url":"'"$M"'","colorScheme":"dark","reducedMotion":"reduce"},{"name":"laptop","url":"'"$M"'"}],"expr":{"context":"phone","js":"document.getElementById(\"rm\").textContent === \"reduce\" && getComputedStyle(document.body).color === \"rgb(255, 255, 255)\""}}')"
   assert_eq "session: the other context keeps its own settings" '0|PASS true' \
     "$(run lv-headless-session.sh '{"contexts":[{"name":"phone","url":"'"$M"'","colorScheme":"dark"},{"name":"laptop","url":"'"$M"'"}],"expr":{"context":"laptop","js":"getComputedStyle(document.body).color === \"rgb(0, 0, 0)\""}}')"
+  # A "works with JavaScript disabled" criterion went to the operator as
+  # ERROR: no verb ran a page with JS off (a client's LVI-054). media.html
+  # fills #rm from a script, so it stays empty only where scripts are off.
+  assert_eq "session: javaScriptEnabled false runs the page with its scripts off" '0|PASS true' \
+    "$(run lv-headless-session.sh '{"contexts":[{"name":"nojs","url":"'"$M"'","javaScriptEnabled":false}],"expr":{"context":"nojs","js":"document.getElementById(\"rm\").textContent === \"\""}}')"
+  assert_eq "session: …and a context without it still runs them" '0|PASS true' \
+    "$(run lv-headless-session.sh '{"contexts":[{"name":"nojs","url":"'"$M"'","javaScriptEnabled":false},{"name":"js","url":"'"$M"'"}],"expr":{"context":"js","js":"document.getElementById(\"rm\").textContent === \"motion\""}}')"
   echo "  network: a request log and a throttle (a client's LVI-045, LVI-046)"
   N="http://127.0.0.1:$PORT/net.html"
   assert_eq "requests: the page load is in the log from the first goto" '0|PASS true' \

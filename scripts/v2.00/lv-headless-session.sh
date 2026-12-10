@@ -62,7 +62,11 @@
 #               wait, goto, reload, emulateMedia, throttle, clearRequests. A navigating click waits for the new page.
 #   A context may also carry "colorScheme", "reducedMotion", "forcedColors"
 #   or "contrast" — the device's settings from its first load, e.g. a phone
-#   in dark mode beside a laptop in light.
+#   in dark mode beside a laptop in light — and "javaScriptEnabled": false,
+#   a browser with JavaScript off, for a no-JS criterion. Only the page's own
+#   scripts are off: actions and `expr` still run. With no such setting, a
+#   "works with JavaScript disabled" criterion went to the operator as ERROR,
+#   and they ran it with Playwright in seconds (a client's LVI-054).
 #   expr        ONE boolean expression, evaluated in ONE named context, after
 #               every step. `consoleErrors` and `requests` are in scope and hold that
 #               context's errors and requests only. One criterion, one invocation, one
@@ -147,7 +151,7 @@ try {
       process.exit(2);
     }
     const ctxOpts = { viewport: c.viewport || defaultViewport };
-    for (const k of ['colorScheme', 'reducedMotion', 'forcedColors', 'contrast']) if (k in c) ctxOpts[k] = c[k];
+    for (const k of ['colorScheme', 'reducedMotion', 'forcedColors', 'contrast', 'javaScriptEnabled']) if (k in c) ctxOpts[k] = c[k];
     const ctx = await browser.newContext(ctxOpts);
     const page = await ctx.newPage();
     const consoleErrors = [];
