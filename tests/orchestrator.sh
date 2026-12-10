@@ -3213,6 +3213,18 @@ assert_eq "and main is back where it was" "$pre" "$(git rev-parse HEAD)"
 "$SCRIPT_DIR/lv-deploy-guard.sh" --status >/dev/null 2>&1
 assert_eq "with nothing left armed" "1" "$?"
 
+# A red suite in this same run recovers with --this-run, and the message owns
+# the merge instead of blaming a previous run (a client's LVI-074).
+"$SCRIPT_DIR/lv-deploy-guard.sh" --arm >/dev/null 2>&1
+git commit -q --allow-empty -m "release: promote to main"
+out=$("$SCRIPT_DIR/lv-deploy-guard.sh" --recover --this-run 2>&1)
+assert_eq "--this-run recovers like --recover" "0" "$?"
+assert_eq "and main is back where it was" "$pre" "$(git rev-parse HEAD)"
+assert_eq "it says this run's suite did not pass" "true" "$(printf '%s' "$out" | grep -q "This run's suite did not pass" && echo true || echo false)"
+assert_eq "it does not blame a previous run" "false" "$(printf '%s' "$out" | grep -q 'A previous /lv-deploy' && echo true || echo false)"
+"$SCRIPT_DIR/lv-deploy-guard.sh" --arm --this-run >/dev/null 2>&1
+assert_eq "--this-run with anything but --recover is refused" "2" "$?"
+
 # A passing suite disarms, and then nothing is recoverable — the merge stands.
 "$SCRIPT_DIR/lv-deploy-guard.sh" --arm >/dev/null 2>&1
 git commit -q --allow-empty -m "release: promote to main"

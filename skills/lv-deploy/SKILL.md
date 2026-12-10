@@ -368,11 +368,11 @@ Before starting, confirm E2E passed on release:
    scripts/lv-exec.sh lv-deploy-suite-memo.sh --clear
    ```
 
-   **An inconclusive run is not a red suite.** `SUITE_RESULT=fail (inconclusive — …)` (and `SUITE_INCONCLUSIVE=1` in the status) means the runner printed its banner and then nothing: the host cut it short, and it says nothing about this batch. Run the same command once more with `--no-reuse`. If that run gives a real verdict, act on it as below. If it is inconclusive again, recover the merge (`lv-deploy-guard.sh --recover`), **record no memo** — `lv-deploy-suite-memo.sh --fail` refuses an inconclusive log with exit 3 anyway — report both `SUITE_LOG=` lines, and stop (unattended: unclaim and exit 0, opening no gate), so a later dispatch tries again on a quieter host. A client's deploy once memoized such a run and parked a one-commit batch for three days; a manual re-run passed 320/320 in 10 s (LVI-010).
+   **An inconclusive run is not a red suite.** `SUITE_RESULT=fail (inconclusive — …)` (and `SUITE_INCONCLUSIVE=1` in the status) means the runner printed its banner and then nothing: the host cut it short, and it says nothing about this batch. Run the same command once more with `--no-reuse`. If that run gives a real verdict, act on it as below. If it is inconclusive again, recover the merge (`lv-deploy-guard.sh --recover --this-run`), **record no memo** — `lv-deploy-suite-memo.sh --fail` refuses an inconclusive log with exit 3 anyway — report both `SUITE_LOG=` lines, and stop (unattended: unclaim and exit 0, opening no gate), so a later dispatch tries again on a quieter host. A client's deploy once memoized such a run and parked a one-commit batch for three days; a manual re-run passed 320/320 in 10 s (LVI-010).
 
-   If tests fail, abort the deploy — do NOT proceed to registry updates, and **leave the guard armed**; recover the merge and **record the verdict against this batch** before you stop:
+   If tests fail, abort the deploy — do NOT proceed to registry updates, and **leave the guard armed**; recover the merge — `--this-run`, because the merge being undone is this run's own, not one a previous run abandoned — and **record the verdict against this batch** before you stop:
    ```bash
-   scripts/lv-exec.sh lv-deploy-guard.sh --recover
+   scripts/lv-exec.sh lv-deploy-guard.sh --recover --this-run
    scripts/lv-exec.sh lv-deploy-suite-memo.sh --fail "<the failing test, N of M>" --log "<SUITE_LOG path>"
    ```
    Then inform the user of the failures (and, under `LV_UNATTENDED=1`, unclaim) and say where the fix belongs: on a feature branch through the pipeline, not on `release` by hand. Re-running `/lv-deploy` on these same commits will do nothing but spend the suite again — step 2b now refuses it, which is the point of the memo. **The summary you pass is what the next run and the gate quote**, so name the failing test; "tests failed" tells the next reader nothing the memo did not already cost them.

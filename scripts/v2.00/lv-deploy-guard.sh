@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lv-deploy-guard.sh --arm | --disarm | --status | --recover
+# lv-deploy-guard.sh --arm | --disarm | --status | --recover [--this-run]
 #
 # Makes a merge into `main` that has not passed its suite impossible to leave
 # behind.
@@ -28,6 +28,12 @@
 #   --disarm    the suite passed — the merge stands
 #   --status    print the marker (exit 0 armed, 1 not armed)
 #   --recover   if armed, reset `main` to the recorded commit and disarm
+#   --recover --this-run
+#               the same, called by the run whose own suite just came back red
+#               or inconclusive: the merge it undoes is this run's, and the
+#               message says so. Without it the message blames a previous run
+#               that stopped with no verdict — true at step 6a, false at step 8
+#               (a client's LVI-074, a fail verdict reported as WFI-255)
 #
 # Run it from the worktree holding `main` (release-branches/main). It refuses
 # to reset anything that is not `main`, and it never touches `origin/main`.
@@ -43,6 +49,14 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SELF_DIR/lv-orch-lib.sh"
 
 action="${1:---status}"
+this_run=false
+case "${2:-}" in
+  "") ;;
+  --this-run)
+    [ "$action" = --recover ] || { echo "Error: --this-run goes with --recover only." >&2; exit 2; }
+    this_run=true ;;
+  *) echo "Usage: lv-deploy-guard.sh --arm | --disarm | --status | --recover [--this-run]" >&2; exit 2 ;;
+esac
 
 DEVELOP_ROOT="$(wf_develop_root)"
 MARKER="$DEVELOP_ROOT/.claude/orchestrator/deploy-unverified"
@@ -112,15 +126,19 @@ case "$action" in
     }
     rm -f "$MARKER"
     echo "Recovered: main reset to ${sha:0:8}, the commit it was on before an unverified merge."
-    echo "           A previous /lv-deploy merged and stopped without a suite verdict (WFI-255)."
+    if $this_run; then
+      echo "           This run's suite did not pass on the merge, so the merge is undone."
+    else
+      echo "           A previous /lv-deploy merged and stopped without a suite verdict (WFI-255)."
+    fi
     ;;
 
   -h|--help)
-    sed -n '2,37p' "$0"
+    sed -n '2,43p' "$0"
     ;;
 
   *)
-    echo "Usage: lv-deploy-guard.sh --arm | --disarm | --status | --recover" >&2
+    echo "Usage: lv-deploy-guard.sh --arm | --disarm | --status | --recover [--this-run]" >&2
     exit 2
     ;;
 esac
