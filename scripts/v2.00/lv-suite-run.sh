@@ -207,6 +207,57 @@ if [ -n "$reuse_stage" ] && [ -z "$extras_cfg$extra_args" ] && [ "$(wf_test_mode
 fi
 if $build_only || $smoke; then do_build=true; fi
 
+# A plan's E2E Scope is "test file paths or patterns" (plans/TEMPLATE.md), and
+# for most runners a path is a scope. `dotnet test` takes one project or
+# solution, so a .cs path appended to `dotnet test X.slnx` died in MSBuild
+# ("MSB1008: Only one project can be specified") before any test ran, and the
+# runner's failure was recorded as a red suite (a client's LVI-006, LVI-008).
+# So under `dotnet test`, an E2E scope made only of .cs paths runs as the test
+# classes those files are named for, in the project's filter style — the same
+# vstest / mtp / none choice lv-test-scope.sh makes from testFilterStyle. A
+# class named otherwise than its file matches nothing, which fails loudly as
+# "no tests ran". A scope that is already a filter, or mixes the two, is left
+# exactly as the plan wrote it.
+dotnet_e2e_scope() {
+  local scope="$1" tok style root flag filter="" args="" n
+  local -a toks names=()
+  read -ra toks <<< "$scope"
+  for tok in "${toks[@]}"; do
+    case "$tok" in
+      *.cs) names+=("$(basename "$tok" .cs)") ;;
+      *) printf '%s' "$scope"; return 0 ;;
+    esac
+  done
+  [ ${#names[@]} -gt 0 ] || { printf '%s' "$scope"; return 0; }
+  style=$(wf_cfg testFilterStyle auto)
+  if [ "$style" = "auto" ]; then
+    root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+    style=vstest
+    if grep -q '"runner"[[:space:]]*:[[:space:]]*"Microsoft.Testing.Platform"' "$root/global.json" 2>/dev/null \
+       || grep -rlq '<TestingPlatformDotnetTestSupport>[[:space:]]*true' "$root" --include='*.csproj' 2>/dev/null; then
+      style=mtp
+    fi
+  fi
+  case "$style" in
+    none)
+      echo "E2E Scope names C# files, and testFilterStyle: none never filters — running the full suite." >&2
+      return 0 ;;
+    mtp)
+      for n in "${names[@]}"; do args="$args --filter-class '*$n*'"; done
+      args="${args# } --ignore-exit-code 8" ;;
+    *)
+      flag=$(wf_cfg test_filter_flag --filter)
+      for n in "${names[@]}"; do filter="$filter|FullyQualifiedName~$n"; done
+      args="$flag '${filter#|}'" ;;
+  esac
+  echo "E2E Scope names C# files; dotnet test runs them as their classes: $args" >&2
+  printf '%s' "$args"
+}
+if [ "$extras_cfg" = "test_only_e2e" ] && [ -n "${extra_args//[[:space:]]/}" ] \
+   && printf '%s' "$TEST_CMD" | grep -qE '(^|[[:space:]/])dotnet[[:space:]]+test([[:space:]]|$)'; then
+  extra_args=$(dotnet_e2e_scope "$extra_args")
+fi
+
 # What actually runs: the configured command plus whatever the caller's scope
 # flag resolves to. An empty test_exclude_e2e leaves the full suite, and the
 # receipt says so — the key below is over this string, so a filtered pass can

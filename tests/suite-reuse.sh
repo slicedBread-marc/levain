@@ -303,6 +303,49 @@ assert_eq "one project with no match beside one that ran tests is a pass" 0 "$?"
 assert_eq "MTP's 'Zero tests ran' with exit 8 ignored is not" 1 "$?"
 
 # ═══════════════════════════════════════════════════════════════════════
+section "dotnet test: an E2E Scope of .cs paths runs as their classes (a client's LVI-006, LVI-008)"
+
+# A stand-in dotnet that answers as MSBuild does to a second positional.
+mkdir -p fakebin
+cat > fakebin/dotnet <<'SH'
+#!/bin/sh
+shift   # test
+for a in "$@"; do case "$a" in *.cs) echo "MSBUILD : error MSB1008: Only one project can be specified."; exit 1 ;; esac; done
+echo "ARGS: $*"
+case "$*" in *FeedbackScreenTests*) echo "Passed!  - Failed: 0, Passed: 2" ;; *) echo "No test matches the given testcase filter" ;; esac
+SH
+chmod +x fakebin/dotnet
+printf 'test_command: "dotnet test S.slnx"
+test_filter_flag: "--filter"
+test_only_e2e: ""
+' > levain.yml; git add -A; git commit -qm dotnet
+dn() { PATH="$PWD/fakebin:$PATH" "$RUN" --label t --only-e2e --extra-args "$1" --no-reuse 2>&1; }
+out=$(dn "tests/App.Tests/Browser/FeedbackScreenTests.cs"); rc=$?
+assert_eq "a .cs path is not handed to MSBuild as a second project" 0 "$rc"
+has "…it runs as a filter on the class the file is named for" "$out" "^SUITE_CMD=dotnet test S\.slnx --filter 'FullyQualifiedName~FeedbackScreenTests'$"
+has "…and passes on the tests that ran" "$(result_of "$out")" "^pass"
+out=$(dn "tests/A/FeedbackScreenTests.cs tests/B/OtherTests.cs")
+has "two files are one filter, ORed" "$out" "FullyQualifiedName~FeedbackScreenTests\|FullyQualifiedName~OtherTests'$"
+out=$(dn "tests/A/Missing.cs"); rc=$?
+assert_eq "a file whose class matches nothing fails" 1 "$rc"
+has "…as no tests ran, not as MSBuild's error" "$(result_of "$out")" "^fail \(no tests ran"
+out=$(dn "--filter FullyQualifiedName~FeedbackScreenTests")
+has "a scope that is already a filter is left as written" "$out" "^SUITE_CMD=dotnet test S\.slnx --filter FullyQualifiedName~FeedbackScreenTests$"
+printf 'test_command: "dotnet test S.slnx"
+testFilterStyle: mtp
+' > levain.yml; git commit -qam mtp
+out=$(dn "tests/A/FeedbackScreenTests.cs")
+has "testFilterStyle mtp: --filter-class, with exit 8 ignored" "$out" "^SUITE_CMD=dotnet test S\.slnx --filter-class '\*FeedbackScreenTests\*' --ignore-exit-code 8$"
+printf 'test_command: "./t.sh"
+test_only_e2e: ""
+' > levain.yml; git commit -qam notdotnet
+cat > t.sh <<'SH'
+#!/bin/sh
+echo "Passed!  - Failed: 0, Passed: 1"
+SH
+out=$("$RUN" --label t --only-e2e --extra-args "tests/A/Foo.cs" --no-reuse 2>&1)
+has "a runner that is not dotnet test gets the path as written" "$out" "^SUITE_CMD=\./t\.sh tests/A/Foo\.cs$"
+
 section "node --test: a name pattern that matches nothing reports each file as a pass (a client's LVI-069, LVI-073)"
 
 # Node's own output, recorded: spec (a pipe's default since 23) and tap (before).
