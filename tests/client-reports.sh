@@ -881,6 +881,36 @@ assert_eq "…and a fix on this ready plan is an amendment whatever the dependen
 assert_eq "…and only a fix on a built dependency escalates" "true" \
   "$(grep -qE '^\| \*\*A dependency\*\* \| `active`, `verify`, `testing`, `complete` \|.*\*\*Escalate\*\*' "$cons_skill" && echo true || echo false)"
 
+# A substantive amendment was recorded as "review is now stale and needs
+# re-review", the plan stayed `ready`, lv-list-implementable.sh listed it as
+# `new`, and it was built with no re-review (a client's LVI-060). The skill
+# sends a substantively amended `ready` plan back to `draft` in its exit
+# commit, and the command it documents has to do what it says: off the
+# builder's list, onto /lv-spec's as `review stale`.
+assert_eq "lv-consistency moves a substantively amended ready plan to draft" "true" \
+  "$(grep -qE '^\| A \*\*substantive\*\* amendment lands on a `ready` plan \| \[AUTO\] \| Move that plan `ready → draft`' "$cons_skill" \
+     && grep -q 'lv-registry-update.sh PLN-MMM ready draft' "$cons_skill" && echo true || echo false)"
+assert_eq "…and no longer tells a ready plan to proceed after any amendment" "false" \
+  "$(grep -q '^State stays where it was' "$cons_skill" && echo true || echo false)"
+registry_add_row PLN-145 amended-ready ready
+printf '\n## Review\n> **Result:** Approved\n> **Date:** 2026-08-01\n' >> plans/PLN-145-amended-ready/plan.md
+"$SCRIPT_DIR/lv-review-stamp.sh" PLN-145 --no-commit >/dev/null 2>&1 || true
+git add -A >/dev/null 2>&1 && git commit -qm "amended-ready fixture" >/dev/null 2>&1
+printf '\n## Amendments\n2026-08-02 — A-1: list API gains before= (substantive; review stale)\n' \
+  >> plans/PLN-145-amended-ready/plan.md
+assert_eq "…the stale ready plan is what the builder would be handed" "new" \
+  "$("$SCRIPT_DIR/lv-list-implementable.sh" 2>/dev/null | awk -F'\t' '$2 == "PLN-145-amended-ready" {print $1}')"
+"$SCRIPT_DIR/lv-registry-update.sh" PLN-145 ready draft \
+  --note "consistency (PLN-143): substantive amendment — review stale, re-review before build" \
+  --commit "consistency(PLN-143): amended PLN-145 (substantive), ready -> draft for re-review" \
+  --add plans/PLN-145-amended-ready/ >/dev/null 2>&1
+assert_eq "…the documented transition takes it off the builder's list" "" \
+  "$("$SCRIPT_DIR/lv-list-implementable.sh" 2>/dev/null | awk -F'\t' '$2 == "PLN-145-amended-ready" {print $1}')"
+assert_eq "…and onto /lv-spec's as review stale" "review stale (Approved)" \
+  "$("$SCRIPT_DIR/lv-list-specable.sh" 2>/dev/null | awk -F'\t' '$1 == "PLN-145-amended-ready" {print $2}')"
+assert_eq "…with the amendment committed in the same commit" "" \
+  "$(git status --porcelain -- plans/PLN-145-amended-ready/ plans/REGISTRY.md)"
+
 # ═══════════════════════════════════════════════════════════════════════
 section "A replan cannot quietly shrink the Goal (client-a WFI-031)"
 

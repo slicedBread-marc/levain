@@ -28,6 +28,7 @@ Under `LV_UNATTENDED=1` you were launched by the orchestrator. Everything here i
 | Amend **this** plan, `ready` or `draft` with no pending question | [AUTO] | Write the amendment on this plan — whatever state its dependency is in; see [Routing findings](#routing-findings) |
 | Amend **this** plan at spec-approval | [AUTO] | Withdraw the question — see [the spec-approval routing](#a-plan-waiting-at-spec-approval) |
 | Reconcile two cited reference docs | [AUTO] | Correct them and record it as an amendment — see check 5 |
+| A **substantive** amendment lands on a `ready` plan | [AUTO] | Move that plan `ready → draft` in the same commit — see [An amendment lands on a plan somebody already reviewed](#an-amendment-lands-on-a-plan-somebody-already-reviewed) |
 | Amend a **built** dependency | **[GATE]** | `consistency-migration` — this is a migration, not an amendment |
 | Nothing found | [AUTO] | Record the clean result and exit |
 
@@ -133,7 +134,9 @@ scripts/lv-exec.sh lv-gate-close.sh PLN-NNN "consistency at spec-approval: <one 
 | The amendment | Then |
 |-|-|
 | **Editorial** — corrects a statement about the world, a citation, a doc reference, a wording. Changes no step, test, criterion, design decision or goal. | **Re-stamp it.** You know your own edit changed nothing reviewable, and you are the only one who does. Add `lv-review-stamp.sh <amended-plan> --no-commit` to the exit block below, and write in the entry that the verdict still stands and why. |
-| **Substantive** — changes what the plan promises to build, however small. The `before=` parameter above is this kind. | **Do not stamp.** Say in the entry that the verdict is now stale and needs re-review, so the staleness a later reader sees has a reason attached. |
+| **Substantive** — changes what the plan promises to build, however small. The `before=` parameter above is this kind. | **Do not stamp.** Say in the entry that the verdict is now stale and needs re-review, so the staleness a later reader sees has a reason attached. **If the amended plan is `ready`, move it `ready → draft`** in the exit commit (the substantive block under [Exit](#exit)). A `draft` plan is left in `draft`: `/lv-spec` already lists it as `review stale`. |
+
+**A stale verdict on a `ready` plan is a dispatch, not a note.** `ready` is what `lv-list-implementable.sh` lists as `new`, and nothing between it and `/lv-implement` reads the review. Writing "needs re-review" and leaving the row at `ready` hands the plan to a builder unreviewed. A client's LVI-060: PLN-080's amendment A-1 was recorded as substantive with round 2's verdict stale, the plan stayed `ready`, and it was built to A-1 with no re-review. Moving it to `draft` is what puts the re-review in front of the builder: `/lv-spec` lists it as `review stale`, reviews the plan as it now stands, and sends it back to `ready` through its own gate.
 
 client-d's PLN-010 is the editorial case going wrong: amendment A-2 corrected a false sentence in a README and told step 6 not to restate it — no step, test, criterion or goal touched — and the pass did not re-stamp. The plan was already `ready` and dispatchable, so the next reader was told to re-run a review over an edit that changed nothing reviewable (WFI-011). The amendment itself was worth writing: it caught a third copy of a claim two plan-level fixes had missed.
 
@@ -164,7 +167,7 @@ Name the documents as well as the plans — a pass that read three plans and a p
 ## Consistency
 
 > **Checked:** 2026-08-01 — closure: PLN-003, PLN-005 — docs: reference/07-remote-cli.md, reference/20-multi-instance-repos.md
-> **Result:** Amended PLN-003 (list API needs a `before=` parameter for backward paging) — substantive, PLN-003's review is now stale and needs re-review
+> **Result:** Amended PLN-003 (list API needs a `before=` parameter for backward paging) — substantive, PLN-003's review is now stale; moved ready → draft for re-review
 ```
 
 The `— substantive, …` / `— editorial, re-stamped` clause is not decoration. It is the only place the amended plan's review status is explained to whoever reads it next.
@@ -188,9 +191,19 @@ scripts/lv-exec.sh lv-commit.sh "consistency(PLN-NNN-<slug>): closure checked �
   --add plans/PLN-NNN-<slug>/ plans/<amended-plan>/ plans/REGISTRY.md <doc-path>
 scripts/lv-exec.sh lv-unclaim.sh PLN-NNN-<slug>
 ```
+**A substantive amendment on a `ready` plan:** the transition replaces the `lv-commit.sh` call above. It commits the amendment, the `## Consistency` entry and the registry row together, so no dispatcher tick ever sees the amended text at `ready`:
+```bash
+scripts/lv-exec.sh lv-registry-update.sh PLN-MMM ready draft \
+  --note "consistency (PLN-NNN): substantive amendment — review stale, re-review before build" \
+  --commit "consistency(PLN-NNN-<slug>): closure checked — amended PLN-MMM (substantive), ready -> draft for re-review" \
+  --add plans/PLN-NNN-<slug>/ plans/<amended-plan>/ <doc-path>
+scripts/lv-exec.sh lv-unclaim.sh PLN-NNN-<slug>
+```
+`PLN-MMM` is whichever `ready` plan you amended substantively — this plan or a dependency. When it is a dependency, this plan stays `ready`: its own `Deps` now wait on a plan back in `draft`. Two such plans: the first transition carries the `--add` paths, the second needs only its own `--commit`.
+
 **Commit first, unclaim second.** The `## Consistency` entry is this pass's done-marker, and until it is committed it is a dirty file on a shared working tree — another worker's `git stash push` or pathspec commit can take it (WFI-061/065). Releasing the claim before it lands invites a second consistency worker onto a plan you have already checked.
 
-State stays where it was — `ready` proceeds to the builder; `draft` waits on its spec-approval (or, withdrawn, on `/lv-spec`).
+Otherwise state stays where it was — `ready` proceeds to the builder; `draft` waits on its spec-approval (or, withdrawn, on `/lv-spec`).
 
 **Escalated (built dep):** commit the findings and the `## Consistency` entry the same way, leave the gate open, and stop.
 
