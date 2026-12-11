@@ -75,17 +75,39 @@ $native_only || stop_commit_env || true
 wf_stop_native "$COMPOSE_PROJECT_NAME" || true
 $native_only && exit 0
 
-# A tree with no compose file ran natively, and saying "Container … stopped"
-# after the native stop above read as a second success (a client's LVI-027).
-if [ -f docker/docker-compose.yml ]; then
-  docker compose -f docker/docker-compose.yml \
-    -p "$COMPOSE_PROJECT_NAME" \
-    down -v 2>/dev/null || true
-fi
+# A tree with no compose file ran natively, and lv-docker-up.sh never touched
+# docker for it — so neither does its teardown. The container sweep below used
+# to run regardless, and with the daemon not answering, `docker ps` has no
+# timeout of its own: teardown printed "App … stopped" and then hung past the
+# caller's 600s Bash ceiling, three times in one afternoon in a client with no
+# compose file at all (a client's LVI-076, LVI-077, LVI-078).
+[ -f docker/docker-compose.yml ] || exit 0
 
-ids=$(docker ps -a --filter "name=$COMPOSE_PROJECT_NAME" --format "{{.ID}}" 2>/dev/null || true)
-[ -z "$ids" ] || printf '%s\n' "$ids" | xargs docker rm -f >/dev/null 2>&1 || true
+# With a compose file, docker is the point — but teardown is still
+# best-effort, so no docker call may outlive its bound. macOS ships no
+# timeout(1); a watchdog kills the call instead. Its stdio goes to /dev/null,
+# or the orphaned sleep would hold a `$(...)` capture open until it ran out.
+bounded() {   # bounded <seconds> <command...>
+  local secs="$1" pid wd rc=0; shift
+  "$@" &
+  pid=$!
+  ( sleep "$secs"; kill -TERM "$pid" 2>/dev/null; sleep 2; kill -KILL "$pid" 2>/dev/null ) \
+    </dev/null >/dev/null 2>&1 &
+  wd=$!
+  wait "$pid" 2>/dev/null || rc=$?
+  kill "$wd" 2>/dev/null || true
+  wait "$wd" 2>/dev/null || true
+  return "$rc"
+}
+down_secs="${LV_DOCKER_DOWN_TIMEOUT:-120}"
+query_secs="${LV_DOCKER_QUERY_TIMEOUT:-20}"
 
-if [ -f docker/docker-compose.yml ] || [ -n "$ids" ]; then
-  echo "Container $COMPOSE_PROJECT_NAME stopped"
-fi
+bounded "$down_secs" docker compose -f docker/docker-compose.yml \
+  -p "$COMPOSE_PROJECT_NAME" \
+  down -v 2>/dev/null || true
+
+ids=$(bounded "$query_secs" docker ps -a --filter "name=$COMPOSE_PROJECT_NAME" --format "{{.ID}}" 2>/dev/null || true)
+# shellcheck disable=SC2086 # one container id per word
+[ -z "$ids" ] || bounded "$query_secs" docker rm -f $ids >/dev/null 2>&1 || true
+
+echo "Container $COMPOSE_PROJECT_NAME stopped"

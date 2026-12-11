@@ -47,6 +47,7 @@ export DOCKER_LOG="$TEST_DIR/docker.log" DOCKER_STATE="$TEST_DIR/docker-state"
 cat > "$TEST_DIR/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "STAGE_PORT=${STAGE_PORT:-} FEATURE_PORT=${FEATURE_PORT:-} docker $*" >> "$DOCKER_LOG"
+[ -n "${DOCKER_HANG:-}" ] && exec sleep 317   # a daemon that never answers
 [ "${1:-}" = compose ] || exit 0          # `docker ps -a ...`: nothing extra
 shift
 project="" file=""
@@ -289,6 +290,32 @@ assert_eq "with no argument, the plan comes from the branch" "false" \
 git checkout -q develop
 out=$("$SD/lv-docker-down.sh" 2>&1); rc=$?
 assert_eq "not on a feature branch: best effort, still exits 0" "0" "$rc"
+
+# A client's LVI-076/077/078: with the docker daemon not answering, teardown of
+# a tree with no compose file hung in `docker ps` past the caller's 600s Bash
+# ceiling. down_within <secs> <args...> runs it under the test's own watchdog,
+# so a regression fails here instead of hanging the suite.
+down_within() {
+  local secs="$1" pid t=0; shift
+  "$SD/lv-docker-down.sh" "$@" >"$TEST_DIR/down.out" 2>&1 &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null && [ "$t" -lt "$((secs * 10))" ]; do sleep 0.1; t=$((t + 1)); done
+  if kill -0 "$pid" 2>/dev/null; then
+    pkill -P "$pid" 2>/dev/null; kill "$pid" 2>/dev/null; pkill -f "sleep 317" 2>/dev/null
+    echo hung
+  else
+    echo returned
+  fi
+}
+mv docker/docker-compose.yml "$TEST_DIR/compose.keep"
+: > "$DOCKER_LOG"
+assert_eq "no compose file and a hung daemon: teardown still returns" "returned" \
+  "$(DOCKER_HANG=1 down_within 15 PLN-012-native)"
+assert_eq "…without asking docker anything"           "0" "$(wc -l < "$DOCKER_LOG" | tr -d ' ')"
+mv "$TEST_DIR/compose.keep" docker/docker-compose.yml
+assert_eq "with a compose file, every docker call is bounded" "returned" \
+  "$(DOCKER_HANG=1 LV_DOCKER_DOWN_TIMEOUT=1 LV_DOCKER_QUERY_TIMEOUT=1 down_within 20 PLN-012-native)"
+has "…and it still reports the container stopped"     "$(cat "$TEST_DIR/down.out")" "Container demo-pln012 stopped"
 
 # ═════════════════════════════════════════════════════════════════════════════
 echo
