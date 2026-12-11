@@ -164,6 +164,11 @@ allows "rm then a build of a home tool"     Bash '{"command":"rm -r /tmp/wf-x\n~
 allows "rm then F= and a heredoc append"    Bash '{"command":"rm -rf /tmp/v.XXXXXX\nF=plans/findings.md\ncat >> $F <<EOF\nok\nEOF"}'
 refuses "rm on a later line is still judged" rm-outside Bash '{"command":"echo hi\nrm -rf ~/dev/client-f"}'
 refuses "a continued rm line keeps its target" rm-outside Bash '{"command":"rm -rf /tmp/a \\\n  ~/dev/client-f"}'
+refuses "xargs -0 into rm -rf is judged (LVI-075)"   rm-outside Bash '{"command":"find \"$TMPDIR\" -name x -print0 | xargs -0 rm -rf --"}'
+refuses "xargs with a valued flag into rm -r"     rm-outside Bash '{"command":"ls | xargs -n 1 -P 4 rm -r"}'
+refuses "env with an assignment into rm -rf"      rm-outside Bash '{"command":"env FOO=1 rm -rf ~/dev/client-f"}'
+allows "xargs into a plain rm is not rm -r"       Bash '{"command":"ls *.log | xargs -0 rm -f"}'
+allows "nice with a niceness into rm -rf in temp" Bash '{"command":"nice -n 10 rm -rf /tmp/wf-scratch"}'
 allows "dotnet test"               Bash '{"command":"export DOTNET_ROOT=~/.dotnet && dotnet test --filter X"}'
 python3 -c 'import json;print(json.dumps({"tool_name":"Write","cwd":"/x","tool_input":{"file_path":"/x/big.txt","content":"x"*3000000}}))' > "$TEST_DIR/big.json"
 if (cd "$PROJ" && LV_UNATTENDED=1 CLAUDE_PROJECT_DIR="$PROJ" "$GUARD" < "$TEST_DIR/big.json" >/dev/null 2>&1); then

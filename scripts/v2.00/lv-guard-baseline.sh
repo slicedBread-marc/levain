@@ -70,7 +70,9 @@
 # This is a guard against a mistaken or misled agent, not a sandbox against a
 # hostile one. Rules match where a command starts (LVI-036), so prose naming a
 # command in a quoted argument is not refused. A command assembled at run time
-# (base64, variables) can still get past it. Deny rules and the provider's own scoping remain the
+# (base64, variables) can still get past it, and so can a script run by path
+# ('bash cleanup.sh'): the hook sees the command line, never the file's body
+# (a client's LVI-075). Deny rules and the provider's own scoping remain the
 # deeper layers.
 #
 # THE HOOKS (LVI-013)
@@ -552,19 +554,44 @@ def inside(path, root):
     return path == root or path.startswith(root.rstrip("/") + "/")
 
 
+# A wrapper's own options come before the command it runs, and some take a
+# value. Stripping only the wrapper's name left 'xargs -0 rm -rf --' reading
+# as a command named '-0', so an unattended worker's rm -rf over paths piped
+# into xargs ran unjudged (a client's LVI-075).
+WRAPPERS = {"sudo", "command", "nice", "xargs", "env"}
+WRAPPER_VALUE_FLAGS = {
+    "xargs": {"-n", "-I", "-P", "-L", "-s", "-d", "-E", "-a", "--max-args", "--replace",
+              "--max-procs", "--max-lines", "--delimiter", "--arg-file", "--eof"},
+    "nice": {"-n"},
+    "sudo": {"-u", "-g", "-C", "-D", "-h", "-p", "-U", "-r", "-t"},
+    "env": {"-u", "-C", "-S"},
+}
+
 for seg in SEGMENTS:
     try:
         sw = shlex.split(seg)
     except ValueError:
         sw = seg.split()
-    while sw and sw[0] in ("sudo", "command", "nice", "xargs", "env"):
-        sw = sw[1:]
+    via_xargs = False
+    while sw and os.path.basename(sw[0]) in WRAPPERS:
+        w = os.path.basename(sw.pop(0))
+        via_xargs = via_xargs or w == "xargs"
+        while sw and (sw[0].startswith("-") or (w == "env" and re.match(r"^[A-Za-z_]\w*=", sw[0]))):
+            f = sw.pop(0)
+            if f == "--":
+                break
+            if f in WRAPPER_VALUE_FLAGS.get(w, ()) and sw:
+                sw.pop(0)
     if not sw or os.path.basename(sw[0]) != "rm":
         continue
     flags = [a for a in sw[1:] if a.startswith("-") and a != "--"]
     recursive = any(("r" in f.lstrip("-").lower() and not f.startswith("--")) or f in ("--recursive",) for f in flags)
     if not recursive:
         continue
+    if via_xargs:
+        # Its targets arrive on xargs's input at run time — the same reason an
+        # unexpanded variable is refused below.
+        block("rm-outside", "rm -r on paths xargs reads from its input, which cannot be checked before it runs")
     targets = [a for a in sw[1:] if not a.startswith("-")]
     for t in targets:
         if "$" in t or "`" in t:
