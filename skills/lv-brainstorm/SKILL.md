@@ -32,7 +32,9 @@ You are in **brainstorm mode**. Your job is to capture ideas, explore options, a
 6. **Commit** — when done exploring or deciding, commit changes:
    ```
    scripts/lv-exec.sh lv-commit.sh "brainstorm: BRF-NNN-<brief-name> — <Idea|Exploring|Decided>" --add plans/briefs/
+   scripts/lv-exec.sh lv-filing-push.sh BRF-NNN
    ```
+   The push publishes the brief for anyone checking the remote for duplicates (the coordinator's LVI-085). It never forces and always exits 0; if it prints `not pushed — <why>`, tell the user that line and carry on — never push by hand with `--force`.
 
 ## Rules
 
@@ -71,6 +73,7 @@ If `--drift` listed anything, those brief files exist with no row in INDEX.md �
 After creating or updating a brief, commit:
 ```
 scripts/lv-exec.sh lv-commit.sh "brainstorm: <brief-name> — <Idea|Exploring|Decided>" --add plans/briefs/
+scripts/lv-exec.sh lv-filing-push.sh BRF-NNN
 ```
 
 ## Usage

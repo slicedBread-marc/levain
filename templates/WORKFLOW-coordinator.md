@@ -121,8 +121,10 @@ change made elsewhere that the project has to account for.
    `/lv-spec` already looks. `--source` is stamped
    `cross-project:{{project_slug}}`, so the origin is on the record.
 
-It **commits in the target but does not push.** Pushing another project's
-`develop` is that project's call. Tell the user which project needs a push.
+It **commits in the target, and the target pushes its own `develop`** right
+after — unless the target's `levain.yml` sets `filings.push: false`. A
+`not pushed — …` line on stderr is a push that did not happen: tell the user
+which project still needs one. Never push another project's `develop` yourself.
 
 It is a **broadcast, not a transaction**: each target is attempted
 independently, a skip is reported as `SKIPPED <name> <reason>`, and the run

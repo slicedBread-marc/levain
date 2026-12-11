@@ -12,7 +12,7 @@
 #   --project   <repo or app>
 #   --slug      <kebab-case>               (default: derived from the title)
 #   --description / --steps / --expected / --actual / --links / --notes  <text>
-#   --no-commit                            leave it staged for the caller
+#   --no-commit                            leave it staged for the caller (and unpushed)
 #   --lane      express|trusted|normal     (default: normal) declare the express lane —
 #                                           no human gate, if the written plan passes
 #                                           lv-lane.sh's eligibility check. `trusted`
@@ -290,6 +290,15 @@ fi
 # surge started reaches the filer on stderr.
 if $do_commit; then
   "$SELF_DIR/lv-surge.sh" --filed "${group:-$source_who}" >/dev/null || true
+fi
+
+# The filing is published as soon as it is committed (the coordinator's
+# LVI-085): a contributor's duplicate check reads the pushed develop, so a
+# filing left local is invisible to it. lv-filing-push.sh is best-effort, never
+# forces, always exits 0 and says on stderr what it did; filings.push: false in
+# levain.yml turns it off. Last, so the group's own commit rides along.
+if $do_commit; then
+  "$SELF_DIR/lv-filing-push.sh" "$bug_id" >/dev/null || true
 fi
 
 printf "BUG_ID='%s'\n" "$bug_id"

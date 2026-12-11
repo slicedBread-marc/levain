@@ -85,13 +85,21 @@ harness version files the bug the way its own version writes it, not the way
 the reporting project's version would. Nothing about this assumes both sides
 are on the same `workflow-version`.
 
-## What doesn't happen: it never pushes
+## The push is the host's own, and its own config decides it
 
-`lv-dep-bug.sh` commits in the host but does not `git push`. Pushing another
-project's `develop` is that project's call — made by a human there, or by its
-own orchestrator — not something a script acting on a dependency's behalf
-should decide. The reporting agent's job ends at telling the user a bug landed
-in `<host>` at a given path and still needs a push from over there.
+`lv-dep-bug.sh` itself never runs `git push`. The host's own `lv-bug-new.sh`
+does, right after its commit, through the host's own `lv-filing-push.sh` (the
+coordinator's LVI-085): every filing in a project — local, dependent or
+coordinator — pushes that project's `develop` to its upstream, so the remote
+always shows current tickets for a contributor's duplicate check. Whether it
+happens is the host's call, made in the host's `levain.yml`: `filings.push:
+false` turns it off, and a `develop` with no upstream is left alone. It is
+best-effort and never forced; a refusal is one `not pushed — …` line on stderr,
+and the filing stays committed. Relay that line to the user when it appears.
+
+Before 16.46.0 a filing was committed and never pushed, and every session asked
+the operator whether to push — a filing nobody remembered to push was invisible
+to anyone reading the remote.
 
 ## Filing is the terminal action for the reporting session
 
@@ -257,9 +265,10 @@ For each target dependent, `lv-dep-notify.sh`:
 4. Runs `scripts/lv-exec.sh lv-bug-new.sh` there, with
    `--source cross-project:<notifying-slug>` and `--kind notice`.
 
-Same as `lv-dep-bug.sh`: it commits in each dependent but does **not**
-push — that's each dependent's own call, made by a human or its own
-orchestrator over there, not by a script filing on this project's behalf.
+Same as `lv-dep-bug.sh`: this script never pushes; each dependent's own
+`lv-bug-new.sh` pushes its `develop` after the commit, unless that dependent's
+`levain.yml` sets `filings.push: false` — see [The push is the host's
+own](#the-push-is-the-hosts-own-and-its-own-config-decides-it).
 
 ### It's a broadcast, not an all-or-nothing call
 
@@ -286,7 +295,7 @@ and takes `--kind request` — a coordinator is asking for work, not announcing 
 change it already shipped. Everything else holds unchanged: the target's own
 `lv-bug-new.sh` allocates the ID, the report lands in the target's own
 `bugs/open/`, the target's branch is read and never written, the filing is
-committed but not pushed, and **filing is the terminal action** — the section
+committed and pushed by the target's own config, and **filing is the terminal action** — the section
 above applies to a coordinator with more force than to anyone, since it has no
 standing in any of those pipelines at all.
 

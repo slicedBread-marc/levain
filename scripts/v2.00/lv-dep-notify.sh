@@ -354,7 +354,9 @@ for i in "${!target_names[@]}"; do
   fi
 
   echo "NOTIFIED $name $BUG_ID $path $BUG_DIR"
-  echo "$BUG_ID filed in $name → $path/$BUG_DIR (not pushed — that project's own push)" >&2
+  # Pushed (or not, and why) by the target's own lv-bug-new.sh, whose stderr is
+  # above this line: the coordinator's LVI-085.
+  echo "$BUG_ID filed in $name → $path/$BUG_DIR" >&2
   notified=$((notified + 1))
 done
 

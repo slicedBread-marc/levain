@@ -151,7 +151,8 @@ files a `bug`, and one relaying an upstream change files a `notice`.
 Everything else is unchanged from `docs/cross-project-reports.md` §
 *Notifying dependents of a change*: the target's branch is read and never
 written, a target not on `develop` is skipped rather than displaced, the filing
-commits in the target but does **not** push, and the run exits 0 once every
+commits in the target and the target's own `lv-bug-new.sh` pushes it (unless
+its `filings.push` is off), and the run exits 0 once every
 target has been attempted. Read the `SKIPPED` lines and tell the user which
 targets did not land — nothing retries them.
 

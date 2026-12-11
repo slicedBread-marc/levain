@@ -79,7 +79,9 @@ scripts/lv-exec.sh lv-dep-bug.sh --host <name> "<title>" \
 `dependencies:`. The report is filed through **that project's own**
 `lv-bug-new.sh`, allocated by **its own** counter, landing in **its own**
 `bugs/open/` — picked up by its own `/lv-spec` like any bug filed there by
-hand. It commits there but does not push; that push is the dependency's call.
+hand. It commits there, and the dependency's own `lv-bug-new.sh` pushes its
+`develop` unless its `filings.push` is off. Any filing here is pushed the same
+way (`lv-filing-push.sh`).
 See [`docs/cross-project-reports.md`](docs/cross-project-reports.md) in the
 Levain library for the full convention.
 

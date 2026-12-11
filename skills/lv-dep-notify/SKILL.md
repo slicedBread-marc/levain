@@ -133,9 +133,11 @@ standing in the target's pipeline beyond the moment the report lands.
    error, and no retry is needed from here).
 
 4. **Tell the user what's NOT done yet.** Each notice is filed and committed in the dependent's
-   own checkout but **not pushed** — same as `lv-dep-bug.sh`. Pushing another project's `develop`
-   is that project's own call. Say so plainly: "Filed in client-e at
-   `bugs/open/BUG-041-...`, still needs a push from over there."
+   own checkout, and that dependent's own `lv-bug-new.sh` pushes its `develop` right after
+   (`lv-filing-push.sh`, the coordinator's LVI-085). A `not pushed — <why>` line on stderr means
+   it did not: the dependent sets `filings.push: false`, its `develop` has no upstream, or its
+   remote refused. Relay that line: "Filed in client-e at `bugs/open/BUG-041-...`, not pushed —
+   <why>." **Never push another project's `develop` yourself, and never with `--force`.**
 
 ## Filing is the terminal action for this session, same as the inbound direction
 
