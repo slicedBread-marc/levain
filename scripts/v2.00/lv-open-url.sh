@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # lv-open-url.sh [--as <account>] [--fresh] [--dry-run] <url>
+# lv-open-url.sh --close-all [--dry-run]
 #
 # Opens a URL for the human in their browser, so an attended /lv-accept hands
 # over a window instead of a link to copy. With --as, the window is already
@@ -35,8 +36,19 @@
 #
 # Never opens anything under LV_UNATTENDED=1: there is nobody to look at it.
 #
+# --close-all closes every browser this project's profiles are open in (any
+# process whose command line names --user-data-dir under
+# $TMPDIR/lv-browser/<project_slug>/), and opens nothing. /lv-accept and an
+# attended /lv-test call it on every exit, so no window outlives the session
+# that opened it. Nothing closed them before: `open -na` starts a new browser
+# per profile, only --fresh on the same profile ever killed one, and a client
+# found three windowless Chromes with their helpers still running hours after
+# testing ended (a client's LVI-059). Other projects' profiles are left alone.
+# Runs under LV_UNATTENDED=1 too: closing needs nobody to look. Prints
+# CLOSED=<n>.
+#
 # Prints OPENED=<url> for each URL opened and SIGN_IN_AS=<account> with --as.
-# Exit 0 when opened (or skipped unattended), 2 on usage.
+# Exit 0 when opened (or skipped unattended) or closed, 2 on usage.
 
 set -euo pipefail
 
@@ -46,6 +58,7 @@ source "$(dirname "$0")/lv-orch-lib.sh"
 account=""
 fresh=false
 dry=false
+close_all=false
 url=""
 
 while [ $# -gt 0 ]; do
@@ -53,12 +66,39 @@ while [ $# -gt 0 ]; do
     --as) [ $# -ge 2 ] || { echo "--as needs an account" >&2; exit 2; }; account="$2"; shift 2 ;;
     --fresh) fresh=true; shift ;;
     --dry-run) dry=true; shift ;;
+    --close-all) close_all=true; shift ;;
     -*) echo "Unknown option: $1" >&2; exit 2 ;;
     *) [ -z "$url" ] || { echo "One URL only" >&2; exit 2; }; url="$1"; shift ;;
   esac
 done
 
-[ -n "$url" ] || { echo "Usage: $0 [--as <account>] [--fresh] [--dry-run] <url>" >&2; exit 2; }
+if $close_all; then
+  { [ -z "$url" ] && [ -z "$account" ] && ! $fresh; } || { echo "--close-all takes no URL, --as or --fresh" >&2; exit 2; }
+  slug=$(wf_cfg project_slug "$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")")
+  root="${TMPDIR:-/tmp}"
+  root="${root%/}/lv-browser/$slug/"
+  # pgrep takes an extended regex; the path is a literal.
+  pat="--user-data-dir=$(printf '%s' "$root" | sed 's/[][\\.^$*+?(){}|]/\\&/g')"
+  pids=$(pgrep -f -- "$pat" 2>/dev/null | grep -vx "$$" || true)
+  n=$(printf '%s\n' $pids | grep -c . || true)
+  if [ -n "$pids" ]; then
+    if $dry; then
+      printf 'RUN: kill %s\n' $pids
+    else
+      kill $pids 2>/dev/null || true
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        pgrep -f -- "$pat" >/dev/null 2>&1 || break
+        sleep 0.5
+      done
+      left=$(pgrep -f -- "$pat" 2>/dev/null || true)
+      [ -z "$left" ] || kill -9 $left 2>/dev/null || true
+    fi
+  fi
+  echo "CLOSED=$n"
+  exit 0
+fi
+
+[ -n "$url" ] || { echo "Usage: $0 [--as <account>] [--fresh] [--dry-run] <url> | --close-all" >&2; exit 2; }
 
 if [ "${LV_UNATTENDED:-}" = "1" ]; then
   echo "lv-open-url: unattended — not opening $url" >&2

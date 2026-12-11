@@ -8,6 +8,7 @@
 #   3. A template with {return} opens once, with the target encoded into it.
 #   4. --as with no template opens the target and names the account.
 #   5. --fresh empties the profile; LV_UNATTENDED=1 opens nothing.
+#   6. --close-all closes this project's profiles' browsers, and no others.
 #
 # Usage: ./tests/open-url.sh
 # Exit 0 if all pass, 1 on any failure.
@@ -27,6 +28,10 @@ ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad() { echo "  ✗ $1"; [ $# -gt 1 ] && echo "      $2"; FAIL=$((FAIL + 1)); }
 assert_has() { if printf '%s' "$3" | grep -qF -- "$2"; then ok "$1"; else bad "$1" "no [$2] in: $(printf '%s' "$3" | head -c 600)"; fi; }
 assert_not() { if printf '%s' "$3" | grep -qF -- "$2"; then bad "$1" "unexpected [$2]"; else ok "$1"; fi; }
+
+# A worker runs this under LV_UNATTENDED=1, which opens nothing: every
+# opening assertion below would fail for the environment, not the script.
+unset LV_UNATTENDED
 
 TEST_DIR=$(mktemp -d)
 CLIENT="$TEST_DIR/client"
@@ -79,6 +84,28 @@ assert_has "--fresh empties the profile" "rm -rf $TMPDIR/lv-browser/open-test/a@
 out=$(LV_UNATTENDED=1 "$S/lv-open-url.sh" --dry-run http://localhost:8091/ 2>&1)
 assert_not "unattended opens nothing" "OPENED=" "$out"
 assert_has "and says so" "unattended — not opening" "$out"
+
+echo "6. --close-all (a client's LVI-059)"
+# Stand-ins for browsers: processes whose command line names a profile.
+# Ours (two accounts) must close; another project's profile must not.
+mkdir -p "$TMPDIR/lv-browser/open-test" "$TMPDIR/lv-browser/other"
+bash -c 'sleep 60; :' x "--user-data-dir=$TMPDIR/lv-browser/open-test/guest" & p1=$!; disown
+bash -c 'sleep 60; :' x "--user-data-dir=$TMPDIR/lv-browser/open-test/a@b.test" & p2=$!; disown
+bash -c 'sleep 60; :' x "--user-data-dir=$TMPDIR/lv-browser/other/guest" & p3=$!; disown
+sleep 0.3
+out=$("$S/lv-open-url.sh" --close-all --dry-run 2>&1)
+assert_has "--dry-run names what it would kill" "RUN: kill" "$out"
+if kill -0 "$p1" 2>/dev/null; then ok "--dry-run kills nothing"; else bad "--dry-run kills nothing"; fi
+out=$(LV_UNATTENDED=1 "$S/lv-open-url.sh" --close-all 2>&1)
+assert_has "closes both of this project's browsers, unattended too" "CLOSED=2" "$out"
+sleep 0.2
+if kill -0 "$p1" 2>/dev/null || kill -0 "$p2" 2>/dev/null; then bad "this project's profiles are closed"; else ok "this project's profiles are closed"; fi
+if kill -0 "$p3" 2>/dev/null; then ok "another project's profile is left alone"; else bad "another project's profile is left alone"; fi
+kill "$p3" 2>/dev/null; wait 2>/dev/null
+out=$("$S/lv-open-url.sh" --close-all 2>&1)
+assert_has "nothing open: CLOSED=0, exit 0" "CLOSED=0" "$out"
+out=$("$S/lv-open-url.sh" --close-all http://localhost:8091/ 2>&1); rc=$?
+if [ "$rc" = "2" ]; then ok "--close-all with a URL is usage, exit 2"; else bad "--close-all with a URL is usage, exit 2" "rc=$rc $out"; fi
 
 echo
 echo "open-url: $PASS passed, $FAIL failed"

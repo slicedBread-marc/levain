@@ -145,6 +145,12 @@ The tick is load-bearing, the same as a cosmetic failure's. `lv-manual-gate.sh` 
 
 ## Exit
 
+**Close the windows on every exit** — all passed, findings, or early abort — right after the container's teardown, from the worktree:
+```bash
+../../scripts/lv-exec.sh lv-open-url.sh --close-all
+```
+Each `lv-open-url.sh` started a browser for its account's profile, and nothing else ever closes one. A client found three still running hours after an acceptance ended (a client's LVI-059). It closes only this project's test profiles, never the human's own browser.
+
 **Save first, every time.** Write `test-progress.md` per [Saving test progress](../lv-test/SKILL.md#saving-test-progress): start from the file that is there, keep every row you did not walk, and write each walked row against this build (`$BUILD`). Copy the criterion text from `plan.md`. A paraphrase matches nothing in the gate script, which then counts the criterion as open.
 
 ### All walked criteria passed (or were settled by a tick)
@@ -160,6 +166,7 @@ scripts/lv-exec.sh lv-registry-update.sh PLN-NNN accept testing \
 scripts/lv-exec.sh lv-gate-close.sh PLN-NNN "accepted by a human on <sha>: <one line of what they judged>" --only manual-test
 scripts/lv-exec.sh lv-unclaim.sh PLN-NNN-<slug>
 ../../scripts/lv-exec.sh lv-docker-down.sh PLN-NNN-<slug>    # from the worktree
+../../scripts/lv-exec.sh lv-open-url.sh --close-all          # from the worktree
 ```
 
 The `--add` is what makes the hand-back work. An unattended `/lv-test` counts a `#### Manual` PASS only from the **committed** file (LVI-033). So an uncommitted human PASS sends the plan back to `accept`, and the human is asked the same question twice.
@@ -180,7 +187,7 @@ Write them to `plans/PLN-NNN-<slug>/findings.md`:
 - [ ] **Behavior**: <what the human saw> (criterion N)
 - [ ] **Design**: <what they want instead> ← ESCALATED
 ```
-Tear down the container from the worktree, then, from the project root:
+Tear down the container and close the windows from the worktree, then, from the project root:
 ```bash
 route=$(scripts/lv-exec.sh lv-findings-route.sh plans/PLN-NNN-<slug>)   # picks the message only
 scripts/lv-exec.sh lv-registry-update.sh PLN-NNN accept draft \
@@ -197,7 +204,7 @@ The human stops partway. Save `test-progress.md` (skip this if nothing was walke
 ```bash
 scripts/lv-exec.sh lv-commit.sh "accept(PLN-NNN-<slug>): partial acceptance saved" --add plans/PLN-NNN-<slug>/test-progress.md
 ```
-Tear down the container, then `lv-unclaim.sh`. **Leave the plan in `accept` and the gate open.** Both are true: a human is still owed, and the queue should keep showing it.
+Tear down the container, close the windows, then `lv-unclaim.sh`. **Leave the plan in `accept` and the gate open.** Both are true: a human is still owed, and the queue should keep showing it.
 
 ### Order, and why
 

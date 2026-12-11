@@ -1202,6 +1202,8 @@ Always destroy the container before leaving the worktree — on pass, fail, or e
 ```
 If you hit an error and need to stop early, **destroy the container first** before routing back or displaying the error.
 
+**Attended, close the windows you opened with it.** If this session opened the app with `lv-open-url.sh`, run `../../scripts/lv-exec.sh lv-open-url.sh --close-all` right after the teardown, on every exit. Each `open -na` started a browser that nothing else ever closes, and a client found three of them still running hours after testing ended (a client's LVI-059). It closes only this project's test profiles, never the human's own browser.
+
 **Unless it is not yours.** One exception, and it is the whole reason the claim check in [Unattended mode](#unattended-mode) step 0 exists: a container belongs to the session that started it. If you stood down because another session holds the claim, leave everything running — that app on `localhost:$FEATURE_PORT` is what a human is looking at.
 
 ## Bug reference model
