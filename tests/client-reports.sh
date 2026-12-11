@@ -3883,6 +3883,49 @@ assert_eq "re-running commits the write it protected" "a write that must not be 
 rm -rf fakebin
 
 # ═══════════════════════════════════════════════════════════════════════
+section "A path swept into a concurrent lv-stash is not 'skipped' (a client's LVI-051)"
+
+# lv-spec moved a new plan folder into plans/ and called lv-commit.sh in the
+# same Bash call; a concurrent /lv-test's `lv-stash.sh push merge` had taken
+# the whole develop tree, folder included, so the commit printed "(does not
+# exist)" and exited 0. The pop brought it back untracked moments later.
+cd "$TEST_DIR/main" || exit 1
+mkdir -p plans/PLN-952-swept
+printf 'plan\n' > plans/PLN-952-swept/plan.md
+"$SCRIPT_DIR/lv-stash.sh" push lvi051 >/dev/null 2>&1
+assert_eq "the stash took the untracked folder" "false" \
+  "$([ -e plans/PLN-952-swept ] && echo true || echo false)"
+
+out=$(LV_COMMIT_STASH_WAIT=0 "$SCRIPT_DIR/lv-commit.sh" "spec(PLN-952-swept): plan drafted" \
+  --add plans/PLN-952-swept/ 2>&1)
+rc=$?
+assert_eq "a folder held in a live stash fails the commit" "1" "$rc"
+assert_eq "and is not reported as nothing to commit" "false" \
+  "$(printf '%s' "$out" | grep -q 'nothing to commit for the given paths' && echo true || echo false)"
+assert_eq "it names the stash holding it" "true" \
+  "$(printf '%s' "$out" | grep -q 'lvi051' && echo true || echo false)"
+
+# The normal shape: the pop lands while the commit waits, and the commit then
+# carries the folder.
+( sleep 2; "$SCRIPT_DIR/lv-stash.sh" pop lvi051 >/dev/null 2>&1 ) &
+pop_pid=$!
+out=$(LV_COMMIT_STASH_WAIT=20 "$SCRIPT_DIR/lv-commit.sh" "spec(PLN-952-swept): plan drafted" \
+  --add plans/PLN-952-swept/ 2>&1)
+rc=$?
+wait "$pop_pid" 2>/dev/null
+assert_eq "waiting out the pop commits the folder" "0" "$rc"
+assert_eq "the plan is in history" "plan" "$(git show HEAD:plans/PLN-952-swept/plan.md 2>/dev/null)"
+
+# A live stash that does not hold the path changes nothing for an optional one.
+printf 'other\n' > lvi051-other.txt
+"$SCRIPT_DIR/lv-stash.sh" push lvi051b >/dev/null 2>&1
+out=$(LV_COMMIT_STASH_WAIT=0 "$SCRIPT_DIR/lv-commit.sh" "nothing" --add plans/never-made.md 2>&1)
+rc=$?
+assert_eq "an unrelated stash leaves a never-created path a skip" "0" "$rc"
+"$SCRIPT_DIR/lv-stash.sh" pop lvi051b >/dev/null 2>&1
+rm -f lvi051-other.txt
+
+# ═══════════════════════════════════════════════════════════════════════
 section "A finding is a block, not a physical line (client-a WFI-142)"
 
 # A verify agent wrote PLN-060's one finding as a hard-wrapped paragraph — 25

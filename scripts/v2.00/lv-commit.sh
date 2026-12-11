@@ -83,6 +83,11 @@ source "$(dirname "$0")/lv-lock.sh"
 # shellcheck source=lv-orch-lib.sh
 source "$(dirname "$0")/lv-orch-lib.sh"
 
+# Kept whole for the one re-run below: a path swept into a concurrent
+# lv-stash.sh push is committed by running this script again once it is back.
+orig_args=("$@")
+orig_pwd="$PWD"
+
 message="${1:-}"
 shift || true
 
@@ -387,6 +392,73 @@ if [ "${#paths[@]}" -gt 0 ]; then
     echo "           in the working tree and nothing has been lost yet." >&2
     exit 1
   fi
+fi
+
+# Nothing staged and nothing dirty — and still possibly not "nothing to do".
+#
+# a client's LVI-051: lv-spec's step 5a ran `mv … plans/PLN-223-…/ &&
+# lv-commit.sh --add plans/PLN-223-…/`, and this script printed "nothing to
+# commit … (does not exist)" and exited 0. Seconds later the folder was back,
+# untracked, and the same command committed three paths. In between, a
+# concurrent /lv-test had run `lv-stash.sh push merge` on the shared develop
+# checkout — `git stash push --include-untracked` — merged, and popped. For
+# that window the whole working tree, the just-moved plan folder included, sat
+# in a stash, and both checks above see a stash's contents as absent: not
+# staged, not dirty, not there.
+#
+# lv-stash.sh records every stash it holds as .git/wf-stash-<label>, so the
+# work it took is findable: a requested path that a live lv-stash entry holds
+# was written and then swept, and "skipped" would lose it. Wait for the pop
+# (the marker goes when it lands), then run this commit again, once. A stash
+# that never comes back — an lv-test that died between push and pop — fails
+# loudly, naming it, which is the state the work is really in.
+stash_holding() {
+  local gd m sha p held=""
+  gd=$(git rev-parse --git-dir 2>/dev/null) || return 0
+  for m in "$gd"/wf-stash-*; do
+    [ -f "$m" ] || continue
+    sha=$(tr -d '[:space:]' < "$m" 2>/dev/null || true)
+    [ -n "$sha" ] || continue
+    git cat-file -e "$sha^{commit}" 2>/dev/null || continue
+    for p in "${paths[@]+"${paths[@]}"}"; do
+      # Tracked changes: the stash commit against its base. Untracked files:
+      # the third parent, present only when --include-untracked saved some.
+      if [ -n "$(git diff --name-only --no-renames "$sha^1" "$sha" -- "$p" 2>/dev/null)" ] \
+         || { git rev-parse -q --verify "$sha^3" >/dev/null 2>&1 \
+              && [ -n "$(git ls-tree -r --name-only "$sha^3" -- "$p" 2>/dev/null)" ]; }; then
+        held="$held$m $p"$'\n'
+      fi
+    done
+  done
+  printf '%s' "$held"
+}
+
+held=$(stash_holding)
+if [ -n "$held" ]; then
+  wait_max="${LV_COMMIT_STASH_WAIT:-90}"
+  if [ -z "${LV_COMMIT_STASH_RETRIED:-}" ]; then
+    # Not while holding the commit lock: the stash's owner commits its own
+    # restored work through this script right after its pop.
+    wf_lock_release commit
+    echo "lv-commit: a concurrent lv-stash.sh push holds these paths — waiting up to ${wait_max}s for its pop:" >&2
+    printf '%s' "$held" | sed 's|^.*/wf-stash-|           stash |' >&2
+    waited=0
+    while [ -n "$held" ] && [ "$waited" -lt "$wait_max" ]; do
+      sleep 1
+      waited=$((waited + 1))
+      held=$(stash_holding)
+    done
+    if [ -z "$held" ]; then
+      cd "$orig_pwd"
+      LV_COMMIT_STASH_RETRIED=1 exec "$0" "${orig_args[@]}"
+    fi
+  fi
+  echo "lv-commit: nothing is staged, and these paths are held in an unrestored lv-stash entry:" >&2
+  printf '%s' "$held" | sed 's|^\(.*\)/wf-stash-\([^ ]*\) |           \2 (\1/wf-stash-\2): |' >&2
+  echo "           Your write was swept into another run's stash, not lost — and NOT committed." >&2
+  echo "           It returns when that run pops it (lv-stash.sh pop <label>); re-run this" >&2
+  echo "           commit then. Do not recreate the files: the pop would conflict." >&2
+  exit 1
 fi
 
 if [ "$allow_empty" != "true" ]; then
