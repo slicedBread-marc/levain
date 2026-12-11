@@ -38,6 +38,7 @@ for questions.** While `wf_prelaunch` holds:
   passes `--floor "<why>"` when a human must decide anyway: money, secrets,
   destroyed data, real people. More than `selfAnswerMaxPerDay` (default 3) on
   one artifact and gate in a day parks for a human, because that is a loop.
+  A surge (`lv-surge.sh`, docs/orchestrator.md) doubles the cap until it lapses.
 - `manual-test` does not gate: `lv-manual-gate.sh` answers `GATE=false` with
   `PRELAUNCH=true`, and `/lv-test` moves the open eyes criteria to the plan's
   post-ship checklist (`lv-lane.sh answer <PLN> manual-test`). A

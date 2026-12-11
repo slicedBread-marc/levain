@@ -10,6 +10,7 @@
 #   lv-rack.sh --dormant         list every project, on or dormant
 #   lv-rack.sh --sleep <name>    make a project dormant: no column, no scan
 #   lv-rack.sh --wake <name>     put a dormant project back on the board
+#   lv-rack.sh --surge <name|all> [--for 24h|--off]   double a project's caps for a while (`u` live, LVI-080)
 #   lv-rack.sh --services        every project's services: state, checkout, how long up
 #   lv-rack.sh --hosts           the hosts the owner runs things on, from the hosts hook (`h` live)
 #   lv-rack.sh --deps            who depends on whom, and edges only one side declares (`g` live)
@@ -377,6 +378,8 @@ has_harness() { hx_resolve "$1" lv-exec.sh; }
 
 mode=""
 mode_arg=""
+# lv-surge.sh's own flags, passed through by --surge (--for, --off).
+surge_args=()
 watch_mode=false
 watch_secs=60
 plain=false
@@ -387,7 +390,7 @@ include_dormant=false
 # portfolio and a resize is picked up on the next refresh.
 MAX_COLS=4
 
-usage() { sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
+usage() { sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -409,6 +412,13 @@ while [ $# -gt 0 ]; do
     --sleep|--wake)
       [ -n "${2:-}" ] || { echo "lv-rack: $1 needs a project name" >&2; usage 1; }
       mode="${1#--}"; mode_arg="$2"; shift 2 ;;
+    --surge)
+      [ -n "${2:-}" ] || { echo "lv-rack: --surge needs a project name, or all" >&2; usage 1; }
+      mode="surge"; mode_arg="$2"; shift 2 ;;
+    --for)
+      [ -n "${2:-}" ] || { echo "lv-rack: --for needs a duration, e.g. 24h" >&2; usage 1; }
+      surge_args+=(--for "$2"); shift 2 ;;
+    --off) surge_args+=(--off); shift ;;
     -h|--help) usage 0 ;;
     *) echo "lv-rack: unknown argument '$1'" >&2; usage 1 ;;
   esac
@@ -1869,7 +1879,7 @@ render_text() {
       local c="$DIM"
       [ "${statuses[$i]}" = "ok" ] && c="${col_age[$i]}"
       sel_cell "$label" "$i" && c="${c}${REV}"
-      if [ "$label" = daemon ] && [ "$val" = cooking ] && [ "${statuses[$i]}" = "ok" ]; then
+      if [ "$label" = daemon ] && [ "${val% x2}" = cooking ] && [ "${statuses[$i]}" = "ok" ]; then
         local ra="$B"; sel_cell "$label" "$i" && ra="${ra}${REV}"
         rainbow_cell "$cw" "$val" "$ra"
       else
@@ -1896,6 +1906,10 @@ render_text() {
                  f_daemon_disp[$i]="cooking"; else f_daemon_disp[$i]="idle"; fi ;;
       *)       f_daemon_disp[$i]="${f_daemon[$i]}" ;;
     esac
+    # A surge in force doubles that daemon's caps (LVI-080): the cell says so
+    # ("cooking x2", ASCII so the cell's width arithmetic holds), and the
+    # action menu says until when.
+    surge_until_of "$i" >/dev/null && f_daemon_disp[$i]="${f_daemon_disp[$i]} x2"
   done
   row "daemon" f_daemon_disp
 
@@ -2580,7 +2594,7 @@ render_frame() {
     # The legend is the three shades themselves, drawn in the shades they
     # name: "fresh → aging → stale" spelled out in white, grey and dark grey
     # explains the tint in less space than a sentence about it would.
-    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, g deps, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
+    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, g deps, u surge, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
       "$DIM" "$watch_secs" \
       "$AGE0" "$R" "$AGE1" "$R" "$AGE2" "$R" "$DIM" \
       "$([ "${f_daemon[$sel_idx]}" = "running" ] && echo "stops" || echo "starts")" \
@@ -3394,8 +3408,10 @@ project_menu() {
     fi
 
     actions[0]="$([ "${f_daemon[$i]}" = "running" ] && echo "stop daemon" || echo "start daemon")"
-    printf '  daemon: %s   running: %s   gates: %s\n\n' \
-      "${f_daemon[$i]}" "${f_running[$i]}" "${f_gates[$i]}"
+    local su=""
+    su=$(surge_until_of "$i") && su="   surge: x2 until $(date -r "$su" "+%a %H:%M" 2>/dev/null || date -d "@$su" "+%a %H:%M") (u ends it)" || su="   (u surge)"
+    printf '  daemon: %s   running: %s   gates: %s%s\n\n' \
+      "${f_daemon[$i]}" "${f_running[$i]}" "${f_gates[$i]}" "$su"
     local a
     for a in "${!actions[@]}"; do
       if [ "$a" -eq "$sub" ]; then
@@ -3437,6 +3453,7 @@ project_menu() {
       # them — this IS the action menu — so it falls through to nothing rather
       # than opening a second copy of itself.
       d|D) pm_action "$i" 0; printf '\n  (press any key to continue) '; read_key key ;;
+      u)   surge_toggle "$i"; printf '\n  (press any key to continue) '; read_key key ;;
       s|S) pm_action "$i" 6; printf '\n  (press any key to continue) '; read_key key ;;
       R)   pm_action "$i" 7; printf '\n  (press any key to continue) '; read_key key ;;
       g)   pm_action "$i" 10; printf '\n  (press any key to continue) '; read_key key ;;
@@ -3777,6 +3794,38 @@ each_project() {
 # dormant ones, except a dormant project whose daemon is live (always on) and
 # everything under --include-dormant. collect() and the background refresh both read this,
 # so the hide is one rule, not two loops that can drift.
+# surge_project <path> [lv-surge.sh args] — start (or with --off end) a surge
+# in that project, through its own harness (the coordinator's LVI-080).
+surge_project() {
+  local p="$1"; shift
+  if ! has_harness "$p"; then
+    printf '  %s: no harness — skipped\n' "$(basename "$p")"; return 1
+  fi
+  printf '  %s: ' "$(basename "$p")"
+  (cd "$p" && hx lv-surge.sh --by "operator (rack)" "$@" 2>&1) | sed 's/^lv-surge: //'
+  return "${PIPESTATUS[0]}"
+}
+
+# surge_until_of <index> — the epoch that project's surge lapses at, from its
+# `lv-tray.sh --fields` line; fails when none is in force (or it has lapsed
+# since the line was collected). An older client emits no key: no surge.
+surge_until_of() {
+  local u
+  u=$(printf '%s' "${f_tray[$1]:-}" | tr '\t' '\n' | sed -n 's/^surge=//p' | head -1)
+  [[ "$u" =~ ^[0-9]+$ ]] && [ "$u" -gt "$(date +%s)" ] || return 1
+  printf '%s' "$u"
+}
+
+# surge_toggle <index> — the board's `u`: start a 24h surge in the highlighted
+# project, or end the one in force.
+surge_toggle() {
+  local i="$1"
+  printf '\033[2J\033[H%s%s%s  %s%s%s\n\n' "$B" "${names[$i]}" "$R" "$DIM" "${paths[$i]}" "$R"
+  if surge_until_of "$i" >/dev/null; then surge_project "${paths[$i]}" --off
+  else surge_project "${paths[$i]}"; fi
+  refresh_one "$i"
+}
+
 scan_projects() {
   local p
   while IFS= read -r p; do
@@ -4645,6 +4694,17 @@ case "$mode" in
   deps)         dp_collect; dp_table; exit $? ;;
   collect)      collector_main; exit $? ;;
   decide)       refresh_library_count; decide_list; exit 0 ;;
+  surge)
+    if [ "$mode_arg" = all ]; then
+      rc=0
+      while IFS= read -r target; do
+        [ -n "$target" ] || continue
+        surge_project "$target" ${surge_args[@]+"${surge_args[@]}"} || rc=1
+      done <<< "$(scan_projects)"
+      exit "$rc"
+    fi
+    target=$(resolve_project "$mode_arg") || { echo "lv-rack: '$mode_arg' is not in the project registry" >&2; exit 1; }
+    surge_project "$target" ${surge_args[@]+"${surge_args[@]}"}; exit $? ;;
   sleep|wake)
     target=$(resolve_project "$mode_arg") || { echo "lv-rack: '$mode_arg' is not in the project registry" >&2; exit 1; }
     if [ "$mode" = sleep ]; then set_dormant "$target" on; else set_dormant "$target" off; fi
@@ -4845,6 +4905,13 @@ if $watch_mode; then
       h|H)                              # the hosts the owner runs things on, and their actions
         printf '\033[?25h'
         hosts_screen
+        resume_board
+        age_sig=$(age_signature)
+        ;;
+      u)                                # surge the highlighted project, or end its surge (LVI-080)
+        printf '\033[?25h'
+        surge_toggle "$sel_idx"
+        printf '\n  (press any key to continue) '; read_key key
         resume_board
         age_sig=$(age_signature)
         ;;

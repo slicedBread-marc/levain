@@ -529,6 +529,34 @@ Acquiring exports `LV_LOCK_HELD_<NAME>`, so a child process taking the same lock
 is a no-op rather than a deadlock. Stale locks are reclaimed when the owning PID
 is dead or after `LV_LOCK_TTL` seconds.
 
+### Surge: more throughput for a while (the coordinator's LVI-080)
+
+A burst of filings, such as a vision session filing into several projects at
+once, drains one spec at a time at the default caps and parks on
+`selfAnswerMaxPerDay`. A **surge** doubles every role's `max_concurrent` (spec
+1→2, implement 2→4, and so on) and `projectProfile.selfAnswerMaxPerDay` (3→6)
+for a fixed time, then **lapses by itself**. An unattended pipeline is never
+left running hot because nobody turned it off.
+
+| Started by | For |
+|-|-|
+| `lv-surge.sh [--for 36h]` in the project | 24h by default |
+| `lv-rack.sh --surge <name\|all> [--for …]`, or `u` on the board | 24h by default |
+| Five filings from one batch (the same intake group, or else the same `--source`) within an hour, seen by `lv-bug-new.sh` | 12h |
+
+The hard maximum is 72h: a longer `--for` is refused, and a hand-edited state
+file is clamped to it. Starting a surge never shortens the one in force.
+`lv-surge.sh --off` ends it, and `--show` reports it. `/lv-tray` prints a
+`SURGE` line with the end time, its `--fields` carry `surge=<epoch>`, and the
+rack's daemon cell reads `cooking x2`. Every start and end is a line in
+`events.log`.
+
+The daemon reads the state on every sweep, so it needs no restart. Nothing
+else loosens. The release and deploy singletons, the hourly spawn budget, the
+circuit breakers (`stuck`, `spec-stuck`), floor gates, the permission baseline
+and the promotion gates all read none of this. The self-answer cap is a loop
+detector, so it is raised and never lifted: a real loop still parks.
+
 ## Driving one item
 
 The hook for an agent in another repo. Accepts a bug, brief, or plan — the shared

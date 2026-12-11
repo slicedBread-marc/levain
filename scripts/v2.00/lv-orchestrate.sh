@@ -132,9 +132,17 @@ cfg_test_mode=$(wf_test_mode)
 # the only place role names are enumerated, so adding a role means adding one
 # read instead of a read AND a matching case line that silently returns empty
 # if it's missed.
+#
+# A surge (lv-surge.sh, the coordinator's LVI-080) doubles the five knob roles,
+# read here on every call rather than once at start, so a daemon that never
+# exits takes a surge up on its next sweep and drops it when it lapses.
+# release/deploy are singletons by construction and are never surged.
 max_concurrent() {
   local var="cfg_cap_$1"
-  printf '%s' "${!var:-}"
+  case "$1" in
+    release|deploy) printf '%s' "${!var:-}" ;;
+    *)              wf_surge_cap "${!var:-}" ;;
+  esac
 }
 
 require_enabled() {

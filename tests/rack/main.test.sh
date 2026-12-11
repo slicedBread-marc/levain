@@ -147,9 +147,9 @@ compute_shown() { :; }; render_frame() { :; }
 resume_board > /dev/null
 flag "the board clears the flag" "$to_main" false
 
-# 9. The board's legend lists z, v, h and g.
-grep -q "z on/dormant, v services, h hosts, g deps, c/C claude here/coordinator, W heal, X restart, , settings, q quit" "$BOARD" && ok "the board legend lists z, v, h and g" \
-  || bad "the board legend lists z, v, h and g"
+# 9. The board's legend lists z, v, h, g and u.
+grep -q "z on/dormant, v services, h hosts, g deps, u surge, c/C claude here/coordinator, W heal, X restart, , settings, q quit" "$BOARD" && ok "the board legend lists z, v, h, g and u" \
+  || bad "the board legend lists z, v, h, g and u"
 
 [ "$fails" -eq 0 ] && { echo "all passed"; exit 0; }
 echo "$fails failed"; exit 1

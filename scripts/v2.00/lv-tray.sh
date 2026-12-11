@@ -809,14 +809,14 @@ render() {
     [ "$release_field" -lt 0 ] 2>/dev/null && release_field="-"
     local deploy_field="$deploy_pending"
     [ "$deploy_field" -lt 0 ] 2>/dev/null && deploy_field="-"
-    printf 'daemon=%s\tenabled=%s\tspawns=%s/%s\trunning=%s\tgates=%s\tgates_stuck=%s\tgates_blocked=%s\tdraft=%s\tready=%s\tactive=%s\tverify=%s\ttesting=%s\tcomplete=%s\trolled_back=%s\tabandoned=%s\tregistry=%s\tattn=%s\trelease_pending=%s\tdeploy_pending=%s\tbrainstorms=%s\tbrainstorms_drift=%s\taccept=%s\tclaims=%s\trunning_ids=%s\t%s\n' \
+    printf 'daemon=%s\tenabled=%s\tspawns=%s/%s\trunning=%s\tgates=%s\tgates_stuck=%s\tgates_blocked=%s\tdraft=%s\tready=%s\tactive=%s\tverify=%s\ttesting=%s\tcomplete=%s\trolled_back=%s\tabandoned=%s\tregistry=%s\tattn=%s\trelease_pending=%s\tdeploy_pending=%s\tbrainstorms=%s\tbrainstorms_drift=%s\taccept=%s\tclaims=%s\tsurge=%s\trunning_ids=%s\t%s\n' \
       "$daemon_raw" "$enabled" "$budget_used" "$budget_max" \
       "$running_n" "$gates_n" "$gates_stuck" "$gates_blocked" \
       "$st_draft" "$st_ready" "$st_active" "$st_verify" "$st_testing" \
       "$st_complete" "$st_rolled_back" "$st_abandoned" \
       "$registry_field" "$attn" "$release_field" "$deploy_field" \
       "$brainstorms" "$brainstorms_drift" "$st_accept" "$claims" \
-      "$running_ids" "$intake_fields"
+      "$(wf_surge_until || printf -- '-')" "$running_ids" "$intake_fields"
     return
   fi
 
@@ -824,6 +824,13 @@ render() {
   printf '%s\n' "${B}WORKFLOW BOARD${R}  ${DIM}$(wf_show_time)${R}"
   printf '  daemon: %s   enabled: %s   spawns this hour: %s/%s\n\n' \
     "$daemon_state" "$enabled" "$budget_used" "$budget_max"
+  # A surge in force (lv-surge.sh, the coordinator's LVI-080): the doubled caps
+  # and when they lapse, so nobody wonders why two specs are running.
+  local surge_until
+  if surge_until=$(wf_surge_until); then
+    printf '  %sSURGE%s until %s — max_concurrent and selfAnswerMaxPerDay ×%s; %slv-surge.sh --off%s ends it\n\n' \
+      "${CYN}${B}" "${R}" "$(wf_show_time "$surge_until")" "$LV_SURGE_FACTOR" "${B}" "${R}"
+  fi
   if [ -f "$ORCH/auth-hold" ]; then
     printf '  %sLOGIN EXPIRED%s — workers cannot sign in; dispatch is held. Run %sclaude auth login%s; the next sweep resumes.\n\n' \
       "${YEL}${B}" "${R}" "${B}" "${R}"

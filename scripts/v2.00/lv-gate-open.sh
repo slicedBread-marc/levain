@@ -677,7 +677,10 @@ if wf_self_answers "$gate_name"; then
   elif [ -z "$recommend" ]; then
     echo "$id: pre-launch — this gate would have been answered by --recommend, and none was given. Parked for a human." >&2
   else
-    max_self=$(wf_cfg projectProfile.selfAnswerMaxPerDay 3)
+    # Doubled, never lifted, while a surge is in force (lv-surge.sh, the
+    # coordinator's LVI-080): this cap is a loop detector, and a loop must
+    # still park.
+    max_self=$(wf_surge_cap "$(wf_cfg projectProfile.selfAnswerMaxPerDay 3)")
     ledger="$(wf_orch_dir)/gates/resolved/$id.$gate_name.log"
     today_n=0
     [ -f "$ledger" ] && today_n=$(grep -F "$LV_SELF_ANSWER_MARK" "$ledger" | grep -c "^$(date -u +%Y-%m-%d)" || true)

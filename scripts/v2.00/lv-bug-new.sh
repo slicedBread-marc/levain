@@ -282,5 +282,15 @@ if [ -n "$group" ]; then
   fi
 fi
 
+# A burst of filings from one batch starts a surge by itself (lv-surge.sh, the
+# coordinator's LVI-080): five from the same intake group, or else the same
+# source, within an hour. Every filing comes through here — lv-dep-notify, /lv-bug,
+# a sweep — so this is the one place that sees the whole batch. Best-effort:
+# its stdout is discarded because ours is the eval contract; the line saying a
+# surge started reaches the filer on stderr.
+if $do_commit; then
+  "$SELF_DIR/lv-surge.sh" --filed "${group:-$source_who}" >/dev/null || true
+fi
+
 printf "BUG_ID='%s'\n" "$bug_id"
 printf "BUG_DIR='%s'\n" "$bug_dir"

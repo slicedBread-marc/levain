@@ -1613,6 +1613,58 @@ wf_test_mode() {
   fi
 }
 
+# ── Surge: a time-boxed doubling of throughput (the coordinator's LVI-080) ──
+#
+# A burst of filings (a /vision session filing into several projects) used to
+# drain one spec at a time and park on the self-answer cap, and the only way to
+# raise either was a hand edit to levain.yml in every client, to be remembered
+# and put back. A surge doubles every role's orchestrator.max_concurrent and
+# projectProfile.selfAnswerMaxPerDay, and LAPSES BY ITSELF: an unattended
+# pipeline is never left running hot because nobody turned it off. Nothing
+# else loosens — circuit breakers (stuck, spec-stuck), floor gates, the
+# permission baseline, promotion gates and the release/deploy singletons
+# read none of this.
+#
+# State: $(wf_orch_dir)/surge, one line "<until>\t<started>\t<by>\t<reason>"
+# (epochs), written only by lv-surge.sh. A line it cannot read, a start in the
+# future, or an end past started + LV_SURGE_MAX_HOURS is clamped or ignored,
+# so a hand-edited file can shorten a surge and never lengthen one past the
+# hard maximum. LV_SURGE_NOW stands in for the clock in tests.
+LV_SURGE_DEFAULT_HOURS=24
+LV_SURGE_MAX_HOURS=72
+LV_SURGE_AUTO_HOURS=12
+LV_SURGE_AUTO_FILINGS=5
+LV_SURGE_FACTOR=2
+
+wf_surge_file() { printf '%s/surge' "$(wf_orch_dir)"; }
+
+# wf_surge_until → prints the epoch the surge in force ends, exit 0; exit 1
+# when there is none, or it has lapsed.
+wf_surge_until() {
+  local f u s now max
+  f=$(wf_surge_file)
+  [ -f "$f" ] || return 1
+  IFS=$'\t' read -r u s _ < "$f" || [ -n "${u:-}" ] || return 1
+  [[ "${u:-}" =~ ^[0-9]+$ ]] && [[ "${s:-}" =~ ^[0-9]+$ ]] || return 1
+  now="${LV_SURGE_NOW:-$(date +%s)}"
+  [ "$s" -le $((now + 60)) ] || return 1
+  max=$((s + LV_SURGE_MAX_HOURS * 3600))
+  [ "$u" -le "$max" ] || u="$max"
+  [ "$u" -gt "$now" ] || return 1
+  printf '%s' "$u"
+}
+
+# wf_surge_cap <n> → n doubled while a surge is in force, n otherwise. A
+# non-numeric n is passed through untouched for the caller's own check.
+wf_surge_cap() {
+  local n="$1"
+  if [[ "$n" =~ ^[0-9]+$ ]] && wf_surge_until >/dev/null; then
+    printf '%s' $((n * LV_SURGE_FACTOR))
+  else
+    printf '%s' "$n"
+  fi
+}
+
 # ── Pre-launch self-answer (a client's LVI-034) ─────────────────────────────
 #
 # A pre-launch project runs to its end state without stopping for questions a
