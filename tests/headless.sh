@@ -160,6 +160,13 @@ HTML
 <div id="out"></div>
 <button id="copy" onclick="navigator.clipboard.writeText('share-code-42')">copy</button>
 <textarea id="paste"></textarea>
+<div id="shot" tabindex="0"></div>
+<script>
+document.addEventListener('paste', (e) => {
+  const f = [...e.clipboardData.files][0];
+  if (f) document.getElementById('shot').textContent = f.type + ':' + f.size;
+});
+</script>
 </body></html>
 HTML
   # The layout audit's two fixtures (LVI-044): one that passes at both widths,
@@ -282,6 +289,16 @@ HTML
     "$(run lv-headless-eval.sh "$F" "clipboard === 'share-code-42'" '[{"type":"click","selector":"#copy"},{"type":"clipboard"}]')"
   assert_eq "clipboardWrite seeds a paste"            '0|PASS true' \
     "$(run lv-headless-eval.sh "$F" "document.getElementById('paste').value === 'pasted-in'" '[{"type":"clipboardWrite","text":"pasted-in"},{"type":"focus","selector":"#paste"},{"type":"keyboard","key":"ControlOrMeta+V"}]')"
+  # A pasted screenshot: clipboardWrite could seed only text, so a criterion
+  # about pasting an image was recorded as needs: device (a client's LVI-007).
+  PNG1='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  printf '%s' "$PNG1" | base64 -d > "$TEST_DIR/shot.png" 2>/dev/null || printf '%s' "$PNG1" | base64 -D > "$TEST_DIR/shot.png"
+  assert_eq "clipboardWrite image (inline) pastes as a PNG file" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$F" "document.getElementById('shot').textContent.startsWith('image/png:')" '[{"type":"clipboardWrite","image":{"base64":"'"$PNG1"'"}},{"type":"focus","selector":"#shot"},{"type":"keyboard","key":"ControlOrMeta+V"},{"type":"waitForSelector","selector":"#shot:not(:empty)"}]')"
+  assert_eq "clipboardWrite image (a path) pastes as a PNG file" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$F" "document.getElementById('shot').textContent.startsWith('image/png:')" '[{"type":"clipboardWrite","image":"'"$TEST_DIR/shot.png"'"},{"type":"focus","selector":"#shot"},{"type":"keyboard","key":"ControlOrMeta+V"},{"type":"waitForSelector","selector":"#shot:not(:empty)"}]')"
+  has "clipboardWrite image that is not a PNG is ERROR, not FAIL" \
+    "$(run lv-headless-eval.sh "$F" "true" '[{"type":"clipboardWrite","image":{"base64":"AAAA","mimeType":"image/jpeg"}}]')" '^2\|ERROR.*image/png'
   assert_eq "session exprs see downloads too"         '0|PASS true' \
     "$(run lv-headless-session.sh '{"contexts":[{"name":"a","url":"'"$F"'","actions":[{"type":"download","selector":"#dl"}]}],"expr":{"context":"a","js":"downloads[0].filename === \"scores.csv\""}}')"
   assert_eq "a session expr that is not true or false is ERROR" '2|ERROR expression returned string, not true or false: "scores.csv"' \

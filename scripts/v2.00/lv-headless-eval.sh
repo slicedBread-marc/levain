@@ -74,6 +74,10 @@
 #                                     "click" answers the file chooser a button opens
 #     {"type":"clipboard"}          — read the clipboard into `clipboard`
 #     {"type":"clipboardWrite","text":"..."} — seed it, for a paste criterion
+#     {"type":"clipboardWrite","image":"shot.png"} — or {"image":{"base64":"..."}}:
+#                                   seed a PNG, then paste with
+#                                   {"type":"keyboard","key":"ControlOrMeta+V"};
+#                                   a pasted screenshot is never "needs: device"
 #     {"type":"emulateMedia","reducedMotion":"reduce"}
 #     {"type":"emulateMedia","colorScheme":"dark"}
 #                                   — the browser setting a criterion names:

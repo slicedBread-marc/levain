@@ -374,7 +374,9 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
     # the note calls it: each has a headless verb. LVI-036 from a client wrote
     # "needs: device — file download requires real browser" on all 7 criteria
     # of one plan, and this accepted it; an attended session then ran all 7 to
-    # PASS against the same cached browser.
+    # PASS against the same cached browser. A pasted image is seeded the same
+    # way (clipboardWrite "image"), so a screenshot paste is no device either
+    # (LVI-007 from a client).
     # Data the dev environment does not hold and the plan gives no way to make
     # (no seeder, no fixture): headless has nothing to load. LVI-047 from a
     # client had no tag for it, so a true precondition read as "run them".

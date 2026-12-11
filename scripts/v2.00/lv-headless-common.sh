@@ -450,9 +450,26 @@ async function runStep(page, step, timeout) {
         stateOf(page).clipboard = await page.evaluate(() => navigator.clipboard.readText());
         break;
       case 'clipboardWrite':
-        // Seed the clipboard, for a paste criterion.
+        // Seed the clipboard, for a paste criterion. "image" seeds a picture
+        // instead of text — a path, or inline {base64, mimeType} — so pasting
+        // a screenshot is scriptable too: a client's tester recorded "paste a
+        // real screenshot from the Mac clipboard" as needs: device, which the
+        // gate rightly counts as an excuse for the clipboard, while this verb
+        // could only seed text (a client's LVI-007). Chromium's async
+        // clipboard takes image/png only.
         await grantClipboard(page);
-        await page.evaluate((t) => navigator.clipboard.writeText(t), step.text ?? '');
+        if (step.image != null) {
+          const img = uploadFile(typeof step.image === 'string' ? step.image : { mimeType: 'image/png', ...step.image });
+          const buf = typeof img === 'string' ? readFileSync(img) : img.buffer;
+          const type = (typeof img === 'string' ? 'image/png' : img.mimeType) || 'image/png';
+          if (type !== 'image/png') throw new Error(`clipboardWrite image must be image/png, got ${type}`);
+          await page.evaluate(async (b64) => {
+            const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })]);
+          }, buf.toString('base64'));
+        } else {
+          await page.evaluate((t) => navigator.clipboard.writeText(t), step.text ?? '');
+        }
         break;
       case 'emulateMedia': {
         // Browser settings a criterion names: "with reduced motion on", "in
