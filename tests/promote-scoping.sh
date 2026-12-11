@@ -285,6 +285,22 @@ assert_eq "main moved since the answer → ask again (exit 2)" "2" "$rc"
 "$SCRIPTS/lv-gate-close.sh" DEPLOY "declined — not tonight" --decision reject >/dev/null 2>&1
 assert_eq "a rejected push for this tip is no longer a candidate" "" "$("$SCRIPTS/lv-list-deploy.sh" 2>/dev/null)"
 
+# A client's LVI-062/063: the same tip, asked again in different words, opened
+# a fresh gate with only a NOTE, and withdrawing that duplicate erased the reject.
+out=$("$SCRIPTS/lv-gate-open.sh" DEPLOY production-push "push main? this time it deploys to production" 2>&1); rc=$?
+assert_eq "a rejected tip re-asked in other words is refused (exit 3)" "3" "$rc"
+assert_eq "…and no gate is written for it" "no" \
+  "$([ -f "$CLIENT/.claude/orchestrator/gates/DEPLOY.gate" ] && echo yes || echo no)"
+case "$out" in
+  *"'reject' is already recorded"*) ok "the refusal names the decision of record" ;;
+  *) bad "the refusal names the decision of record" "got: $out" ;;
+esac
+"$SCRIPTS/lv-gate-open.sh" DEPLOY production-push "push main? forced" --force >/dev/null 2>&1
+LV_UNATTENDED=1 "$SCRIPTS/lv-gate-close.sh" DEPLOY "duplicate of the reject" --withdraw >/dev/null 2>&1
+assert_eq "withdrawing a duplicate keeps the reject of record" "reject" \
+  "$(sed -n "s/^GATE_DECISION='\(.*\)'$/\1/p" "$CLIENT/.claude/orchestrator/gates/resolved/DEPLOY.production-push")"
+assert_eq "…so the tip is still not a candidate" "" "$("$SCRIPTS/lv-list-deploy.sh" 2>/dev/null)"
+
 echo later >> "$TEST_DIR/wt-main/log.txt"
 git -C "$TEST_DIR/wt-main" commit -qam "a newer promotion"
 assert_eq "a new main tip is a new question" "DEPLOY" "$("$SCRIPTS/lv-list-deploy.sh" 2>/dev/null)"

@@ -94,7 +94,8 @@
 #
 # Exit 0 when a gate is open, 1 on error, 3 when the gate was refused because
 # an answer of record already covers this revision of the plan (or, for any
-# other gate, this exact question in the same words), and 5 when a
+# other gate, this exact question in the same words, or for a promotion gate a
+# --decision recorded against the same tip in any words), and 5 when a
 # DIFFERENT gate is already open on the artifact — which this refuses rather
 # than overwrites, because one file holds one artifact's gate (WFI-025), and 6
 # when manual-test is asked for on a plan still in `testing` (LVI-031), and 7
@@ -601,6 +602,32 @@ if [ -n "$(wf_promote_tip_ref "$gate_name")" ]; then
       *"${promote_tip:0:7}"*) ;;
       *) question="$question [$(wf_promote_tip_ref "$gate_name") at ${promote_tip:0:7}]" ;;
     esac
+  fi
+fi
+
+# ── A promotion already decided for this very tip ─────────────────────────
+#
+# A promotion question's revision is its tip, not its wording. The same-words
+# refusal above cannot see that: a client's deploy worker re-asked
+# production-push for main e892e95 two minutes after a human rejected it, in
+# different words, and the gate opened with only a NOTE (a client's LVI-062,
+# LVI-063). A `--decision` recorded against the tip in front of us is the
+# answer of record; a moved tip is a new question and opens normally. --force
+# asks again regardless.
+if ! $force && [ -n "$promote_tip" ]; then
+  decided_file=$(wf_gate_resolved_file "$id" "$gate_name" || true)
+  if [ -n "$decided_file" ] && [ -f "$decided_file" ] \
+     && [ -z "$(wf_gate_field "$decided_file" GATE_WITHDRAWN)" ] \
+     && [ -n "$(wf_gate_field "$decided_file" GATE_DECISION)" ] \
+     && [ "$(wf_gate_field "$decided_file" GATE_PROMOTE_TIP)" = "$promote_tip" ]; then
+    decided=$(wf_gate_field "$decided_file" GATE_DECISION)
+    decided_at=$(wf_gate_field "$decided_file" GATE_RESOLVED)
+    wf_event gate-refused "$id" "$gate_name: $decided of record for ${promote_tip:0:9}${decided_at:+ at $decided_at} — $question"
+    echo "$id: gate '$gate_name' NOT opened — '$decided' is already recorded for $(wf_promote_tip_ref "$gate_name") at ${promote_tip:0:9}${decided_at:+ ($decided_at)}." >&2
+    echo "  asked:      $(wf_gate_field "$decided_file" GATE_QUESTION)" >&2
+    echo "  resolution: $(wf_gate_field "$decided_file" GATE_RESOLUTION)" >&2
+    echo "  The answer is scoped to the tip, not the wording. Act on it; a new tip is a new question." >&2
+    exit 3
   fi
 fi
 

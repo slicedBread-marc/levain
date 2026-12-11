@@ -826,7 +826,21 @@ record=$(
 # a human remembered the earlier outcome; the file itself had no memory of it.
 # Appending here costs one line per close and makes "who approved what, when,
 # and from which state" answerable after the fact.
-printf '%s\n' "$record" > "$resolved_dir/${id}.${gate_name}"
+#
+# Except a withdrawal over a promotion decided for the same tip. The slot is
+# what lv-list-deploy.sh and lv-gate-open.sh read the decision from, so a
+# duplicate question withdrawn on top of a reject erased the reject, and the
+# next dispatch asked again (a client's LVI-062). The withdrawal still goes in
+# the ledger below.
+keep_slot=false
+slot="$resolved_dir/${id}.${gate_name}"
+if $withdraw && [ -n "$promote_tip" ] && [ -f "$slot" ] \
+   && [ -z "$(wf_gate_field "$slot" GATE_WITHDRAWN)" ] \
+   && [ -n "$(wf_gate_field "$slot" GATE_DECISION)" ] \
+   && [ "$(wf_gate_field "$slot" GATE_PROMOTE_TIP)" = "$promote_tip" ]; then
+  keep_slot=true
+fi
+$keep_slot || printf '%s\n' "$record" > "$slot"
 printf '%s\t%s\t%s\t%s\n' "$(wf_now)" "$gate_name" "${gate_state:-—}" \
   "$(printf '%s' "$resolution" | tr '\n\t' '  ')" \
   >> "$resolved_dir/${id}.${gate_name}.log"
