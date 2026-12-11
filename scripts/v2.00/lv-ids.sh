@@ -14,6 +14,7 @@
 #   issue     LVI WFI    a harness issue (LVI-NNN; WFI-NNN before 14.0.0)
 #   test      T          a test ID (T75 — no hyphen)
 #   rollback  RBK        a rollback record (RBK-NNN)
+#   task      TSK        a Task: one contributor's assignment (TSK-NNN, LVI-081)
 #
 # A project overrides a kind in levain.yml, issued prefix first:
 #
@@ -38,7 +39,7 @@
 #   LV_PLN_ALL    issued first, then accepted     PLN      (or LOAF PLN)
 #   LV_PLN_RE     an ERE alternation              PLN      (or LOAF|PLN)
 #
-# for PLN, BUG, BRF, DC, RBK, LVI (issue) and T (test), plus LV_WORK_RE and
+# for PLN, BUG, BRF, DC, RBK, TSK, LVI (issue) and T (test), plus LV_WORK_RE and
 # LV_WORK_ALL for the three kinds that share one counter (plan, bug, brief).
 # Scripts match with the _RE form, glob with a loop over _ALL, and build new IDs
 # with the bare one: "$LV_PLN-$num", "^($LV_WORK_RE)-[0-9]+".
@@ -53,7 +54,7 @@
 #   lv-ids.sh render < in > out      rewrite default prefixes in prose to the issued ones
 #   lv-ids.sh list                   the whole map, one kind per line
 
-LV_ID_KINDS="plan bug brief deferred issue test rollback"
+LV_ID_KINDS="plan bug brief deferred issue test rollback task"
 
 # lv_config_into <var> <dir> — the project config in <dir>: levain.yml, or the
 # claude-workflow.yml it was called before 14.7.0 when only that exists (an
@@ -79,7 +80,7 @@ _lv_id_default_into() {
   case "$2" in
     plan) _lv_id_dflt=PLN ;; bug) _lv_id_dflt=BUG ;; brief) _lv_id_dflt=BRF ;;
     deferred) _lv_id_dflt=DC ;; issue) _lv_id_dflt="LVI WFI" ;; test) _lv_id_dflt=T ;;
-    rollback) _lv_id_dflt=RBK ;;
+    rollback) _lv_id_dflt=RBK ;; task) _lv_id_dflt=TSK ;;
     *) return 1 ;;
   esac
   printf -v "$1" '%s' "$_lv_id_dflt"
@@ -108,7 +109,7 @@ lv_id_load() {
     while IFS='=' read -r k v; do
       case "$k" in
         testprefix) [ -n "${_LV_ID_test// }" ] || _LV_ID_test="$v" ;;  # predates the map
-        plan|bug|brief|deferred|issue|test|rollback) printf -v "_LV_ID_$k" '%s' "$v" ;;
+        plan|bug|brief|deferred|issue|test|rollback|task) printf -v "_LV_ID_$k" '%s' "$v" ;;
       esac
     done < <(awk '
       /^[^ #]/ { sec = $0; sub(/:.*/, "", sec); next }

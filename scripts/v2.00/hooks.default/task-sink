@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# kind: observe
+#
+# task-sink <TSK-ID> <json-file> — a Task was written or changed (lv-task.sh:
+# new, attach, pass, handback, withdraw, close-check). Hand it to whatever shows
+# Tasks to the contributor, such as a portal. The file holds the Task as JSON,
+# schema 1 (docs/tasks.md), and is removed when the call returns: read it, do
+# not keep the path. Every layer runs; a failure never breaks the caller.
+#
+# This default shows Tasks nowhere: they stay in tasks/ in the repo.
+exit 0

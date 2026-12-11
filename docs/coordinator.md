@@ -37,9 +37,12 @@ scripts/v*/lv-hook.sh           the extension-hook dispatcher, + hooks.default/
 scripts/v*/lv-rack.sh           the cross-project board
 scripts/v*/lv-direct.sh         steer a coordinated plan (--project), via the target's own harness
 scripts/v*/lv-bug-group.sh      hold a batch of filings off /lv-spec until sealed (--project)
+scripts/v*/lv-task.sh           a contributor's Tasks across the projects it coordinates (docs/tasks.md)
+scripts/v*/lv-commit.sh         pathspec-scoped commits, which lv-task.sh writes with
 .claude/skills/lv-dep-notify/   filing: the entry point a human or agent invokes
 .claude/skills/lv-rack/         the board, summarised
 .claude/skills/lv-vision/       the owner's vision skill, or the interview that writes one
+.claude/skills/lv-task/         write a contributor's Task from a one-line ask
 .claude/docs/                   the docs those skills cite (vision-spec.md, extension-hooks.md)
 .claude/workflow-version        the stamp
 .claude/workflow-source         where the library lives on this machine

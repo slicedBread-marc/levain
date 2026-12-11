@@ -1890,7 +1890,7 @@ assert_eq "no bugs/ inbox of its own" "true" \
   "$([ -d "$COORD/bugs" ] && echo false || echo true)"
 assert_eq "no orchestrator runtime" "true" \
   "$([ -d "$COORD/.claude/orchestrator" ] && echo false || echo true)"
-assert_eq "no pipeline skills — only the overseer's: filing, board, vision" "lv-dep-notify lv-rack lv-sweep lv-vision" \
+assert_eq "no pipeline skills — only the overseer's: filing, board, vision" "lv-dep-notify lv-rack lv-sweep lv-task lv-vision" \
   "$(ls "$COORD/.claude/skills" | tr '\n' ' ' | sed 's/ $//')"
 
 # The slice is an allowlist, not "whatever the library ships". A pipeline
@@ -1900,7 +1900,7 @@ coord_scripts=$(ls "$(live_script_dir "$COORD")" | sort | tr '\n' ' ')
 # lv-hook.sh and its defaults are in the slice: a coordinator reaches the
 # owner's packs (registry, activity log) through them too (LVI-013).
 assert_eq "scripts/ is pruned to the filing slice" \
-  "hooks.default lv-bug-group.sh lv-commit.sh lv-dep-bug.sh lv-dep-notify.sh lv-direct.sh lv-guard-baseline.sh lv-hook.sh lv-ids.sh lv-issue.sh lv-library-sweep.sh lv-lock.sh lv-orch-lib.sh lv-rack.sh " "$coord_scripts"
+  "hooks.default lv-bug-group.sh lv-commit.sh lv-dep-bug.sh lv-dep-notify.sh lv-direct.sh lv-guard-baseline.sh lv-hook.sh lv-ids.sh lv-issue.sh lv-library-sweep.sh lv-lock.sh lv-orch-lib.sh lv-rack.sh lv-task.sh " "$coord_scripts"
 assert_eq "lv-implement's scripts are not installed" "true" \
   "$([ -f "$(live_script_dir "$COORD")/lv-worktree-sparse.sh" ] && echo false || echo true)"
 
@@ -1957,7 +1957,7 @@ sed -i.bak 's/^role: "client"/role: "coordinator"/' "$COORD/levain.yml" && rm -f
 coord_reinstall=$(LV_INSTALL_NO_COMMIT=1 bash "$LIB_ROOT/install.sh" "$COORD" 2>&1)
 assert_eq "switching back prunes the pipeline scripts" "true" \
   "$([ -f "$(live_script_dir "$COORD")/lv-worktree-sparse.sh" ] && echo false || echo true)"
-assert_eq "and the pipeline skills" "lv-dep-notify lv-rack lv-sweep lv-vision" "$(ls "$COORD/.claude/skills" | tr '\n' ' ' | sed 's/ $//')"
+assert_eq "and the pipeline skills" "lv-dep-notify lv-rack lv-sweep lv-task lv-vision" "$(ls "$COORD/.claude/skills" | tr '\n' ' ' | sed 's/ $//')"
 assert_eq "the client install's plans/ is reported, not deleted" "true" \
   "$([ -f "$COORD/plans/REGISTRY.md" ] && echo true || echo false)"
 assert_eq "and the deploy says so rather than staying silent" "true" \

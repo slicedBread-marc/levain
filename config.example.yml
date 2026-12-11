@@ -684,6 +684,22 @@ priorWork:
 # coordinates: []
 #   - "client-f:/path/to/client-f"
 
+# ── Contributors and Tasks (LVI-081) ────────────────────────────────────────
+# The people, other than you, who take work: lv-task.sh assigns them Tasks,
+# each wrapping pipeline items (a checklist item, a bug, a plan) across the
+# projects listed here. The id is OPAQUE: never a name or an email, because
+# this file is tracked and the library holds no personal records. Whatever
+# maps the id to a person (a portal) keeps that mapping. See docs/tasks.md.
+#
+#   roles:     tester | spec | build — what /lv-task suggests for them
+#   projects:  the projects whose items they may be given (a coordinator's
+#              coordinates: names, or this project's own name)
+#
+# contributors:
+#   c1:
+#     roles: tester
+#     projects: client-f client-c
+
 # ── Orchestrator ────────────────────────────────────────────────────────────
 # Dispatches unattended workers by REGISTRY state so the pipeline runs from one
 # terminal instead of four. Routing is deterministic bash — only the workers

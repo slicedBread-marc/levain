@@ -305,7 +305,7 @@ ROLE=$(get_config "role")
 ROLE="${ROLE:-client}"
 # The overseer rung's skills (LVI-014): a coordinator installs these and no
 # pipeline skill; a client installs every other skill and none of these.
-COORD_SKILLS="lv-dep-notify lv-rack lv-sweep lv-vision"
+COORD_SKILLS="lv-dep-notify lv-rack lv-sweep lv-vision lv-task"
 COORD_ONLY_SKILLS="lv-rack lv-sweep lv-vision"
 
 case "$ROLE" in
@@ -386,7 +386,7 @@ if [ "$ROLE" = "coordinator" ]; then
     # dependency: lv-issue.sh commits WORKFLOW-ISSUES.md through it, and without
     # it every coordinator filing was left uncommitted (the coordinator's
     # LVI-067, LVI-069).
-    COORD_SCRIPTS="lv-orch-lib.sh lv-lock.sh lv-ids.sh lv-commit.sh lv-dep-notify.sh lv-dep-bug.sh lv-issue.sh lv-hook.sh lv-rack.sh lv-direct.sh lv-bug-group.sh lv-library-sweep.sh lv-guard-baseline.sh"
+    COORD_SCRIPTS="lv-orch-lib.sh lv-lock.sh lv-ids.sh lv-commit.sh lv-dep-notify.sh lv-dep-bug.sh lv-issue.sh lv-hook.sh lv-rack.sh lv-direct.sh lv-bug-group.sh lv-library-sweep.sh lv-guard-baseline.sh lv-task.sh"
 
     echo "Installing scripts..."
     # Built into a staging directory nothing resolves, then published and

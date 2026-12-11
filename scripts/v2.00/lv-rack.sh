@@ -1189,7 +1189,7 @@ collector_job_start() {
   c_job_file=$(mktemp "$CACHE_DIR/.job.XXXXXX") || return 1
   include_dormant="$want_dormant"
   if [ "$1" = all ]; then
-    ( registry_refresh; scan_projects | fetch_many; refresh_library_count ) > "$c_job_file" 2>/dev/null </dev/null &
+    ( registry_refresh; scan_projects | fetch_many; refresh_library_count; refresh_tasks ) > "$c_job_file" 2>/dev/null </dev/null &
   else
     ( printf '%s' "$2" | fetch_many ) > "$c_job_file" 2>/dev/null </dev/null &
   fi
@@ -2170,6 +2170,25 @@ refresh_library_count() {
   else
     rm -f "$SWEEP_STATE/left.tsv" "$SWEEP_STATE/decide"
   fi
+}
+
+# refresh_tasks — a contributor's results come home (LVI-081). When the
+# coordinator holds Tasks, pull what the task-results hook has (a pass ticks
+# its checklist item in the project; a fail waits on triage) and close every
+# Task whose items have all reached their target. At most once per
+# LV_TASKS_EVERY seconds (300). Runs inside the background refresh, so its
+# output goes to a log, never to the board; a hook with no source costs one
+# exit 3.
+refresh_tasks() {
+  [ -d "$COORD_DIR/tasks" ] && [ -x "$HERE/lv-task.sh" ] || return 0
+  mkdir -p "$SWEEP_STATE" 2>/dev/null || return 0
+  local stamp="$SWEEP_STATE/tasks.stamp" now last=0
+  now=$(date +%s)
+  [ -f "$stamp" ] && last=$(cat "$stamp" 2>/dev/null || echo 0)
+  [ $((now - ${last:-0})) -ge "${LV_TASKS_EVERY:-300}" ] || return 0
+  printf '%s\n' "$now" > "$stamp"
+  ( cd "$COORD_DIR" && { "$HERE/lv-task.sh" pull; "$HERE/lv-task.sh" close-check; } ) \
+    >> "$SWEEP_STATE/tasks.log" 2>&1 </dev/null || true
 }
 
 # decide_list — what the sweeps left, from $SWEEP_STATE/left.tsv: each

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# kind: decide
+#
+# task-results list | consume <ref>... — results a contributor recorded
+# somewhere else (a portal), for lv-task.sh pull.
+#
+#   list     stdout: one result per line, tab-separated:
+#              <ref> <TSK-ID> <item n> pass|fail <evidence-url> <issue-url> <brief-url>
+#            <ref> is the source's own id for the result ([A-Za-z0-9._-]).
+#            A pass needs the evidence url; a fail needs the issue url, and
+#            the brief url is optional (empty fields stay as empty columns).
+#            Only results not yet consumed. Never the contributor's note
+#            text: it stays in the source, and lv-task.sh would refuse it.
+#   consume  mark these refs applied, so the next list leaves them out.
+#
+# Exit 0 ok · 3 no source · anything else a failure.
+#
+# This default has no source.
+exit 3

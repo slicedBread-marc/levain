@@ -49,6 +49,8 @@ contributor never sees it.
 | `dev-port-release` | observe | `lv-registry-update.sh` at a terminal state, `lv-bug-close.sh` | `<project_slug> <plan-folder>`: the plan or bug is finished, so free the port `dev-port` gave it. Needed by any allocator whose leases outlive their worktree, as a lease taken from the develop root does | nothing to release |
 | `library-publish` | decide | `lv-library-sweep.sh` after a sweep deploys, the rack's `U` after a deploy | `<library-dir>`: publish the library somewhere public (a scrubbed copy, a mirror). Exit 0 published, 3 no publisher; any other exit is reported and never undoes the deploy | exit 3: publishes nothing |
 | `hosts` | decide | `lv-rack.sh` (`h`, `--hosts`) | `list` → `<id><TAB><state><TAB><summary>` (state `up`, `locked`, `down` or `warn`); `detail <id>` → short lines; `actions <id>` → `<key><TAB><label><TAB><run\|confirm>`; `run <id> <key>` runs it in the rack's own terminal, so it may prompt | exit 3: no hosts |
+| `task-sink` | observe | `lv-task.sh` after every write | `<TSK-ID> <json-file>`: a Task changed; the file holds it as JSON, schema 1 ([tasks.md](tasks.md)), and is removed after the call | shows Tasks nowhere |
+| `task-results` | decide | `lv-task.sh pull` (the rack, every 5 minutes) | `list` → one result per line, tab-separated: `<ref> <TSK-ID> <n> pass\|fail <evidence-url> <issue-url> <brief-url>`; `consume <ref>...` marks them applied. Ids and urls only, never a note | exit 3: no source |
 
 The format of every add-deny rule is in `hooks.default/secrets-deny-patterns`. The permission
 baseline is described in [autonomy.md](autonomy.md#permission-baseline-what-an-unattended-worker-may-never-do). A rule-id from a
