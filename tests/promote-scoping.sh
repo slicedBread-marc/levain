@@ -386,6 +386,45 @@ git -C "$TEST_DIR/wt-main" merge -q --no-ff origin/release -m "release: promote 
 "$SCRIPTS/lv-promote-approval.sh" push --quiet; rc=$?
 assert_eq "without --covers-push the push is still its own question" "1" "$rc"
 
+# ── 8. a lead of harness bookkeeping only ships nothing (a client's LVI-061) ──
+echo ""
+echo "8. harness bookkeeping alone is not a deploy (LVI-061)"
+new_client
+cd "$CLIENT" || exit 1
+git -C "$CLIENT" worktree add -q "$TEST_DIR/wt-main" main
+git -C "$TEST_DIR/wt-main" config user.email t@t
+git -C "$TEST_DIR/wt-main" config user.name t
+mkdir -p "$TEST_DIR/wt-main/.claude" "$TEST_DIR/wt-main/bugs"
+echo 16.38.2 > "$TEST_DIR/wt-main/.claude/workflow-version"
+echo "## LVI-054 resolved" > "$TEST_DIR/wt-main/WORKFLOW-ISSUES.md"
+echo "# workflow" > "$TEST_DIR/wt-main/WORKFLOW.md"
+echo "| PLN-001 | a | complete |" >> "$TEST_DIR/wt-main/plans/REGISTRY.md"
+git -C "$TEST_DIR/wt-main" add -A; git -C "$TEST_DIR/wt-main" commit -qm "harness sync, issue resolved, registry"
+"$SCRIPTS/lv-ships-code.sh" origin/main main >/dev/null 2>&1; rc=$?
+assert_eq "lv-ships-code.sh: main ahead by bookkeeping only → exit 1" "1" "$rc"
+assert_eq "…and unpushed bookkeeping is not a DEPLOY candidate" "" "$("$SCRIPTS/lv-list-deploy.sh" 2>/dev/null)"
+
+git -C "$CLIENT" worktree add -q "$TEST_DIR/wt-release" release
+git -C "$TEST_DIR/wt-release" config user.email t@t
+git -C "$TEST_DIR/wt-release" config user.name t
+mkdir -p "$TEST_DIR/wt-release/bugs/open"
+echo "# BUG-002" > "$TEST_DIR/wt-release/bugs/open/BUG-002.md"
+git -C "$TEST_DIR/wt-release" add -A; git -C "$TEST_DIR/wt-release" commit -qm "bug: BUG-002 filed"
+git -C "$TEST_DIR/wt-release" push -q origin release
+git -C "$CLIENT" fetch -q origin
+assert_eq "a release lead of bookkeeping only is not a DEPLOY candidate" "" "$("$SCRIPTS/lv-list-deploy.sh" 2>/dev/null)"
+
+push_to release "real work"
+git -C "$CLIENT" fetch -q origin
+assert_eq "code on release is a candidate, and the bookkeeping rides along" "DEPLOY" "$("$SCRIPTS/lv-list-deploy.sh" 2>/dev/null)"
+
+echo code >> "$TEST_DIR/wt-main/app.txt"
+git -C "$TEST_DIR/wt-main" add -A; git -C "$TEST_DIR/wt-main" commit -qm "a promotion that ships code"
+"$SCRIPTS/lv-ships-code.sh" origin/main main >/dev/null 2>&1; rc=$?
+assert_eq "lv-ships-code.sh: main ahead with code → exit 0" "0" "$rc"
+"$SCRIPTS/lv-ships-code.sh" origin/main >/dev/null 2>&1; rc=$?
+assert_eq "lv-ships-code.sh: one argument is a usage error" "2" "$rc"
+
 echo ""
 echo "=================="
 echo "$PASS passed, $FAIL failed"

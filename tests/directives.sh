@@ -255,8 +255,19 @@ assert_eq "the check spent no ceiling" "$(grep -c 'autonomy-use' .claude/orchest
 section "12. a red-suite question whose tip has moved is withdrawn"
 gate_state() { [ -f .claude/orchestrator/gates/DEPLOY.gate ] && echo open || echo gone; }
 # Land a commit on release without checking it out — the sweep pauses when the
-# main worktree is on release (WFI-135).
-land() { git update-ref refs/heads/release "$(git commit-tree 'release^{tree}' -p release -m "$1")"; }
+# main worktree is on release (WFI-135). Each one changes a file: a commit with
+# no change, or one touching only the harness's files, ships nothing and is not
+# a deploy candidate (a client's LVI-061).
+LANDED=0
+land() {
+  local idx blob tree
+  LANDED=$((LANDED + 1)); idx=$(mktemp)
+  GIT_INDEX_FILE="$idx" git read-tree release
+  blob=$(printf '%s\n' "$1" | git hash-object -w --stdin)
+  GIT_INDEX_FILE="$idx" git update-index --add --cacheinfo "100644,$blob,src/landed-$LANDED.txt"
+  tree=$(GIT_INDEX_FILE="$idx" git write-tree); rm -f "$idx"
+  git update-ref refs/heads/release "$(git commit-tree "$tree" -p release -m "$1")"
+}
 "$S/lv-deploy-suite-memo.sh" --fail "UnitTest X failed" >/dev/null 2>&1
 "$S/lv-gate-open.sh" DEPLOY deploy-suite-red "the suite failed on this tip" >/dev/null 2>&1
 "$S/lv-orchestrate.sh" --sweep >/dev/null 2>&1

@@ -598,8 +598,10 @@ Set when `LV_UNATTENDED=1` — the daemon dispatched this run against the fixed 
   push to the production remote — that is a second, separate question.
 
 - **A push waiting on `main` goes first — check right after claiming, before step 2.** If
-  `main` is ahead of `origin/main` and the guard is not armed, an earlier run finished steps 6–13
-  and stopped at step 14. Ask step 14's two questions (below) **before looking at `release`**:
+  `main` is ahead of `origin/main`, the guard is not armed, and
+  `scripts/lv-exec.sh lv-ships-code.sh origin/main main` exits `0`, an earlier run finished steps 6–13
+  and stopped at step 14. Exit `1` there means `main`'s lead is harness bookkeeping only (plans/,
+  bugs/, `WORKFLOW*.md`, the version stamp): that is not a push waiting — go on to step 2. Ask step 14's two questions (below) **before looking at `release`**:
   - Either answers `0` → push `main` now, as step 14 says. Then, if `git rev-list main..release`
     is empty, finish; otherwise continue at step 2 with the next batch.
   - Neither answers `0`, and `release` has nothing `main` lacks → open the `production-push` gate
@@ -614,7 +616,12 @@ Set when `LV_UNATTENDED=1` — the daemon dispatched this run against the fixed 
   was discarded and a new `production-push` gate opened for the combined tip five minutes later.
   An approved push drains before anything new is promoted.
 
-- **Step 14, unattended — the push.** Ask, in this order, and stop at the first `0`:
+- **Step 14, unattended — the push.** First, `scripts/lv-exec.sh lv-ships-code.sh origin/main main`.
+  Exit `1` means everything `main` holds beyond `origin/main` is harness bookkeeping: pushing it
+  redeploys an identical build, and the operator declined exactly that push (a client's LVI-061).
+  Do not push and do not open a gate; say "main carries harness bookkeeping only — left unpushed,
+  it rides with the next batch", unclaim, and finish. `lv-list-deploy.sh` does not offer `DEPLOY`
+  for such a lead. Exit `0` → ask, in this order, and stop at the first `0`:
   ```bash
   scripts/lv-exec.sh lv-promote-approval.sh push      # a human approved THIS main tip at the gate
   scripts/lv-exec.sh lv-autonomy.sh production-push   # a standing grant, pre-launch (LVI-036), or the express lane

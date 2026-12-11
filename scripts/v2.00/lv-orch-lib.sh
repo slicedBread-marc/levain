@@ -2544,6 +2544,32 @@ wf_gate_revision_scoped() {
   return 1
 }
 
+# ── A lead made only of harness bookkeeping ships nothing ─────────────────
+#
+# wf_ships_code <base> <tip> — 0 when <tip>'s changes since its merge-base with
+# <base> touch anything outside the harness's own files; 1 when they touch only
+# those (or nothing). The harness's own files are the ones it writes and no
+# app ever builds from: plans/, bugs/, WORKFLOW.md, WORKFLOW-ISSUES.md and the
+# .claude/workflow-version stamp.
+#
+# A client's LVI-061: /lv-deploy opened production-push for main e892e95, four
+# commits ahead of origin/main — a harness sync, an issue resolved, a develop
+# sync and the promote — touching only those files. Pushing would have run
+# deploy.yml and redeployed an identical binary, so the operator declined and
+# asked for that kind of push to stop being offered. Such a lead waits on main
+# (or release) and rides along with the next batch that ships code.
+LV_BOOKKEEPING_PATHS="plans bugs WORKFLOW.md WORKFLOW-ISSUES.md .claude/workflow-version"
+wf_ships_code() {
+  local base="$1" tip="$2" p
+  local -a ex=()
+  for p in $LV_BOOKKEEPING_PATHS; do ex+=(":(exclude)$p"); done
+  git rev-parse --verify --quiet "$base^{commit}" >/dev/null 2>&1 || return 0
+  git rev-parse --verify --quiet "$tip^{commit}" >/dev/null 2>&1 || return 0
+  # An unreadable range answers "ships code": the safe direction is to ask.
+  git diff --quiet "$base...$tip" -- . "${ex[@]}" 2>/dev/null
+  case $? in 0) return 1 ;; *) return 0 ;; esac
+}
+
 # ── Promotion gates are scoped to a commit set, not to a plan revision ─────
 #
 # `release-approval` and `deploy-approval` ask about a batch of commits, and

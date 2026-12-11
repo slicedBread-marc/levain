@@ -3,6 +3,8 @@
 #
 # Prints DEPLOY (and exits 0) iff the local `main` branch exists and `release`
 # has at least one commit it doesn't. Prints nothing (exits 1) otherwise.
+# Commits that touch only the harness's own files (wf_ships_code) do not count,
+# on release or on unpushed main: they wait for a batch that ships code.
 #
 # Why this is a safe signal: /lv-release only pushes the `release` branch
 # AFTER its local E2E run passes (the push-after-test ordering fixed alongside
@@ -90,7 +92,10 @@ if [ -f "$(wf_orch_dir)/regression/red" ] && ! why=$("$SELF_DIR/lv-regress.sh" -
   exit 1
 fi
 
-if [ -n "$(git rev-list main..release -1 2>/dev/null)" ]; then
+# A release lead of harness bookkeeping only is not a batch: promoting it runs
+# the deploy suite and asks to push an identical build (a client's LVI-061). It
+# rides along with the next release that ships code.
+if [ -n "$(git rev-list main..release -1 2>/dev/null)" ] && wf_ships_code main release; then
   # A tip the deploy suite already failed, whose deploy-suite-red question a
   # human has since answered, is not a candidate. The answer ("routed to a
   # bug — the memo clears when release moves") is a wait, and a dispatch
@@ -126,7 +131,9 @@ fi
 # `reject` leaves main unpushed on purpose, and a dispatch would only open the
 # same question again (coordinator WFI-008). A new tip on main is a new question.
 if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
-  if [ -n "$(git rev-list origin/main..main -1 2>/dev/null)" ]; then
+  # And unless what main carries beyond origin/main is harness bookkeeping
+  # only — a push of it redeploys the same build (a client's LVI-061).
+  if [ -n "$(git rev-list origin/main..main -1 2>/dev/null)" ] && wf_ships_code origin/main main; then
     push_rec=$(wf_gate_resolved_file DEPLOY production-push 2>/dev/null || true)
     if [ -n "$push_rec" ] && [ -f "$push_rec" ] \
        && [ "$(wf_gate_field "$push_rec" GATE_DECISION)" = "reject" ] \
