@@ -13,12 +13,12 @@
 #     vocabulary (click, fill, press, keyboard, hover, focus, mouse,
 #     mouseDown, mouseUp, drag, touchSwipe, selectOption, check/uncheck, waitForSelector, waitForURL,
 #     waitForLoadState, wait, goto, reload, download, upload, clipboard,
-#     clipboardWrite, emulateMedia, throttle, clearRequests) is defined in exactly one place. A click, press,
+#     clipboardWrite, emulateMedia, throttle, clearRequests, virtualAuthenticator) is defined in exactly one place. A click, press,
 #     keyboard, check/uncheck or selectOption that starts a navigation waits
 #     for the new page to load before the next step (LVI-043). It also
 #     exports watchRequests(page), which a runner calls on each page before its
 #     first navigation so the network log covers it; exprScope(page, consoleErrors):
-#     what an expression can name — consoleErrors, downloads, clipboard, requests —
+#     what an expression can name — consoleErrors, downloads, clipboard, requests, passkeys —
 #     exprFunction(js), which builds the function evaluated in the page,
 #     and verdict(value), which prints PASS/FAIL for true/false and ERROR for anything else.
 #   - Sets (unprefixed, in the caller's shell — this is sourced, not
@@ -98,7 +98,7 @@ import { resolve as resolvePath } from 'node:path';
 // hand-written script against this same cached browser (LVI-036).
 const STATE = new WeakMap();
 function stateOf(page) {
-  if (!STATE.has(page)) STATE.set(page, { downloads: [], clipboard: null, requests: [], watching: false, cdp: null });
+  if (!STATE.has(page)) STATE.set(page, { downloads: [], clipboard: null, requests: [], watching: false, cdp: null, authenticatorId: null, passkeys: [] });
   return STATE.get(page);
 }
 
@@ -136,13 +136,13 @@ const THROTTLE = {
 
 export function exprScope(page, consoleErrors) {
   const st = stateOf(page);
-  return { consoleErrors, downloads: st.downloads, clipboard: st.clipboard, requests: st.requests };
+  return { consoleErrors, downloads: st.downloads, clipboard: st.clipboard, requests: st.requests, passkeys: st.passkeys };
 }
 
 // `return (<js>)`, with every exprScope() name in scope. A promise is awaited,
 // so `navigator.clipboard.readText().then(t => t === "x")` works as well.
 export function exprFunction(js) {
-  return new Function('__lv', `const { consoleErrors, downloads, clipboard, requests } = __lv; return (${js});`);
+  return new Function('__lv', `const { consoleErrors, downloads, clipboard, requests, passkeys } = __lv; return (${js});`);
 }
 
 // The verdict an expression's value is: only true and false are one. A string,
@@ -268,6 +268,22 @@ export async function runActions(page, actions) {
       throw e;
     }
     if (nav) await settleNavigation(page, nav, step);
+  }
+  await readPasskeys(page);
+}
+
+// What the virtual authenticator holds once the steps are done: `passkeys`,
+// each {credentialId, rpId, userHandle, signCount, isResidentCredential}, so
+// "enrolling adds a passkey" is `passkeys.length === 1` without trusting the
+// page's own list. Empty when no virtualAuthenticator step ran.
+async function readPasskeys(page) {
+  const st = stateOf(page);
+  if (!st.authenticatorId) return;
+  const { credentials } = await st.cdp.send('WebAuthn.getCredentials', { authenticatorId: st.authenticatorId });
+  st.passkeys.length = 0;
+  for (const c of credentials) {
+    st.passkeys.push({ credentialId: c.credentialId, rpId: c.rpId ?? null, userHandle: c.userHandle ?? null,
+                       signCount: c.signCount, isResidentCredential: c.isResidentCredential });
   }
 }
 
@@ -479,6 +495,36 @@ async function runStep(page, step, timeout) {
         if (!st.cdp) st.cdp = await page.context().newCDPSession(page);
         await st.cdp.send('Network.enable');
         await st.cdp.send('Network.emulateNetworkConditions', cond);
+        break;
+      }
+      case 'virtualAuthenticator': {
+        // A passkey criterion ("enrol a passkey, then sign in with it"): adds
+        // a CDP virtual authenticator to this page, so navigator.credentials
+        // .create() and .get() are answered in this browser run, with user
+        // presence and verification simulated. Its credentials live only in
+        // this run's memory and never reach the operator's real passkey store
+        // or password manager. Put it before the click that enrols or signs
+        // in; it lasts the page's life, across navigations. Options, all
+        // optional: protocol ("ctap2" | "u2f", default ctap2), transport
+        // ("internal" default, "usb", "nfc", "ble", "hybrid"), hasResidentKey,
+        // hasUserVerification, isUserVerified (all default true; false on
+        // isUserVerified is the "user cancels Touch ID" case). With no verb,
+        // every passkey criterion was ERROR headless and the operator enrolled
+        // a real passkey per acceptance run, each one left behind in their
+        // own store (a client's LVI-058).
+        const st = stateOf(page);
+        if (st.authenticatorId) throw new Error('virtualAuthenticator: this page already has one - one per page');
+        if (!st.cdp) st.cdp = await page.context().newCDPSession(page);
+        await st.cdp.send('WebAuthn.enable', { enableUI: false });
+        const { authenticatorId } = await st.cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
+          protocol: step.protocol ?? 'ctap2',
+          transport: step.transport ?? 'internal',
+          hasResidentKey: step.hasResidentKey ?? true,
+          hasUserVerification: step.hasUserVerification ?? true,
+          isUserVerified: step.isUserVerified ?? true,
+          automaticPresenceSimulation: true,
+        } });
+        st.authenticatorId = authenticatorId;
         break;
       }
       case 'clearRequests':

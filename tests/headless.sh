@@ -132,6 +132,26 @@ HTML
 <script>window.sent = 0;</script>
 </body></html>
 HTML
+  # A passkey enrol + sign-in page (LVI-058). WebAuthn needs a secure context
+  # and a domain rp id, so it is served as localhost, not 127.0.0.1.
+  cat > "$TEST_DIR/www/passkey.html" <<'HTML'
+<!doctype html><html><body>
+<button id="enrol">enrol</button><button id="signin">sign in</button><div id="out"></div>
+<script>
+const out = document.getElementById('out');
+const rand = () => crypto.getRandomValues(new Uint8Array(16));
+document.getElementById('enrol').onclick = () => navigator.credentials.create({ publicKey: {
+  challenge: rand(), rp: { name: 'test', id: 'localhost' },
+  user: { id: rand(), name: 'a@b.test', displayName: 'a' },
+  pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+  authenticatorSelection: { residentKey: 'required', userVerification: 'required' } } })
+  .then((c) => { out.textContent = 'enrolled'; }, (e) => { out.textContent = 'error ' + e.name; });
+document.getElementById('signin').onclick = () => navigator.credentials.get({ publicKey: {
+  challenge: rand(), rpId: 'localhost', userVerification: 'required' } })
+  .then((c) => { out.textContent = 'signed in'; }, (e) => { out.textContent = 'error ' + e.name; });
+</script>
+</body></html>
+HTML
   cat > "$TEST_DIR/www/files.html" <<'HTML'
 <!doctype html><html><body>
 <a id="dl" href="data:text/csv;charset=utf-8,name%2Cscore%0Aellie%2C9" download="scores.csv">export</a>
@@ -305,6 +325,19 @@ HTML
   has "an unknown throttle preset is ERROR, naming the presets" "$r" '^2\|ERROR throttle preset must be one of Slow 3G'
   assert_eq "session exprs see their own context's requests" '0|PASS true' \
     "$(run lv-headless-session.sh '{"contexts":[{"name":"a","url":"'"$N"'"},{"name":"b","url":"'"$N"'"}],"steps":[{"context":"a","actions":[{"type":"clearRequests"},{"type":"click","selector":"#send"},{"type":"waitForSelector","selector":"#done:not(:empty)"}]}],"expr":{"context":"b","js":"requests.filter(r => r.method === \"POST\").length === 0"}}')"
+
+  echo "  passkeys: a virtual authenticator (a client's LVI-058)"
+  K="http://localhost:$PORT/passkey.html"
+  assert_eq "enrol, then sign in with the passkey it made, all headless" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$K" "document.getElementById('out').textContent === 'signed in' && passkeys.length === 1 && passkeys[0].rpId === 'localhost' && passkeys[0].signCount >= 1" '[{"type":"virtualAuthenticator"},{"type":"click","selector":"#enrol"},{"type":"waitForSelector","selector":"text=enrolled"},{"type":"click","selector":"#signin"},{"type":"waitForSelector","selector":"text=signed in"}]')"
+  assert_eq "isUserVerified false: the ceremony is refused, nothing is stored" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$K" "document.getElementById('out').textContent.startsWith('error') && passkeys.length === 0" '[{"type":"virtualAuthenticator","isUserVerified":false},{"type":"click","selector":"#enrol"},{"type":"waitForSelector","selector":"text=/^error/","timeout":15000}]')"
+  assert_eq "no virtualAuthenticator: passkeys is empty, not undefined" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$K" "Array.isArray(passkeys) && passkeys.length === 0")"
+  assert_eq "session: a passkey enrolled on one context is not on the other" '0|PASS true' \
+    "$(run lv-headless-session.sh '{"contexts":[{"name":"a","url":"'"$K"'","actions":[{"type":"virtualAuthenticator"},{"type":"click","selector":"#enrol"},{"type":"waitForSelector","selector":"text=enrolled"}]},{"name":"b","url":"'"$K"'","actions":[{"type":"virtualAuthenticator"}]}],"expr":{"context":"b","js":"passkeys.length === 0"}}')"
+  r=$(run lv-headless-eval.sh "$K" "true" '[{"type":"virtualAuthenticator"},{"type":"virtualAuthenticator"}]')
+  has "a second virtualAuthenticator on one page is ERROR" "$r" '^2\|ERROR virtualAuthenticator: this page already has one'
 
   r=$(run lv-headless-eval.sh "$U" "true" '[{"type":"wave"}]')
   assert_eq "an unknown action is ERROR, naming it"    "2|ERROR unknown action type: wave" "$r"

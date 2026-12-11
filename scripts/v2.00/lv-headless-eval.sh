@@ -24,7 +24,9 @@
 #   (strings, collected from console and page errors since navigation
 #   start, including any raised during the actions) is in scope for
 #   "no console errors" style criteria. `downloads` (what download steps
-#   saved) and `clipboard` (what a clipboard step read) are in scope too.
+#   saved), `clipboard` (what a clipboard step read) and `passkeys` (what a
+#   virtualAuthenticator holds, each {credentialId, rpId, userHandle,
+#   signCount, isResidentCredential}) are in scope too.
 #
 #   Default viewport is 390x844 (mobile), matching lv-headless-screenshot.sh
 #   — pass width/height to check a different breakpoint (e.g. 1280 800 for
@@ -89,6 +91,19 @@
 #                                     Every request after it is throttled.
 #     {"type":"clearRequests"}      — empty `requests` here, so the expression
 #                                     counts only what later steps sent
+#     {"type":"virtualAuthenticator"}
+#                                   — a passkey criterion: a CDP virtual
+#                                     authenticator answers this page's
+#                                     navigator.credentials.create()/get(), so
+#                                     enrolment and sign-in run headless and
+#                                     never touch the operator's real passkey
+#                                     store. Put it before the enrol click.
+#                                     Optional: protocol, transport,
+#                                     hasResidentKey, hasUserVerification,
+#                                     isUserVerified (false = user declines).
+#                                     `passkeys` (what it holds) is then in
+#                                     scope. A passkey is never "needs: device"
+#                                     (a client's LVI-058).
 #   The expression can also name `requests`: every request the page made since
 #   its first load (or the last clearRequests), each {method, url, path,
 #   resourceType, status, failure}. "Exactly one POST per stroke under Slow

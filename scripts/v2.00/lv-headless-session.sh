@@ -59,7 +59,10 @@
 #               lv-headless-eval.sh's — click, fill, press, keyboard, hover, focus, mouse,
 #               mouseDown, mouseUp, drag, touchSwipe, selectOption,
 #               check/uncheck, waitForSelector, waitForURL, waitForLoadState,
-#               wait, goto, reload, emulateMedia, throttle, clearRequests. A navigating click waits for the new page.
+#               wait, goto, reload, emulateMedia, throttle, clearRequests,
+#               virtualAuthenticator. A navigating click waits for the new page.
+#               A virtualAuthenticator belongs to its context's page, so a
+#               passkey enrolled on "laptop" is not on "phone" (LVI-058).
 #   A context may also carry "colorScheme", "reducedMotion", "forcedColors"
 #   or "contrast" — the device's settings from its first load, e.g. a phone
 #   in dark mode beside a laptop in light — and "javaScriptEnabled": false,
@@ -68,7 +71,7 @@
 #   "works with JavaScript disabled" criterion went to the operator as ERROR,
 #   and they ran it with Playwright in seconds (a client's LVI-054).
 #   expr        ONE boolean expression, evaluated in ONE named context, after
-#               every step. `consoleErrors` and `requests` are in scope and hold that
+#               every step. `consoleErrors`, `requests` and `passkeys` are in scope and hold that
 #               context's errors and requests only. One criterion, one invocation, one
 #               verdict — the same output contract every other headless script
 #               has, so a caller parses all three the same way.
