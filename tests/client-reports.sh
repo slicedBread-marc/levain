@@ -1717,6 +1717,9 @@ BUGNEW="$TEST_DIR/bugnew"
 mkdir -p "$BUGNEW/plans" "$BUGNEW/bugs/open" && (
   cd "$BUGNEW" && git init -qb develop . && git config user.email t@t && git config user.name t
   printf '| ID | Slug | State |\n|-|-|-|\n\n<!-- Counter: 40 -->\n' > plans/REGISTRY.md
+  # As install.sh leaves every client: filing writes runtime state there (the
+  # surge ledger), which is not work left uncommitted (the coordinator's LVI-095).
+  printf '.claude/orchestrator/\n' > .gitignore
   git add -A && git commit -qm seed
 ) >/dev/null 2>&1
 

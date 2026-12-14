@@ -2944,7 +2944,7 @@ assert_ok "an uncompletable check is a finding, not an exit" \
 # still alive. Rule 5 binds the agents the worker spawns, so its prompt has to
 # say so and the worker has to check the reply's shape.
 assert_ok "the spawned test agent is told to run in the foreground" \
-  grep -q 'RUN IT IN THE FOREGROUND' "$LIB_ROOT/skills/lv-verify/SKILL.md"
+  grep -q 'RUN EVERY CALL IN THE FOREGROUND' "$LIB_ROOT/skills/lv-verify/SKILL.md"
 assert_ok "and told not to monitor or poll" \
   grep -q 'Do not use Monitor' "$LIB_ROOT/skills/lv-verify/SKILL.md"
 assert_ok "a reply with no counts is discarded, not re-spawned" \
