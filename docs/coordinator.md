@@ -187,7 +187,9 @@ A coordinator is where one person oversees several pipelines (LVI-014). Beyond f
   the next sweep's `--sweepable` listing leave it out. Anything written under it, normally the
   operator's answer, makes it sweepable again. An edit above the note does not count. The line
   shows the needs-operator ones as `decide (N)`; Enter, or `lv-rack.sh --decide`, lists each
-  with its id, client and question. Its projects come from the `project-registry` hook: the owner's pack, else
+  with its id, client and question. An operator holding an issue by
+  hand runs the same `--note`: that commit says "held by the operator", a sweep's says "left by a
+  blind sweep" (LVI-091). Its projects come from the `project-registry` hook: the owner's pack, else
   the library's `deployments.txt` (found through `.claude/workflow-source`), else this
   coordinator's `coordinates:` list. Its own state, the suspend record, the dormant set and the snapshot cache,
   lives in the coordinator's gitignored `.claude/orchestrator/`. The grid is collected by one

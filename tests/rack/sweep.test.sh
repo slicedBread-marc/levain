@@ -44,7 +44,7 @@ new_lib() {
 case "$1" in
   --count) echo "count $*" >> "$CALLS"; printf 'alpha: %s\nbeta: 0\n' "${STUB_COUNT:-2}" ;;
   --resolve) echo "resolve $2 $4 $5" >> "$CALLS" ;;
-  --note) echo "note $2 $4 $5" >> "$CALLS" ;;
+  --note) echo "note $2 $4 $5" >> "$CALLS"; echo "by $6 $7" >> "$CALLS" ;;
   --left) [ -n "${STUB_LEFT:-}" ] && printf '%s\n' "$STUB_LEFT" ;;
 esac
 STUB
@@ -112,6 +112,7 @@ ck "a needs-operator fault is noted with its question" \
   "$(grep -c '^note LVI-041 coord needs-operator: Should the rack page or the skill own it?$' "$CALLS")" "1"
 ck "a not-library fault keeps its class" "$(grep -c '^note LVI-002 gamma not-library: the csproj pins a missing SDK$' "$CALLS")" "1"
 ck "a line with no known class is noted as unsure" "$(grep -c '^note LVI-007 beta unsure: could not reproduce$' "$CALLS")" "1"
+ck "every note says a sweep left it (LVI-091)" "$(grep '^by' "$CALLS" | sort -u)" "by --by sweep"
 ck "each issue and client is noted once" "$(grep -c '^note' "$CALLS")" "4"
 new_lib
 STUB_LEFT_LINES='SWEEP_LEFT LVI-001 alpha unsure half of it' STUB_TOUCH=scripts/v2.00/lv-foo.sh \

@@ -16,12 +16,15 @@
 #                                  each: client, id, class, date, reason
 #   ./sweep-issues.sh --note LVI-003 --client app "needs-operator: <question>"
 #                                  write "**Sweep:** left <date> — <text>" as the
-#                                  entry's last line, and commit it (LVI-051)
+#                                  entry's last line, and commit it (LVI-051).
+#                                  The commit says "held by the operator";
+#                                  lv-library-sweep.sh passes --by sweep, and its
+#                                  commits say "left by a blind sweep"
 #
 # WAITING ON AN ANSWER (LVI-051)
 #
-# A blind sweep that leaves an issue writes a `**Sweep:** left` line onto it
-# (--note): its date, a class (needs-operator, not-library or unsure) and the
+# A blind sweep that leaves an issue, or an operator holding one by hand,
+# writes a `**Sweep:** left` line onto it (--note): its date, a class (needs-operator, not-library or unsure) and the
 # reason, which for needs-operator is the question. An open entry is WAITING
 # while that line is the entry's last non-blank line. Anything written under it
 # (an operator's answer, a new note, more evidence) makes the entry sweepable
@@ -101,6 +104,7 @@ resolve_id=""
 resolve_client=""
 resolve_note="resolved"
 sweepable=false
+note_by=operator
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -108,16 +112,25 @@ while [ $# -gt 0 ]; do
     --count)   mode="count"; shift ;;
     --resolve) mode="resolve"; resolve_id="${2:?--resolve requires LVI-NNN}"; shift 2 ;;
     --note)    mode="note"; resolve_id="${2:?--note requires LVI-NNN}"; resolve_note=""; shift 2 ;;
+    --by)      note_by="${2:?--by requires sweep or operator}"; shift 2 ;;
     --sweepable) sweepable=true; shift ;;
     --left)    mode="left"; shift ;;
     --client)  resolve_client="${2:?--client requires a name}"; shift 2 ;;
-    -h|--help) sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)         resolve_note="$1"; shift ;;
   esac
 done
 if [ "$mode" = note ]; then
   [ -n "$resolve_client" ] || { echo "sweep-issues.sh: --note needs --client <name>" >&2; exit 2; }
   [ -n "$resolve_note" ] || { echo "sweep-issues.sh: --note needs the note's text" >&2; exit 2; }
+  # Who left it goes in the commit subject. Every note used to commit as "left
+  # by a blind sweep", so an operator's own hold read as a sweep having looked
+  # at an issue none ever touched (the coordinator's LVI-091).
+  case "$note_by" in
+    sweep)    note_subject="left by a blind sweep" ;;
+    operator) note_subject="held by the operator" ;;
+    *) echo "sweep-issues.sh: --by takes sweep or operator, not '$note_by'" >&2; exit 2 ;;
+  esac
 fi
 
 # open_entries <WORKFLOW-ISSUES.md> — the entries whose status is open, whole.
@@ -301,7 +314,7 @@ while IFS= read -r client; do
       crc=0
       cout=$( cd "$client" \
         && git add WORKFLOW-ISSUES.md \
-        && git commit -q -m "chore(workflow): $resolve_id left by a blind sweep" \
+        && git commit -q -m "chore(workflow): $resolve_id $note_subject" \
              -m "$text" -- WORKFLOW-ISSUES.md 2>&1 ) || crc=$?
       noted=$((noted + 1))
       if [ "$crc" -eq 0 ]; then

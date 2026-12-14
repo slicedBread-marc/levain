@@ -6,6 +6,12 @@ commits.
 
 ## Unreleased
 
+## 16.49.1 — 2026-12-14
+
+- `sweep-issues.sh --note` commits a hold you write by hand as "held by the operator". Only a blind
+  sweep's own notes (`--by sweep`) say "left by a blind sweep", so history no longer credits a
+  sweep with issues it never looked at (the coordinator's LVI-091).
+
 ## 16.49.0 — 2026-12-14
 
 - Levain keeps a changelog. Every commit that bumps `VERSION` now carries an entry here, and the

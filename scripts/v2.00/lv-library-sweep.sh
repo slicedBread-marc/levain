@@ -135,7 +135,7 @@ note_left() {
         [ -n "$reason" ] || reason="no reason given"
         printf '%s\n' "$fixed" | grep -q "^${id}	${client}	" && continue
         printf '== left %s (%s): %s\n' "$id" "$client" "$cls"
-        (cd "$LIB" && ./sweep-issues.sh --note "$id" --client "$client" "$cls: $reason") < /dev/null 2>&1 | sed 's/^/   /'
+        (cd "$LIB" && ./sweep-issues.sh --note "$id" --client "$client" "$cls: $reason" --by sweep) < /dev/null 2>&1 | sed 's/^/   /'
       done
 }
 

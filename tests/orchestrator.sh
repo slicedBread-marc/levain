@@ -1731,14 +1731,14 @@ mk_issue "$SWEEP_A" WFI-004 open
 git -C "$SWEEP_A" add -A && git -C "$SWEEP_A" -c user.name=t -c user.email=t@t commit -qm more
 gitid() { GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t "$@"; }
 assert_fails "--note needs --client" sweep --note WFI-001 "unsure: x"
-gitid "$LIB_ROOT/sweep-issues.sh" --note WFI-001 --client client-a "needs-operator: which way should it go?" >/dev/null 2>&1
+gitid "$LIB_ROOT/sweep-issues.sh" --note WFI-001 --client client-a "needs-operator: which way should it go?" --by sweep >/dev/null 2>&1
 note_entry=$(awk -v RS='\n## ' '/^WFI-001 /' "$SWEEP_A/WORKFLOW-ISSUES.md")
 assert_eq "the note is the entry's last line" "true" \
   "$(printf '%s' "$note_entry" | grep . | tail -1 | grep -qE '^\*\*Sweep:\*\* left [0-9TZ:-]+ — needs-operator: which way should it go\?$' && echo true || echo false)"
 assert_eq "it lands under that entry, not the next one" "0" \
   "$(awk -v RS='\n## ' '/^WFI-004 /' "$SWEEP_A/WORKFLOW-ISSUES.md" | grep -c 'Sweep:' | xargs)"
 assert_eq "only client-a's copy is noted" "0" "$(grep -c 'Sweep:' "$SWEEP_B/WORKFLOW-ISSUES.md" | xargs)"
-assert_eq "the note is committed in that client" "chore(workflow): WFI-001 left by a blind sweep" \
+assert_eq "a sweep's note is committed as the sweep's" "chore(workflow): WFI-001 left by a blind sweep" \
   "$(git -C "$SWEEP_A" log -1 --format=%s)"
 assert_eq "and nothing is left dirty" "" "$(git -C "$SWEEP_A" status --porcelain)"
 assert_eq "--count still counts it open" "2" "$(sweep --count | awk -F': ' '$1 == "client-a" { print $2 }')"
@@ -1756,6 +1756,9 @@ assert_eq "and it is no longer waiting" "" "$(sweep --left | grep WFI-001)"
 gitid "$LIB_ROOT/sweep-issues.sh" --note WFI-001 --client client-a "unsure: still stuck" >/dev/null 2>&1
 assert_eq "a later note goes under the answer" "Operator: go the second way." \
   "$(awk -v RS='\n## ' '/^WFI-001 /' "$SWEEP_A/WORKFLOW-ISSUES.md" | grep . | tail -2 | head -1)"
+assert_eq "a note left by hand is committed as the operator's (LVI-091)" "chore(workflow): WFI-001 held by the operator" \
+  "$(git -C "$SWEEP_A" log -1 --format=%s)"
+assert_fails "an unknown --by is refused" "$LIB_ROOT/sweep-issues.sh" --note WFI-001 --client client-a "unsure: x" --by nobody
 assert_eq "and waits again" "unsure" "$(sweep --left | grep WFI-001 | cut -f3)"
 before=$(cat "$SWEEP_B/WORKFLOW-ISSUES.md")
 assert_fails "a resolved entry is not noted" "$LIB_ROOT/sweep-issues.sh" --note WFI-002 --client client-b "unsure: x"
