@@ -17,7 +17,8 @@ version instead, and run the test suite before going on.
 
 ## 2. What changed
 
-Find the commit that set the project's version (`git -C "$LIB" log -S '<old version>' --oneline
+Read `$LIB/CHANGELOG.md` from the top down to the project's version. If it does not reach back that
+far, find the commit that set the project's version (`git -C "$LIB" log -S '<old version>' --oneline
 -- VERSION`) and read the log since it. Summarise it for the user in no more than 8 lines, and
 lead with anything that changes how they work: a renamed or merged skill, a new gate, or a config
 key that is new or changed. Old skill names keep working as aliases.

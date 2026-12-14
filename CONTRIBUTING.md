@@ -43,6 +43,8 @@ against your home path, your login name and every project in your registry. Clea
   the suite: `for t in tests/*.sh; do bash "$t" || echo "FAILED: $t"; done`.
 - **Skills are prompts that run unattended.** A change to a `skills/*/SKILL.md` is reviewed
   against [`docs/prompt-contract.md`](docs/prompt-contract.md). Read it first.
+- **Leave `VERSION` and `CHANGELOG.md` alone.** The maintainer stamps both when the patch is
+  applied.
 - **Check the diff** for the details listed above:
   `git format-patch --stdout origin/main..HEAD | ./check-denylist.sh --outbound --text -`.
 

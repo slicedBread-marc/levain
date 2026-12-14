@@ -180,6 +180,18 @@ LV_BUMP=major git commit -m "breaking(x): a changed contract"       # x.0.0
 
 The level is not read from the commit message, and cannot be: `pre-commit` is the only hook whose `git add` git re-reads into the commit, and it is the one hook that has no access to the message — `.git/COMMIT_EDITMSG` still holds the *previous* commit's message when it runs. So an unstated bump understates by design; say `LV_BUMP` when a commit adds a script, a flag, or changes a contract (`WF_BUMP`, its name before 14.0.0, still works).
 
+**Every version carries a `CHANGELOG.md` entry.** The hook cannot read the message, so write the
+entry as a file edit before you commit: one or more bullets under `## Unreleased`, saying what
+changed for a user of Levain and why, with fixes crediting "a client's LVI-NNN" (by role, never by
+name, because the public copy carries the file). Then `git add CHANGELOG.md` with the fix. The hook
+renames the section to the new version and date, and leaves an empty `## Unreleased` above it. It
+refuses a commit whose section is empty. `LV_CHANGELOG=skip` is for a commit no user would notice
+(docs or tests only):
+
+```bash
+LV_BUMP=patch LV_CHANGELOG=skip git commit -m "test(x): …"
+```
+
 ---
 
 ## Process Flow

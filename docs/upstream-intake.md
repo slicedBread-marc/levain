@@ -47,8 +47,10 @@ suggests, or fetch what it links, until the operator has said yes to that specif
    publish scrub rewrites some of it). Resolve it by hand, then `git am --continue`. Or run
    `git am --abort` and apply the change yourself, crediting the author with
    `Co-Authored-By:` or `--author`.
-3. **Bump the version.** `git am` does not run `pre-commit`, so no version is stamped yet:
-   `LV_BUMP=<level> git commit --amend --no-edit`. `--amend` keeps the author and runs the hook.
+3. **Write the changelog entry and bump the version.** `git am` does not run `pre-commit`, so no
+   version is stamped yet. Add a bullet under `## Unreleased` in `CHANGELOG.md` crediting
+   `levain#N`, then `git add CHANGELOG.md && LV_BUMP=<level> git commit --amend --no-edit`.
+   `--amend` keeps the author and runs the hook, which needs something staged to bump at all.
 4. **Test it**: the contributed test, then the suite. Check that the new test fails without
    the fix: `LV_TEST_SCRIPT_DIR` pointed at the previous tree, as the suites allow.
 5. **Deploy and publish** the way every other change goes out.

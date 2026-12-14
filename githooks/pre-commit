@@ -5,6 +5,9 @@
 #   LV_BUMP=minor git commit -m "feat(x): ..."       → 0.x.0
 #   git commit -m "fix(x): ..."                      → 0.0.x  (default)
 #
+# and turns CHANGELOG.md's "## Unreleased" lines into that version's section,
+# refusing a commit that has none (LV_CHANGELOG=skip for docs or tests only).
+#
 # WHY THE LEVEL IS AN ENV VAR AND NOT THE COMMIT MESSAGE
 #
 # It was read from the message, in this hook, out of .git/COMMIT_EDITMSG — and
@@ -69,6 +72,77 @@ case "$BUMP" in
 esac
 
 new_version="$major.$minor.$patch"
+
+# CHANGELOG.md (the coordinator's LVI-089). Every version says what changed for a
+# user of Levain. This hook cannot read the commit message, so the entry is a
+# staged edit: lines under "## Unreleased", which become this version's section
+# here. An empty Unreleased refuses the commit, unless LV_CHANGELOG=skip says
+# there is nothing a user would notice (docs or tests only). A repo with no
+# CHANGELOG.md staged or committed is not asked for one.
+#
+# Runs before VERSION is written, so a refusal leaves nothing half-bumped. A
+# commit that commit-msg refused afterwards leaves its section already renamed
+# and staged; a first section newer than HEAD's version is that leftover, so it
+# folds back into Unreleased and the retry stamps it again, at whatever level
+# the retry states.
+CHANGELOG="$REPO_ROOT/CHANGELOG.md"
+stamp_changelog() {
+    git cat-file -e :CHANGELOG.md 2>/dev/null || return 0
+    local staged out rc
+    staged=$(mktemp) || return 1
+    out=$(mktemp) || { rm -f "$staged"; return 1; }
+    git show :CHANGELOG.md > "$staged"
+    awk -v cur="$current" -v head="## $new_version — $(date +%F)" '
+        function newer(v,   a, b, i) {
+            split(v, a, "."); split(cur, b, ".")
+            for (i = 1; i <= 3; i++) if (a[i] + 0 != b[i] + 0) return a[i] + 0 > b[i] + 0
+            return 0
+        }
+        function flush(   i, first) {
+            while (n > 0 && body[n] ~ /^[ \t\r]*$/) n--
+            first = 1
+            while (first <= n && body[first] ~ /^[ \t\r]*$/) first++
+            print "## Unreleased"; print ""
+            if (first > n) return
+            print head; print ""
+            for (i = first; i <= n; i++) print body[i]
+            if (more) print ""
+            stamped = 1
+        }
+        state == "" && /^## Unreleased[ \t\r]*$/ { state = "unreleased"; next }
+        state == "unreleased" && /^## / {
+            if (!folded && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ && newer($2)) { folded = 1; next }
+            more = 1; flush(); state = "rest"
+        }
+        state == "unreleased" { body[++n] = $0; next }
+        { print }
+        END {
+            if (state == "unreleased") flush()
+            exit state == "" ? 4 : (stamped ? 0 : 3)
+        }
+    ' "$staged" > "$out"; rc=$?
+    case "$rc" in
+        0)  if ! cmp -s "$staged" "$CHANGELOG"; then
+                echo "pre-commit: CHANGELOG.md has edits that are not staged — git add CHANGELOG.md, then commit." >&2
+                rc=1
+            else
+                cat "$out" > "$CHANGELOG" && git add "$CHANGELOG" || rc=1
+            fi ;;
+        3|4)
+            if [ "${LV_CHANGELOG:-}" = skip ]; then rc=0
+            else
+                [ "$rc" = 4 ] && echo "pre-commit: CHANGELOG.md has no '## Unreleased' heading." >&2
+                echo "pre-commit: $new_version has no changelog entry. Write what changed for a user of Levain, and why," >&2
+                echo "  under '## Unreleased' in CHANGELOG.md and git add it. Docs or tests only: LV_CHANGELOG=skip." >&2
+                rc=1
+            fi ;;
+        *)  echo "pre-commit: could not read CHANGELOG.md" >&2; rc=1 ;;
+    esac
+    rm -f "$staged" "$out"
+    return "$rc"
+}
+stamp_changelog || exit 1
+
 echo "$new_version" > "$VERSION_FILE"
 
 git add "$VERSION_FILE"
