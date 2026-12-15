@@ -346,6 +346,20 @@ The plan burned its attempt budget without changing state — a retry will not h
      ```bash
      rm -f .claude/orchestrator/attempts/<PLN-ID>.*
      ```
+     For **`DEPLOY`**, also forget a failed production deploy before closing the gate:
+     ```bash
+     scripts/lv-exec.sh lv-production-deploy.sh --retry; echo "retry exit=$?"
+     ```
+     Exit `0` cleared a `failed <sha>` record, so that commit is pending again and the next
+     sweep re-runs the deploy. Exit `1` means none was recorded; nothing else to do. Without
+     this, a DEPLOY stuck on a failed `deploy_target` deploy is never re-dispatched until
+     `main` moves: the record says that commit failed, `--pending` says no, and the daemon
+     logs "nothing dispatchable" (three clients' LVI-002/009/096).
+
+     Do not probe the target yourself to judge whether a retry will work. The deploy the next
+     sweep runs goes through the pack's own `production-deploy` hook and its own target; an
+     `ssh` to a host name you derived yourself can reach a different user or address, and
+     reports a failure (or a success) that is not the hook's.
    - **escalate** — write an ESCALATED finding describing the loop, set state to `draft`, then close the gate.
    - **stop** — leave the gate open and say so. It stays parked.
 

@@ -24,12 +24,18 @@
 # nothing to notice it. So lv-list-deploy.sh offers DEPLOY while --pending says
 # yes, and /lv-deploy step 4 runs this instead of reporting nothing to deploy.
 # A commit that already failed is not pending: a human reads the failure first,
-# and the next push makes a new one.
+# and the next push makes a new one, or /lv-attend's stuck-gate retry runs
+# --retry, which forgets the failure so the same commit is pending again.
+# Clearing the attempt counter alone never re-dispatched it (three clients'
+# LVI-002/009/096: the daemon said "nothing dispatchable" until main moved).
 #
 #   --target   print deploy_target ("" when pushing deploys) and exit 0
 #   --pending  exit 0 when deploy_target is set and origin/main has no recorded
 #              outcome; 1 otherwise. Prints nothing; local refs only
 #   --status   print the recorded outcome (`ok <sha>`, `failed <sha>`, or nothing)
+#   --retry    forget a `failed <sha>` record so that commit is pending again;
+#              exit 0 when one was cleared, 1 when none was (an `ok` record is
+#              never touched)
 #
 # Exit 0 deployed (or nothing to do); 1 the prebuild failed, nothing deployed;
 # 2 refused (no main worktree, dirty, or not pushed); otherwise the hook's exit
@@ -46,13 +52,20 @@ record() { printf '%s %s\n' "$1" "$2" > "$STATE"; }
 case "${1:-}" in
   --target) printf '%s\n' "$target"; exit 0 ;;
   --status) cat "$STATE" 2>/dev/null || true; exit 0 ;;
+  --retry)
+    read -r outcome sha < "$STATE" 2>/dev/null || true
+    if [ "${outcome:-}" = failed ]; then
+      rm -f "$STATE"
+      echo "production-deploy: cleared the failed deploy of ${sha:0:7}; it is pending again"; exit 0
+    fi
+    echo "production-deploy: no failed deploy recorded${outcome:+ (last: $outcome ${sha:0:7})}; nothing to retry"; exit 1 ;;
   --pending)
     [ -n "$target" ] || exit 1
     tip=$(git -C "$(wf_develop_root)" rev-parse -q --verify origin/main 2>/dev/null) || exit 1
     if [ "$(awk '{print $2}' "$STATE" 2>/dev/null)" = "$tip" ]; then exit 1; fi
     exit 0 ;;
 esac
-[ $# -eq 0 ] || { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
+[ $# -eq 0 ] || { sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 
 if [ -z "$target" ]; then
   echo "production-deploy: deploy_target is not set — pushing main is the deploy (a workflow on main, if the project has one). Nothing to do here."
@@ -101,6 +114,6 @@ rc=0; CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(wf_develop_root)}" "$HERE/lv-h
 if [ "$rc" -eq 0 ]; then
   record ok "$head"; echo "production-deploy: $target runs ${head:0:7}"
 else
-  record failed "$head"; echo "production-deploy: deploying ${head:0:7} to $target failed (exit $rc); recorded, so it is not retried until main moves" >&2
+  record failed "$head"; echo "production-deploy: deploying ${head:0:7} to $target failed (exit $rc); recorded, so it is not retried until main moves or --retry clears it" >&2
 fi
 exit "$rc"

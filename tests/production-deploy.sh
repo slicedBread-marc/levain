@@ -94,6 +94,16 @@ o=$(run); rc=$?
 
 echo "── 6. pending ──"
 pend && bad "a failed commit is not pending" || ok "a failed commit is not pending (a human reads it first)"
+retry() { (cd "$C" && "$SCRIPTS/lv-production-deploy.sh" --retry) 2>&1; }
+o=$(retry); rc=$?
+[ "$rc" -eq 0 ] && printf '%s' "$o" | grep -q "pending again" && pend \
+  && ok "--retry clears the failed record, so the same commit is pending again (LVI-002/009/096)" || bad "--retry" "rc=$rc out=$o"
+o=$(retry); rc=$?
+[ "$rc" -eq 1 ] && pend && ok "--retry with nothing failed exits 1 and changes nothing" || bad "--retry, nothing failed" "rc=$rc out=$o"
+printf 'ok %s\n' "$(git -C "$C" rev-parse origin/main)" > "$C/.claude/orchestrator/production-deploy"
+o=$(retry); rc=$?
+[ "$rc" -eq 1 ] && ! pend && [ "$(cd "$C" && "$SCRIPTS/lv-production-deploy.sh" --status | cut -c1-2)" = ok ] \
+  && ok "--retry never touches an ok record" || bad "--retry on ok" "rc=$rc out=$o"
 git -C "$C/release-branches/main" commit -q --allow-empty -m next && git -C "$C/release-branches/main" push -q origin main
 git -C "$C" fetch -q origin
 pend && ok "a new pushed main is pending" || bad "a new pushed main is pending"
@@ -101,6 +111,9 @@ o=$(cd "$C" && "$SCRIPTS/lv-list-deploy.sh" 2>/dev/null); [ "$o" = DEPLOY ] && o
 printf 'project_slug: "pd-test"\n' > "$C/levain.yml"
 pend && bad "no deploy_target: never pending" || ok "no deploy_target: never pending"
 o=$(cd "$C" && "$SCRIPTS/lv-list-deploy.sh" 2>/dev/null); [ -z "$o" ] && ok "…and lv-list-deploy offers nothing" || bad "no target, nothing offered" "out=$o"
+
+grep -q 'lv-production-deploy.sh --retry' "$REPO_ROOT/skills/lv-attend/SKILL.md" \
+  && ok "/lv-attend's stuck retry runs --retry for DEPLOY" || bad "/lv-attend's stuck retry runs --retry for DEPLOY"
 
 echo ""; echo "Passed: $PASS   Failed: $FAIL"
 [ "$FAIL" -eq 0 ]
