@@ -139,6 +139,7 @@ reuse_stage=""
 no_reuse=false
 build_only=false   # internal: relaxed mode found nothing in the plan's scope
 smoke=false        # internal: relaxed mode, a promotion stage
+scope_error=""     # why the plan's E2E scope cannot run, when it cannot
 # Set by the re-exec below so the detached child runs the suite for real.
 child="${LV_SUITE_CHILD_LOG:-}"
 while [ $# -gt 0 ]; do
@@ -216,22 +217,57 @@ if $build_only || $smoke; then do_build=true; fi
 # classes those files are named for, in the project's filter style — the same
 # vstest / mtp / none choice lv-test-scope.sh makes from testFilterStyle. A
 # class named otherwise than its file matches nothing, which fails loudly as
-# "no tests ran". A scope that is already a filter, or mixes the two, is left
-# exactly as the plan wrote it.
+# "no tests ran".
+#
+# A directory, a glob or a .csproj is a path to MSBuild too, and died the same
+# way (a client's LVI-010: "tests/App.Tests/Browser/"). Each is resolved from
+# the worktree's root to the .cs files under it, and those run as the classes
+# they declare — read from the file, because nobody named these files one by
+# one and a class the filter missed would go unnoticed. One that matches no
+# .cs file returns 1 with the reason on stdout, and the run fails with it.
+#
+# A scope that is already a filter (any "-" option), or has a word that is
+# neither, is left exactly as the plan wrote it.
 dotnet_e2e_scope() {
-  local scope="$1" tok style root flag filter="" args="" n
+  local scope="$1" tok style root flag filter="" args="" n spec files f had
   local -a toks names=()
   read -ra toks <<< "$scope"
   for tok in "${toks[@]}"; do
+    case "$tok" in -*) printf '%s' "$scope"; return 0 ;; esac
+  done
+  root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+  for tok in "${toks[@]}"; do
     case "$tok" in
-      *.cs) names+=("$(basename "$tok" .cs)") ;;
-      *) printf '%s' "$scope"; return 0 ;;
+      *[*?[]*|*.csproj) ;;
+      *.cs) names+=("$(basename "$tok" .cs)"); continue ;;
+      */*) ;;
+      *) [ -d "$root/$tok" ] || { printf '%s' "$scope"; return 0; } ;;
     esac
+    spec="${tok#./}"
+    case "$spec" in *.csproj) spec=$(dirname "$spec") ;; esac
+    spec="${spec%/}"
+    files=$(cd "$root" && git -c core.quotepath=off ls-files --cached --others --exclude-standard -- ":(glob)$spec" 2>/dev/null | grep '\.cs$')
+    if [ -z "$files" ]; then
+      printf "E2E Scope '%s' matches no C# file in %s" "$tok" "$root"
+      return 1
+    fi
+    had=${#names[@]}
+    while IFS= read -r f; do
+      n=$(sed -nE 's/^[[:space:]]*((public|internal|sealed|abstract|partial|static|file)[[:space:]]+)*class[[:space:]]+([A-Za-z_][A-Za-z0-9_]*).*/\3/p' "$root/$f" 2>/dev/null)
+      while IFS= read -r n; do [ -n "$n" ] && names+=("$n"); done <<< "$n"
+    done <<< "$files"
+    if [ ${#names[@]} -eq "$had" ]; then
+      printf "E2E Scope '%s' matches C# files that declare no class" "$tok"
+      return 1
+    fi
   done
   [ ${#names[@]} -gt 0 ] || { printf '%s' "$scope"; return 0; }
+  # Once each, in order: two parts of a partial class are one class.
+  files=$(printf '%s\n' "${names[@]}" | awk '!seen[$0]++')
+  names=()
+  while IFS= read -r n; do names+=("$n"); done <<< "$files"
   style=$(wf_cfg testFilterStyle auto)
   if [ "$style" = "auto" ]; then
-    root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
     style=vstest
     if grep -q '"runner"[[:space:]]*:[[:space:]]*"Microsoft.Testing.Platform"' "$root/global.json" 2>/dev/null \
        || grep -rlq '<TestingPlatformDotnetTestSupport>[[:space:]]*true' "$root" --include='*.csproj' 2>/dev/null; then
@@ -255,7 +291,13 @@ dotnet_e2e_scope() {
 }
 if [ "$extras_cfg" = "test_only_e2e" ] && [ -n "${extra_args//[[:space:]]/}" ] \
    && printf '%s' "$TEST_CMD" | grep -qE '(^|[[:space:]/])dotnet[[:space:]]+test([[:space:]]|$)'; then
-  extra_args=$(dotnet_e2e_scope "$extra_args")
+  # On failure the scope stays as written, so a detached child meets the same
+  # error and records it where lv-suite-wait.sh looks.
+  if resolved=$(dotnet_e2e_scope "$extra_args"); then
+    extra_args="$resolved"
+  else
+    scope_error="$resolved"
+  fi
 fi
 
 # What actually runs: the configured command plus whatever the caller's scope
@@ -547,6 +589,12 @@ finish() {
     printf 'READ_AT=%s\nREAD_BY_PID=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$" > "$LOG.status.read" 2>/dev/null || true
   fi
 }
+
+if [ -n "$scope_error" ]; then
+  echo "  $scope_error — fix the plan's ## E2E Scope; no test ran." | tee -a "$LOG"
+  finish "fail ($scope_error; no test ran)" "$TEST_RUN"
+  exit 1
+fi
 
 if [ -n "$BUILD_CMD" ]; then
   echo "  build:  $BUILD_CMD" | tee -a "$LOG"

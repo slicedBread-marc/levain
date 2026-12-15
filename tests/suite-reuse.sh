@@ -310,7 +310,7 @@ mkdir -p fakebin
 cat > fakebin/dotnet <<'SH'
 #!/bin/sh
 shift   # test
-for a in "$@"; do case "$a" in *.cs) echo "MSBUILD : error MSB1008: Only one project can be specified."; exit 1 ;; esac; done
+for a in "$@"; do case "$a" in *.cs|*/) echo "MSBUILD : error MSB1008: Only one project can be specified."; exit 1 ;; esac; done
 echo "ARGS: $*"
 case "$*" in *FeedbackScreenTests*) echo "Passed!  - Failed: 0, Passed: 2" ;; *) echo "No test matches the given testcase filter" ;; esac
 SH
@@ -331,6 +331,27 @@ assert_eq "a file whose class matches nothing fails" 1 "$rc"
 has "…as no tests ran, not as MSBuild's error" "$(result_of "$out")" "^fail \(no tests ran"
 out=$(dn "--filter FullyQualifiedName~FeedbackScreenTests")
 has "a scope that is already a filter is left as written" "$out" "^SUITE_CMD=dotnet test S\.slnx --filter FullyQualifiedName~FeedbackScreenTests$"
+# A directory, a glob and a .csproj are paths to MSBuild too (a client's LVI-010).
+mkdir -p tests/App.Tests/Browser/Deep tests/App.Tests/Empty
+printf 'namespace A;\npublic sealed class FeedbackScreenTests : Base\n{\n}\n' > tests/App.Tests/Browser/Screens.cs
+printf 'namespace A;\npublic partial class MapTests { }\n' > tests/App.Tests/Browser/Deep/MapTests.One.cs
+printf 'namespace A;\npublic partial class MapTests { }\n' > tests/App.Tests/Browser/Deep/MapTests.Two.cs
+echo x > tests/App.Tests/Empty/readme.txt; echo '<Project/>' > tests/App.Tests/App.Tests.csproj
+git add -A; git commit -qm browser
+both="^SUITE_CMD=dotnet test S\.slnx --filter 'FullyQualifiedName~MapTests\|FullyQualifiedName~FeedbackScreenTests'$"
+out=$(dn "tests/App.Tests/Browser/"); rc=$?
+assert_eq "a directory scope runs" 0 "$rc"
+has "…as the classes declared under it, each once" "$out" "$both"
+out=$(dn "tests/App.Tests/Browser"); has "…with or without the slash" "$out" "$both"
+out=$(dn "tests/**/*.cs"); has "a glob runs the classes it matches" "$out" "$both"
+out=$(dn "tests/App.Tests/App.Tests.csproj"); has "a .csproj runs its project's classes" "$out" "$both"
+out=$(dn "tests/App.Tests/Empty/"); rc=$?
+assert_eq "a path with no C# file fails" 1 "$rc"
+has "…naming the scope" "$(result_of "$out")" "^fail \(E2E Scope 'tests/App\.Tests/Empty/' matches no C# file"
+hasnt "…without handing it to dotnet" "$out" "^ARGS:|MSB1008"
+h=$(PATH="$PWD/fakebin:$PATH" "$RUN" --label t --only-e2e --extra-args "tests/App.Tests/Empty/" --detach 2>/dev/null | sed -n 's/^SUITE_HANDLE=//p')
+for _ in $(seq 1 50); do [ -f "$h.status" ] && break; sleep 0.2; done
+has "…and the same from a detached run" "$(cat "$h.status" 2>/dev/null)" "^SUITE_RESULT=fail \(E2E Scope 'tests/App"
 printf 'test_command: "dotnet test S.slnx"
 testFilterStyle: mtp
 ' > levain.yml; git commit -qam mtp

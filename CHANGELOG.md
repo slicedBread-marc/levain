@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.51.2 — 2026-12-15
+
+- Under `dotnet test`, a plan's `## E2E Scope` can name a directory, a glob or a `.csproj`: the run
+  filters to the test classes declared under it. It used to reach MSBuild as a second project and
+  fail with MSB1008 as a red suite. A path that matches no C# file now fails with a message naming
+  the scope (a client's LVI-010).
+
 ## 16.51.1 — 2026-12-15
 
 - `lv-dep-bug.sh` now says whether the other project's `develop` was pushed, read from that

@@ -79,7 +79,7 @@ _Example:_
 ```
 
 ## E2E Scope
-_Optional. List e2e test file paths or patterns (one per line) that cover this plan. Under `dotnet test`, a `.cs` path runs as the test class the file is named for. If blank, lv-test runs the full suite._
+_Optional. List e2e test file paths or patterns (one per line) that cover this plan. Under `dotnet test`, a `.cs` path runs as the test class the file is named for, and a directory, glob or `.csproj` as every class under it. If blank, lv-test runs the full suite._
 
 ## Verification Checklist
 Structured checks for the **verifier** session to execute after implementation.
