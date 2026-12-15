@@ -137,7 +137,7 @@ See [`docs/coordinator.md`](docs/coordinator.md).
 
 The library never names your secrets tool, your hosting provider, your activity log or your
 list of projects. It calls a hook named for the job (`secrets-deny-patterns`, `provider-deny`,
-`secrets-deploy`, `activity-log`, `project-registry`, `overseer-vision`, `publish-denylist`), and `lv-hook.sh`
+`secrets-deploy`, `secrets-provider`, `activity-log`, `project-registry`, `overseer-vision`, `publish-denylist`), and `lv-hook.sh`
 finds who answers it. It looks first in the project's `.lv-local/hooks/`, then in your
 **packs** (private directories listed in `~/.config/levain/packs`), and finally in the library's
 neutral default. A pack can tighten the permission guard but never loosen it.

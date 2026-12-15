@@ -31,7 +31,7 @@ emergencies.
 
 The provider's commands and secrets never appear in the library. The permission guard refuses
 the dangerous ones through the `provider-deny` and `secrets-deny-patterns` hooks, and a pack can
-set secrets through `secrets-deploy` ([extension-hooks.md](extension-hooks.md)).
+set secrets through `secrets-deploy` or `secrets-provider` ([secrets.md](secrets.md), [extension-hooks.md](extension-hooks.md)).
 
 ## Keep the pipeline out of production images
 

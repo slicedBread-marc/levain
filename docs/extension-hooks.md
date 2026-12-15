@@ -38,9 +38,10 @@ contributor never sees it.
 
 | Hook | Kind | Called by | Contract | Default |
 |-|-|-|-|-|
-| `secrets-deny-patterns` | add-deny | `lv-guard-baseline.sh`, `settings-merge.py` | stdout: `path<TAB><path>` for a secret file or directory, or `command<TAB><rule-id><TAB><regex><TAB><why>` for a command a worker must not run | nothing |
+| `secrets-deny-patterns` | add-deny | `lv-guard-baseline.sh`, `settings-merge.py` | stdout: `path<TAB><path>` for a secret file or directory, or `command<TAB><rule-id><TAB><regex><TAB><why>` for a command a worker must not run | `lv-secrets.sh`'s archive, and its `value` command |
 | `provider-deny` | add-deny | `lv-guard-baseline.sh` | same format; your host's secret-setting, shell and destroy commands, usually under ids `provider-secrets`, `provider-shell`, `provider-destroy` | nothing (GitHub's rules are built in) |
-| `secrets-deploy` | decide | you, a skill, a deploy step | `<id> <location> [...]`: set archived secrets on a deployed app. Nothing secret may reach stdout, stderr or argv | refuses (exit 3): no secrets tool |
+| `secrets-deploy` | decide | you, a skill, a deploy step | `<id> <location> [...]`: set archived secrets on a deployed app. Nothing secret may reach stdout, stderr or argv | the library's own `lv-secrets.sh deploy` ([secrets.md](secrets.md)) |
+| `secrets-provider` | decide | `lv-secrets.sh` | `check <location>...`, `digest <location>`, `set [--stage] <target>` with `NAME=VALUE` lines on stdin, `unset [--stage] <target> <NAME>...`: how secrets reach your host ([secrets.md](secrets.md#a-provider-adapter)). Never print a value or put one in argv | refuses (exit 3): no provider |
 | `activity-log` | observe | you, a skill | `"<what changed and why>" [--ref <commit/plan/file>]` | keeps no log |
 | `project-registry` | decide | `deploy-all.sh`, `sweep-issues.sh`, `check-profiles.sh`, `lv-rack.sh` | stdout: one absolute project path per line | `$LV_DEPLOYMENTS`, else `deployments.txt` in the library root, else a coordinator's `coordinates:` |
 | `publish-denylist` | add-deny | `check-denylist.sh` | stdout: one Perl regex per line, a name that must never reach a public copy of a repository (a client, a private project, a personal path). The list lives only in a pack | nothing |

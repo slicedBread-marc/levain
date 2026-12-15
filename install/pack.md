@@ -14,7 +14,8 @@ today. Then ask about the ones that matter:
 |-|-|
 | `secrets-deny-patterns` | Where do secrets live on this machine that no agent should ever read? |
 | `provider-deny` | Which provider commands must an agent never run (a remote shell, printing secrets)? |
-| `secrets-deploy` | Is there a tool that sets a secret on the host without printing it? |
+| `secrets-provider` | Where are secrets deployed, and which command sets one there? Levain's own tool, `lv-secrets.sh`, calls it (`$LIB/docs/secrets.md`) |
+| `secrets-deploy` | Do you already have another tool that sets a secret on the host without printing it? Skip it to use Levain's |
 | `activity-log` | Do you keep a log of work across projects? |
 | `project-registry` | Where is your list of projects kept? |
 | `overseer-vision` | Does your vision skill live somewhere other than the coordinator? |

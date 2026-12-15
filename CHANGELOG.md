@@ -6,6 +6,15 @@ commits.
 
 ## Unreleased
 
+## 16.50.0 — 2026-12-14
+
+- Levain has a secrets tool, `lv-secrets.sh`. It creates keys, archives them, sets them where they
+  are used and records where each one went, and Claude can run all of it without ever seeing a
+  value. Only `value` prints a secret, and it refuses in an agent's session. The archive is yours,
+  at `~/.config/levain/secrets` (or `LV_SECRETS_DIR`), and the default guard denies its key files
+  to every agent. Providers plug in through a new `secrets-provider` hook, and `secrets-deploy`
+  now runs this tool unless a pack answers it (the coordinator's LVI-092, `docs/secrets.md`).
+
 ## 16.49.1 — 2026-12-14
 
 - `sweep-issues.sh --note` commits a hold you write by hand as "held by the operator". Only a blind

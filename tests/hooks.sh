@@ -68,9 +68,11 @@ case "$out" in *"secrets-deny-patterns"*add-deny*default*) ok "--list names each
 out=$("$HOOK" --help </dev/null); case "$out" in *"project-local"*) ok "--help prints the contract" ;; *) bad "--help" ;; esac
 
 section "2. decide — the first layer wins"
-out=$(LV_PACKS= "$HOOK" secrets-deploy k1 app:X </dev/null 2>&1); rc=$?
+out=$(LV_PACKS= "$HOOK" secrets-provider check app:X </dev/null 2>&1); rc=$?
 assert_eq "the default refuses when nothing implements it" "$rc" "3"
-case "$out" in *"no secrets tool"*) ok "and says where one comes from" ;; *) bad "and says why" "$out" ;; esac
+case "$out" in *"no provider"*"pack"*) ok "and says where one comes from" ;; *) bad "and says why" "$out" ;; esac
+out=$(LV_PACKS= "$HOOK" secrets-deploy k1 app:X </dev/null 2>&1); rc=$?
+case "$rc|$out" in "1|lv-secrets: an id is"*) ok "secrets-deploy's default is the library's own tool (LVI-092)" ;; *) bad "secrets-deploy's default is lv-secrets.sh" "rc=$rc $out" ;; esac
 mkhook "$B/hooks" secrets-deploy 'echo "B $*"; exit 5'
 mkhook "$A/hooks" secrets-deploy 'echo "A $*"; read -r x; echo "stdin=$x"'
 out=$(printf 'hello\n' | LV_PACKS="$B:$A" "$HOOK" secrets-deploy k1 app:X); rc=$?

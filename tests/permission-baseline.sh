@@ -232,6 +232,8 @@ field() { python3 -c "import json,sys;d=json.load(open('$S'));print($1)"; }
   && ok "secret-read deny rules added" || bad "secret-read deny rules added"
 [ "$(field "'Read(~/dev/acme/secrets)' in d['permissions']['deny']")" = "True" ] \
   && ok "and the pack's secret paths" || bad "and the pack's secret paths" "$(field "d['permissions']['deny']")"
+[ "$(field "'Read(~/.config/levain/secrets/keys/**)' in d['permissions']['deny']")" = "True" ] \
+  && ok "lv-secrets.sh's keys are denied before the archive exists (LVI-092)" || bad "lv-secrets.sh's keys are denied" "$(field "d['permissions']['deny']")"
 [ "$(field "any('fly' in r or 'coordinator' in r for r in d['permissions']['deny'])")" = "False" ] \
   && ok "no provider or operator path is built in" || bad "no provider or operator path is built in"
 [ "$(field "d['permissions']['deny'].count('Read(~/.ssh/**)')")" = "1" ] \
@@ -247,6 +249,12 @@ LV_PACKS="$FIXPACK:$P2" refuses "a second pack adds its own directory" secret-re
 LV_PACKS="$FIXPACK:$P2" refuses "and the first pack's rules still hold" provider-shell Bash '{"command":"acmectl ssh -a app"}'
 LV_PACKS="" allows "with no pack, a pack's store is not a secret" Bash '{"command":"cat ~/dev/acme/secrets/REGISTRY.tsv"}'
 LV_PACKS="" allows "and its provider is not refused" Bash '{"command":"acmectl ssh -a app"}'
+LV_PACKS="" refuses "lv-secrets.sh's archive is secret with no pack (LVI-092)" secret-read Bash '{"command":"ls ~/.config/levain/secrets/keys"}'
+LV_PACKS="" refuses "and its value command is refused" secret-value Bash '{"command":"scripts/lv-exec.sh lv-secrets.sh value 0123456789abcdef"}'
+LV_PACKS="" refuses "by path and through bash too" secret-value Bash '{"command":"bash scripts/v2.00/lv-secrets.sh value 0123456789abcdef"}'
+LV_PACKS="" allows "its other commands are not" Bash '{"command":"scripts/lv-exec.sh lv-secrets.sh list --all"}'
+LV_SECRETS_DIR="$TEST_DIR/vault" LV_PACKS="" refuses "an archive LV_SECRETS_DIR moved is secret too" secret-read Bash \
+  "{\"command\":\"ls $TEST_DIR/vault/keys\"}"
 LV_PACKS="$TEST_DIR/gone" refuses "a listed pack that has gone refuses everything (fail closed)" "fail closed" Bash \
   '{"command":"echo hi"}'
 P3="$TEST_DIR/pack3"; mkdir -p "$P3/hooks"

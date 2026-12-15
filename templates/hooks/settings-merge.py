@@ -92,7 +92,13 @@ def local_secret_deny():
         if len(f) != 2 or f[0] != "path" or not f[1].strip():
             continue
         s = f[1].strip().rstrip("/")
-        rules.append(f"Read({s}/**)" if os.path.isdir(os.path.expanduser(s)) else f"Read({s})")
+        full = os.path.expanduser(s)
+        # Not there yet (an archive nobody has used): it may become either, and
+        # nothing re-runs this merge on the day it does.
+        if not os.path.isfile(full):
+            rules.append(f"Read({s}/**)")
+        if not os.path.isdir(full):
+            rules.append(f"Read({s})")
     return rules
 
 
