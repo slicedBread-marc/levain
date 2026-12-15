@@ -79,7 +79,9 @@
 #   production-push   an unattended /lv-deploy finished the promotion but found
 #                     no standing grant for `git push origin main` (step 14).
 #                     Scoped to LOCAL main's tip — the commit the push would
-#                     send (coordinator WFI-008).
+#                     send (coordinator WFI-008). The plans it carries are
+#                     written into the question here, from lv-batch-plans.sh;
+#                     one naming any other plan is refused, exit 1 (LVI-064).
 #   deploy-suite-red  /lv-deploy step 2b found that this exact release tip has
 #                     already merged and failed the full suite
 #                     (lv-deploy-suite-memo.sh). Not an approval question: no
@@ -291,6 +293,39 @@ if [[ "$id" =~ ^($LV_PLN_RE)-[0-9]+$ ]]; then
       ;;
   esac
   plan_context=$(wf_plan_context "$id")
+fi
+
+# ── A push question's plans are read from the commits (a client's LVI-064) ──
+#
+# "Release batch includes PLN-083", asked about a main holding only PLN-083's
+# draft spec; the three plans whose code was in the push went unnamed. The
+# worker had typed it. So this script writes the line, and refuses a plan id
+# the push carries no code for. Ahead of the already-open branch, so a
+# --requestion carries it too. An unreadable range adds nothing: a gate that
+# cannot be opened is worse than one without the line. --force skips the
+# refusal only.
+if [ "$id:$gate_name" = "DEPLOY:production-push" ] \
+   && batch=$("$SELF_DIR/lv-batch-plans.sh" origin/main main 2>/dev/null); then
+  batch_plans=$(printf '%s\n' "$batch" | sed -n 's/^BATCH_PLANS=//p')
+  batch_summary=$(printf '%s\n' "$batch" | sed -n 's/^BATCH_SUMMARY=//p')
+  if ! $force; then
+    # Minus the line itself, which names records-only plans on purpose: a
+    # caller repeating an open gate's question passes it back in.
+    asked=${question//"$batch_summary"/}
+    for p in $(printf '%s' "$asked" | grep -oE "($LV_PLN_RE)-[0-9]+" | sort -u || true); do
+      case " $batch_plans " in
+        *" $p "*) ;;
+        *) echo "Error: the question names $p, and this push carries none of its code." >&2
+           echo "       $batch_summary" >&2
+           echo "       Leave plan ids out: this script adds that line itself. Nothing was opened." >&2
+           exit 1 ;;
+      esac
+    done
+  fi
+  case "$question" in
+    *"$batch_summary"*) ;;
+    *) question="$question [$batch_summary]" ;;
+  esac
 fi
 
 if [ -f "$gate_file" ]; then

@@ -425,6 +425,66 @@ assert_eq "lv-ships-code.sh: main ahead with code → exit 0" "0" "$rc"
 "$SCRIPTS/lv-ships-code.sh" origin/main >/dev/null 2>&1; rc=$?
 assert_eq "lv-ships-code.sh: one argument is a usage error" "2" "$rc"
 
+# ── 9. the push question names the plans it carries (a client's LVI-064) ──
+echo ""
+echo "9. production-push names the plans whose code is in the push (LVI-064)"
+new_client
+cd "$CLIENT" || exit 1
+W="$TEST_DIR/wt-main"
+git -C "$CLIENT" worktree add -q "$W" main
+git -C "$W" config user.email t@t; git -C "$W" config user.name t
+# commit_in <file> <subject>
+commit_in() { mkdir -p "$(dirname "$W/$1")"; echo "$2" >> "$W/$1"; git -C "$W" add -A; git -C "$W" commit -qm "$2"; }
+field() { printf '%s\n' "$out" | sed -n "s/^$1=//p"; }
+gate_q() { sed -n "s/^GATE_QUESTION='\(.*\)'$/\1/p" "$CLIENT/.claude/orchestrator/gates/DEPLOY.gate" 2>/dev/null; }
+
+# PLN-080: a commit that names it. PLN-081: only its merge does.
+commit_in src/a.txt "implement(PLN-080-role): step 1 — mentions PLN-070"
+git -C "$W" checkout -q -b feature/PLN-081-pin
+commit_in src/b.txt "pin the package"
+git -C "$W" checkout -q main
+git -C "$W" merge -q --no-ff feature/PLN-081-pin -m "Merge branch 'feature/PLN-081-pin' into develop"
+# PLN-083: specced, never built. One of its commits edits a doc beside the plan.
+commit_in plans/PLN-083-x/plan.md "spec(PLN-083-x): plan drafted"
+commit_in docs/clients.md "consistency(PLN-083-x): closure checked — amended PLN-083"
+commit_in src/c.txt "hand fix"
+
+out=$("$SCRIPTS/lv-batch-plans.sh" origin/main main 2>&1); rc=$?
+assert_eq "lv-batch-plans.sh answers" "0" "$rc"
+assert_eq "plans with code: by commit subject and by merge" "PLN-080 PLN-081" "$(field BATCH_PLANS)"
+assert_eq "a plan with only its spec is records only" "PLN-083" "$(field BATCH_RECORDS_ONLY)"
+assert_eq "code that belongs to no plan is counted" "1" "$(field BATCH_UNNAMED)"
+"$SCRIPTS/lv-batch-plans.sh" origin/nope main >/dev/null 2>&1; rc=$?
+assert_eq "an unreadable range is exit 2, not 'no plans'" "2" "$rc"
+
+out=$("$SCRIPTS/lv-gate-open.sh" DEPLOY production-push "Push main? Release batch includes PLN-083" 2>&1); rc=$?
+assert_eq "a question naming a plan with no code in the push is refused" "1" "$rc"
+assert_eq "…and opens nothing" "" "$(gate_q)"
+"$SCRIPTS/lv-gate-open.sh" DEPLOY production-push "Push main?" >/dev/null 2>&1; rc=$?
+assert_eq "a question naming none opens" "0" "$rc"
+case "$(gate_q)" in
+  *"code this carries: PLN-080 PLN-081;"*"none of their code: PLN-083"*) ok "…and carries the plans read from the commits" ;;
+  *) bad "…and carries the plans read from the commits" "got: $(gate_q)" ;;
+esac
+before=$(gate_q)
+"$SCRIPTS/lv-gate-open.sh" DEPLOY production-push "$before" --requestion >/dev/null 2>&1; rc=$?
+assert_eq "its own wording passed back is accepted" "0" "$rc"
+"$SCRIPTS/lv-gate-open.sh" DEPLOY production-push "Push main now?" --requestion >/dev/null 2>&1
+case "$(gate_q)" in
+  "Push main now?"*"PLN-080 PLN-081"*) ok "a --requestion carries the plans too" ;;
+  *) bad "a --requestion carries the plans too" "got: $(gate_q)" ;;
+esac
+
+# The branch's second merge arrives a push later than its code.
+git -C "$W" push -q origin main; git -C "$CLIENT" fetch -q origin
+git -C "$W" checkout -q -b side "main~4"
+git -C "$W" merge -q --no-ff feature/PLN-081-pin -m "Merge branch 'feature/PLN-081-pin' again" 2>/dev/null
+git -C "$W" commit -q --allow-empty -m "registry(PLN-081): complete"
+git -C "$W" checkout -q main
+git -C "$W" merge -q --no-ff side -m "sync" 
+out=$("$SCRIPTS/lv-batch-plans.sh" origin/main main 2>&1)
+assert_eq "a plan already shipped is not named again by a later merge" "|PLN-081" "$(field BATCH_PLANS)|$(field BATCH_RECORDS_ONLY)"
+
 echo ""
 echo "=================="
 echo "$PASS passed, $FAIL failed"

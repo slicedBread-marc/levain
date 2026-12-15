@@ -371,7 +371,10 @@ An unattended `/lv-deploy` finished promoting `release` to `main` locally, and h
    ```bash
    git fetch origin main
    git log --oneline origin/main..main | head -20; git rev-list --count origin/main..main
+   scripts/lv-exec.sh lv-batch-plans.sh origin/main main
    ```
+   Take the plans from `BATCH_SUMMARY=`, not from the commit list: a plan's spec commits land
+   before its code does (a client's LVI-064). If the question disagrees with it, say so before asking.
    Name what `main` triggers (the gate's question says; `.github/workflows/*.yml` confirms). Ask the plain question: "push `main` <sha> to origin?"
 2. **You do not push here.** Close with the answer and `--decision` — the next dispatch reads it back with `lv-promote-approval.sh push` and pushes that exact tip:
    ```bash

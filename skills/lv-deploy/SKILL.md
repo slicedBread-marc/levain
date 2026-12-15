@@ -647,6 +647,14 @@ Set when `LV_UNATTENDED=1` — the daemon dispatched this run against the fixed 
   scripts/lv-exec.sh lv-unclaim.sh DEPLOY
   ```
   `AHEAD` of `0` means there is nothing to push: do not open the gate, and say so.
+
+  **Name no plans in the question.** `lv-gate-open.sh` adds the plans whose code the push carries,
+  read from the commits by `lv-batch-plans.sh`, and refuses (exit 1) a question naming any other;
+  on that refusal, take the plan ids out and run it again. For your completion message, take the
+  plans from `scripts/lv-exec.sh lv-batch-plans.sh origin/main main`, run before any push, never
+  from the newest commit subjects. A client's LVI-064 asked a human to push "PLN-083" when `main`
+  held only its draft spec, and named none of the three plans whose code was going out.
+
   Report the deploy as **complete, push awaiting approval at `/lv-attend`** — not as blocked.
   The promotion succeeded; the gate asks only about the push. That is why it has its own name:
   re-opening `deploy-approval` here, or replaying step 3's commit list as the question, parks a

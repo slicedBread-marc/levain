@@ -6,6 +6,14 @@ commits.
 
 ## Unreleased
 
+## 16.52.0 — 2026-12-15
+
+- The question that asks you to push `main` to production now names the plans whose code the push
+  carries, read from the commits by the new `lv-batch-plans.sh`. The deploy worker used to write
+  that line itself, and once named a plan that had only its draft spec on `main` while leaving out
+  the three that were shipping. A question naming a plan the push has no code for is now refused
+  (a client's LVI-064).
+
 ## 16.51.3 — 2026-12-15
 
 - The tray, the drill-down, the board and the suite receipts work on Linux. They asked `stat` for a
