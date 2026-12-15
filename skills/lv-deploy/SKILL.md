@@ -142,9 +142,10 @@ Before starting, confirm E2E passed on release:
    scripts/lv-exec.sh lv-production-deploy.sh --pending; echo "pending exit=$?"
    ```
    Exit `0` — the project sets `deploy_target`, `origin/main` was pushed, and no deploy of it is
-   recorded: the session that pushed it stopped before step 14a. Run step 14a now (it works from
-   `main`'s worktree; this is the one case 14a runs without this run's own push, and 14a says
-   so), report its outcome as this run's result, then carry on with the rest of
+   recorded: the session that pushed it stopped before step 14a. Run step 14a now, from here: step
+   6 has not pinned `main` yet, and the script pins `release-branches/main` itself when no worktree
+   holds `main`. This is the one case 14a runs without this run's own push, and 14a says
+   so. Report its outcome as this run's result, then carry on with the rest of
    this step. `lv-list-deploy.sh` offers DEPLOY on exactly this, so saying "nothing to deploy"
    here would bring the next worker back to say it again. Exit `1` — nothing is waiting.
 
@@ -510,7 +511,8 @@ Before starting, confirm E2E passed on release:
     can reach) is deployed here instead: the script checks `main` is clean and pushed, runs
     `deploy_prebuild_command`, and hands over to the pack's `production-deploy` hook.
     - Exit `0` — say what it deployed, quoting its last line.
-    - Exit `2` — refused (`main` not pushed, dirty, or no worktree): quote it. Nothing changed.
+    - Exit `2` — refused (`main` not pushed, dirty, or no worktree it could pin): quote it. Nothing
+      was deployed.
     - Any other exit — the deploy failed and the target kept what it ran before, if its hook
       rolls back. **The push stands; do not revert it.** Quote the output's last lines in the
       completion message as a failed production deploy. Unattended, open a `stuck` gate on

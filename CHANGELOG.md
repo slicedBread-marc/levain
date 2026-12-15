@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.50.1 — 2026-12-14
+
+- `lv-production-deploy.sh` pins `release-branches/main` itself when no worktree holds `main`.
+  `/lv-deploy` step 4 runs it for a `main` an earlier run pushed but never deployed, before step 6
+  has pinned anything, so that deploy was refused and a worker had to pin the worktree by hand
+  (a client's LVI-001).
+
 ## 16.50.0 — 2026-12-14
 
 - Levain has a secrets tool, `lv-secrets.sh`. It creates keys, archives them, sets them where they

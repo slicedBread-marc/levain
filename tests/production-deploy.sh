@@ -3,7 +3,8 @@
 # reach (deploy_target in levain.yml), and its hook, tested.
 #
 #   1. No deploy_target: says pushing is the deploy, exits 0, and calls no hook.
-#   2. Refuses (exit 2) with no main worktree, a dirty one, or a main not yet on origin.
+#   2. Pins release-branches/main when no worktree holds main (step 4 runs it before step 6);
+#      refuses (exit 2) a dirty main worktree, or a main not yet on origin.
 #   3. Pushed and clean: runs deploy_prebuild_command in the main worktree, then the
 #      production-deploy hook with <target> <worktree>, and passes its exit code through.
 #   4. A failing prebuild exits 1 and never reaches the hook.
@@ -51,8 +52,12 @@ git -C "$C" commit -qam target
 
 echo "── 2. refusals ──"
 o=$(run); rc=$?
-[ "$rc" -eq 2 ] && printf '%s' "$o" | grep -q "no worktree has main" && ok "no main worktree: refused" || bad "no main worktree" "rc=$rc out=$o"
-git -C "$C" worktree add -q "$C/release-branches/main" main
+# /lv-deploy step 4 runs this for a main an earlier run pushed, before step 6
+# pins anything (a client's LVI-001): it pins release-branches/main itself.
+[ "$rc" -eq 0 ] && [ "$(git -C "$C/release-branches/main" branch --show-current 2>/dev/null)" = main ] \
+  && printf '%s' "$o" | grep -q "pinned it at release-branches/main" && grep -q "^box $C/release-branches/main" "$PD_LOG" 2>/dev/null \
+  && ok "no main worktree: pinned at release-branches/main, then deployed" || bad "no main worktree: pinned" "rc=$rc out=$o"
+rm -f "$PD_LOG" "$C/release-branches/main/prebuilt"
 git -C "$C/release-branches/main" merge -q develop
 o=$(run); rc=$?
 [ "$rc" -eq 2 ] && printf '%s' "$o" | grep -q "push main first" && [ ! -f "$PD_LOG" ] && ok "main ahead of origin: refused" || bad "unpushed main" "rc=$rc out=$o"

@@ -6,9 +6,10 @@
 # says so and does nothing. A project that sets `deploy_target` in levain.yml
 # (a server hosted CI cannot reach, for example) is deployed here instead:
 #
-#   1. find the worktree holding `main` (release-branches/main) and refuse
-#      unless it is clean and exactly what origin/main holds — what runs in
-#      production is always a pushed commit, as it is for a CI deploy;
+#   1. find the worktree holding `main` (release-branches/main), pinning it
+#      there when none does, and refuse unless it is clean and exactly what
+#      origin/main holds — what runs in production is always a pushed commit,
+#      as it is for a CI deploy;
 #   2. run deploy_prebuild_command there, if set: the steps a CI deploy
 #      workflow runs before building (fetching shared assets, generating files);
 #   3. hand over to the production-deploy hook: lv-hook.sh production-deploy
@@ -58,8 +59,23 @@ if [ -z "$target" ]; then
   exit 0
 fi
 
-wt=$(git worktree list --porcelain | awk '/^worktree /{w=substr($0,10)} /^branch refs\/heads\/main$/{print w; exit}')
-[ -n "$wt" ] || { echo "production-deploy: no worktree has main checked out (expected release-branches/main from /lv-deploy step 6)" >&2; exit 2; }
+main_wt() { git worktree list --porcelain | awk '/^worktree /{w=substr($0,10)} /^branch refs\/heads\/main$/{print w; exit}'; }
+wt=$(main_wt)
+# No worktree holds main: pin it where /lv-deploy step 6 would. Step 4 runs this
+# for a main an earlier run pushed (--pending), before step 6 has pinned
+# anything, and the refusal that used to stand here sent that worker to pin it
+# by hand (a client's LVI-001). A fresh pin is fast-forwarded to origin/main
+# when it is only behind, so what deploys is still exactly a pushed commit.
+if [ -z "$wt" ]; then
+  root=$(wf_develop_root)
+  if (cd "$root" && "$HERE/lv-worktree-pin.sh" main release-branches/main >/dev/null); then
+    wt=$(main_wt)
+    git -C "$wt" fetch -q origin main 2>/dev/null || true
+    git -C "$wt" merge -q --ff-only origin/main >/dev/null 2>&1 || true
+    echo "production-deploy: no worktree had main checked out; pinned it at ${wt#"$root"/}"
+  fi
+fi
+[ -n "$wt" ] || { echo "production-deploy: no worktree has main checked out, and pinning release-branches/main failed (above)" >&2; exit 2; }
 if [ -n "$(git -C "$wt" status --porcelain --untracked-files=no)" ]; then
   echo "production-deploy: $wt has uncommitted changes; refusing to deploy something that is not a commit" >&2; exit 2
 fi
