@@ -116,9 +116,10 @@ for anyone to learn. It sets `$DEP_BUG_ID`, `$DEP_BUG_HOST`, `$DEP_BUG_PATH`, `$
 It refuses (exit 2) rather than disturb a checkout a human on the other project has parked
 somewhere of their own. When that happens nothing is written — say so and stop, don't retry.
 
-**It commits in the host but does not push.** Tell the user a bug was filed in `<host>` at
-`$DEP_BUG_PATH/$DEP_BUG_DIR`, and that project's `develop` still needs a `git push` from over
-there — that push is that project's call, not something to do from here.
+**It commits in the host, and the host's own `lv-bug-new.sh` pushes its `develop`**, unless that
+project's `filings.push` is off. Tell the user a bug was filed in `<host>` at
+`$DEP_BUG_PATH/$DEP_BUG_DIR`, and relay the closing line: `Pushed — …`, or `Not pushed — …` with
+the reason from the `not pushed — <why>` line above it. Never push the host's `develop` yourself.
 
 **FILING IS THE LAST ACT, whether it went through `lv-dep-bug.sh` or you `cd`'d into the
 dependency by hand.** A session rooted in this project has no standing role in the host's own

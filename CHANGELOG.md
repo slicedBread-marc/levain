@@ -6,6 +6,12 @@ commits.
 
 ## Unreleased
 
+## 16.51.1 — 2026-12-15
+
+- `lv-dep-bug.sh` now says whether the other project's `develop` was pushed, read from that
+  project's refs. It used to end with "Not pushed" even when the filing had just been pushed. With
+  `--amends`, the link added to the corrected report is pushed too (a client's LVI-052).
+
 ## 16.51.0 — 2026-12-14
 
 - `lv-production-deploy.sh --retry` forgets a failed `deploy_target` deploy so the same commit is pending again, and `/lv-attend`'s stuck-gate retry runs it for DEPLOY. Clearing the attempt counter alone never re-dispatched a failed production deploy: the daemon said "nothing dispatchable" until `main` moved. `/lv-attend` also no longer probes the target with an `ssh` to a host name it guessed (three clients' LVI-002, LVI-009, LVI-096).

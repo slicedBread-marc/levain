@@ -44,7 +44,8 @@
 # each is attempted independently and the per-dependent result is reported.
 # Restrict to a single dependent with --to when a change only affects one.
 #
-# It commits in each dependent but does NOT push — same as lv-dep-bug.sh.
+# It never runs `git push` itself — same as lv-dep-bug.sh; each dependent's own
+# lv-bug-new.sh pushes its develop (lv-filing-push.sh).
 # Pushing another project's branch is that project's call.
 #
 #   --to <name>             optional — restrict to one entry in dependents:

@@ -46,10 +46,10 @@
 # branch, is the fix that's actually available without changing what
 # wf_develop_root() means project-wide.
 #
-# It commits in the host but does NOT push — same as lv-bug-new.sh does
-# locally. Pushing another project's branch is that project's call, made by a
-# human or its own orchestrator there, not by a script running on its behalf
-# from somewhere else.
+# It never runs `git push` itself. The host's own lv-bug-new.sh pushes the
+# host's develop after its commit (lv-filing-push.sh), unless the host's
+# levain.yml sets filings.push: false. The closing line reads the host's refs
+# and says which happened.
 #
 #   --host <name>          required — must match an entry in dependencies:
 #   --kind bug|request      default: bug
@@ -223,13 +223,23 @@ eval "$bug_out"
 if [ -n "$amends" ]; then
   if (cd "$host_path" && scripts/lv-exec.sh lv-bug-link.sh "$amends" "Amended by $BUG_ID" >&2); then
     echo "$amends in $host_name now links $BUG_ID" >&2
+    # lv-bug-new.sh pushed before this link was committed, so the host pushes
+    # once more — its own script, its own filings.push.
+    (cd "$host_path" && scripts/lv-exec.sh lv-filing-push.sh "$amends" >/dev/null) || true
   else
     echo "Warning: $BUG_ID was filed, but back-linking $amends FAILED — $BUG_ID says it amends $amends and $amends does not mention it. Link it in $host_name before its triage reads only one side." >&2
   fi
 fi
 
 echo "$BUG_ID filed in $host_name → $host_path/$BUG_DIR" >&2
-echo "Not pushed — push $host_name's develop from that project (or let its own orchestrator do it) before anyone there can act on it." >&2
+# Read from the host's refs, not assumed: this line used to say "Not pushed"
+# right under lv-filing-push.sh's "pushed develop" (a client's LVI-052). No
+# upstream makes the lookup fail, which is also "not pushed".
+if git -C "$host_path" merge-base --is-ancestor develop 'develop@{upstream}' 2>/dev/null; then
+  echo "Pushed — $host_name's remote develop has it." >&2
+else
+  echo "Not pushed — $host_name's develop is ahead of its remote, or has none; the 'not pushed' line above says why. That push is $host_name's own: leave it, and tell the user." >&2
+fi
 
 printf "DEP_BUG_ID='%s'\n" "$BUG_ID"
 printf "DEP_BUG_HOST='%s'\n" "$host_name"

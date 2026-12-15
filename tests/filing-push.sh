@@ -9,6 +9,8 @@
 #   5. A remote that refuses (diverged) is reported, never forced; the filing
 #      stays committed and the eval contract on stdout is intact.
 #   6. lv-dep-notify no longer claims the filing went unpushed.
+#   7. lv-dep-bug.sh's closing line says what happened to the host's push, and
+#      an --amends back-link is pushed too (a client's LVI-052).
 #
 # Usage: ./tests/filing-push.sh
 # Exit 0 if all pass, 1 on any failure.
@@ -103,6 +105,34 @@ assert_eq "the filing is committed locally" "" "$(git status --porcelain -- "$BU
 echo "6. lv-dep-notify no longer says the filing went unpushed"
 assert_not "the 'not pushed — that project's own push' claim is gone" \
   "not pushed — that project's own push" "$(cat "$S/lv-dep-notify.sh")"
+
+echo "7. lv-dep-bug's closing line matches the push"
+CALLER="$TEST_DIR/caller"
+host_exec() {   # the host's own dispatcher, as deployed
+  mkdir -p "$CLIENT/scripts"
+  printf '#!/usr/bin/env bash\ns="$1"; shift; exec "%s/$s" "$@"\n' "$S" > "$CLIENT/scripts/lv-exec.sh"
+  chmod +x "$CLIENT/scripts/lv-exec.sh"
+  git add -A; git commit -qm exec; git push -q origin develop 2>/dev/null
+}
+git init -q -b develop "$CALLER"
+printf 'project_slug: "caller"\ndependencies:\n  - "host:%s"\n' "$CLIENT" > "$CALLER/levain.yml"
+( cd "$CALLER" && git config user.email c@c && git config user.name C && git add -A && git commit -qm init )
+dep_bug() { ( cd "$CALLER" && "$S/lv-dep-bug.sh" --host host "$@" ) 2>"$err"; }
+
+new_client; host_exec
+out=$(dep_bug "host crashes"); eval "$out"
+assert_eq "the remote holds the filing" "$DEP_BUG_DIR/bug.md" "$(remote_has "$DEP_BUG_DIR/bug.md")"
+assert_has "it says pushed" "Pushed — host's remote develop has it" "$(cat "$err")"
+assert_not "and does not say it was not" "Not pushed" "$(cat "$err")"
+first="$DEP_BUG_ID"
+out=$(dep_bug "correction" --amends "$first"); eval "$out"
+assert_eq "an --amends back-link is pushed too" "$(git -C "$CLIENT" rev-parse develop)" \
+  "$(git --git-dir="$REMOTE" rev-parse develop)"
+
+new_client $'filings:\n  push: false\n'; host_exec
+out=$(dep_bug "kept local")
+assert_has "a host that does not push is reported as not pushed" "Not pushed — host's develop" "$(cat "$err")"
+assert_not "and not as pushed" "Pushed — host" "$(cat "$err")"
 
 echo
 echo "$PASS passed, $FAIL failed"
