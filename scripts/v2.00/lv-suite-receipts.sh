@@ -72,10 +72,11 @@ LOG_DIR="$DEVELOP_ROOT/.claude/orchestrator/logs"
 field() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1; }
 
 # Seconds since a file was last modified. `stat` is the one portable-by-nobody
-# command here: BSD and GNU disagree on the flag, so both are tried.
+# command here: BSD and GNU disagree on the flag, so both are
+# tried — GNU's first, because GNU reads BSD's -f as another command (wf_file_mtime).
 age_of() {
   local f="$1" mtime
-  mtime=$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f" 2>/dev/null || echo "")
+  mtime=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null || echo "")
   [ -n "$mtime" ] || { echo 0; return; }
   echo $(( $(date +%s) - mtime ))
 }

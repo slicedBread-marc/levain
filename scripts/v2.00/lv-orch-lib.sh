@@ -1002,8 +1002,14 @@ wf_show_time() {
 # lv-tray.sh and lv-tray-drill.sh as byte-identical copies, and the drill
 # renders the same worker rows the board does — so the two had to agree about
 # what "3h20m" means, by convention rather than by construction.
-wf_file_mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0; }
-wf_file_size()  { stat -f %z "$1" 2>/dev/null || stat -c %s "$1" 2>/dev/null || echo 0; }
+#
+# GNU's flag FIRST. BSD stat refuses -c and prints nothing, but GNU stat takes
+# `-f` as "filesystem status": it printed that block for the file and then
+# failed on %m, so the caller got the block and the mtime in one string, and
+# its arithmetic died ("File: unbound variable"). No board and no drill ran on
+# Linux (the coordinator's LVI-097).
+wf_file_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }
+wf_file_size()  { stat -c %s "$1" 2>/dev/null || stat -f %z "$1" 2>/dev/null || echo 0; }
 
 wf_human_age() {
   local secs="$1"

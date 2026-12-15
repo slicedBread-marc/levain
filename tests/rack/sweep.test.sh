@@ -65,6 +65,9 @@ for a in "$@"; do case "$a" in *--upstream*NEVER*|*NEVER\ pass\ --upstream*) ech
 for a in "$@"; do case "$a" in *"./sweep-issues.sh --sweepable"*) echo "told-sweepable" >> "$CALLS" ;; esac; done
 for a in "$@"; do case "$a" in *"SWEEP_LEFT <issue-id> <client> <needs-operator|not-library|unsure>"*) echo "told-class" >> "$CALLS" ;; esac; done
 [ -n "${STUB_TOUCH:-}" ] || { echo "nothing to do"; [ -n "${STUB_LEFT_LINES:-}" ] && printf '%s\n' "$STUB_LEFT_LINES"; exit 0; }
+# A real session takes minutes. One that is over before `start` first looks is
+# read as a refusal, and a fast machine's stub was.
+[ -n "${STUB_LINGER:-}" ] && sleep "$STUB_LINGER"
 mkdir -p "$(dirname "$STUB_TOUCH")"; echo fix >> "$STUB_TOUCH"
 git add -A && git -c user.name=t -c user.email=t@t commit -qm "fix(x): LVI-001"
 echo "SWEEP_FIXED LVI-001 alpha $(git rev-parse --short HEAD)"
@@ -192,7 +195,7 @@ rm -f "$STATE/pid"
 
 echo "── start detaches, and the board reads it ──"
 new_lib
-STUB_TOUCH=scripts/v2.00/lv-foo.sh "$SWEEP" start "$LIB" "$STATE" >/dev/null 2>&1; rc=$?
+STUB_LINGER=1 STUB_TOUCH=scripts/v2.00/lv-foo.sh "$SWEEP" start "$LIB" "$STATE" >/dev/null 2>&1; rc=$?
 ck "start returns at once" "$rc" "0"
 for _ in $(seq 1 50); do [ -f "$STATE/result" ] && break; sleep 0.2; done
 has "the detached run finishes on its own" "$(cat "$STATE/result" 2>/dev/null)" "deployed v1.0.0"

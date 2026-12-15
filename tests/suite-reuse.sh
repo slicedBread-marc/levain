@@ -20,8 +20,10 @@ trap 'rm -rf "$TEST_DIR"' EXIT
 ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad() { echo "  ✗ $1"; [ $# -gt 1 ] && echo "      $2"; FAIL=$((FAIL + 1)); }
 assert_eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "want [$2], got [$3]"; fi; }
-has() { if printf '%s\n' "$2" | grep -qE -- "$3"; then ok "$1"; else bad "$1" "no /$3/ in: $2"; fi; }
-hasnt() { if printf '%s\n' "$2" | grep -qE -- "$3"; then bad "$1" "unexpected /$3/ in: $2"; else ok "$1"; fi; }
+# No pipe: grep -q leaves at the first match, and under pipefail the printf it
+# cut off (a whole SKILL.md) turned a match into a miss.
+has() { if grep -qE -- "$3" <<< "$2"; then ok "$1"; else bad "$1" "no /$3/ in: $2"; fi; }
+hasnt() { if grep -qE -- "$3" <<< "$2"; then bad "$1" "unexpected /$3/ in: $2"; else ok "$1"; fi; }
 section() { echo ""; echo "── $1"; }
 
 SD="$TEST_DIR/scripts"

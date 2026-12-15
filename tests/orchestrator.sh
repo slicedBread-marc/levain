@@ -1333,7 +1333,7 @@ done
 assert_eq "two plans are consistency-pending" "2" \
   "$("$SCRIPT_DIR/lv-list-consistency.sh" 2>/dev/null | grep -c 'PLN-97[12]' || echo 0)"
 assert_eq "and both are otherwise implementable, so the subtraction is reached" "2" \
-  "$("$SCRIPT_DIR/lv-list-implementable.sh" 2>/dev/null | grep -cE '^new\tPLN-97[12]-' || echo 0)"
+  "$("$SCRIPT_DIR/lv-list-implementable.sh" 2>/dev/null | grep -cE $'^new\tPLN-97[12]-' || echo 0)"
 
 # Raise the implement ceiling for this section only: the sweep dispatches in
 # registry order and the earlier fixtures already fill the default 2 slots, so

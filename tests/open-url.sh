@@ -38,6 +38,14 @@ CLIENT="$TEST_DIR/client"
 export TMPDIR="$TEST_DIR/tmp"
 mkdir -p "$TMPDIR"
 
+# --dry-run still asks whether `open` exists. Off macOS there is none, and what
+# is under test is the command it would be given, so a stand-in answers.
+if ! command -v open >/dev/null 2>&1; then
+  mkdir -p "$TEST_DIR/bin"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_DIR/bin/open"; chmod +x "$TEST_DIR/bin/open"
+  export PATH="$TEST_DIR/bin:$PATH"
+fi
+
 git init -q -b develop "$CLIENT"
 cd "$CLIENT" || exit 1
 printf 'project_slug: "open-test"\ntest_browser: "Some Browser"\n' > levain.yml

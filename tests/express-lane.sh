@@ -593,7 +593,7 @@ dc_register() {
   printf '| DC-003 | prints true to size | external | PLN-%s | — | — | 2026-10-05 | open |\n' "$N_BIG"
   [ -z "${1:-}" ] || printf '| DC-004 | a printer that is not built yet | unbuilt | PLN-%s | — | — | 2026-10-05 | open |\n' "$N_BIG"
 }
-dc_had=0; [ -f plans/deferred-criteria.md ] && { dc_had=1; cp plans/deferred-criteria.md "$TMPDIR/dc.keep"; }
+dc_had=0; [ -f plans/deferred-criteria.md ] && { dc_had=1; cp plans/deferred-criteria.md "$TEST_DIR/dc.keep"; }
 dc_register > plans/deferred-criteria.md
 PL_BASE=$(git rev-parse HEAD)
 git checkout -q -b pl-test
@@ -608,12 +608,12 @@ out=$("$S/lv-lane.sh" deferred-covered -- pl-test --not "$PL_BASE" 2>&1); rc=$?
 assert_eq "pre-launch: an unbuilt row still gates (exit 1)" 1 "$rc"
 assert_has "…and says which" "DC-004" "$out"
 dc_register > plans/deferred-criteria.md
-cp levain.yml "$TMPDIR/levain.keep"
+cp levain.yml "$TEST_DIR/levain.keep"
 perl -0pi -e 's/^  tier: pre-launch\n/  tier: pre-launch\n  live_from: 2000-01-01\n/m' levain.yml
 out=$("$S/lv-lane.sh" deferred-covered -- pl-test --not "$PL_BASE" 2>&1); rc=$?
 assert_eq "once live_from has passed, a non-lane row gates again (exit 1)" 1 "$rc"
-cp "$TMPDIR/levain.keep" levain.yml
-if [ "$dc_had" = 1 ]; then cp "$TMPDIR/dc.keep" plans/deferred-criteria.md; else rm -f plans/deferred-criteria.md; fi
+cp "$TEST_DIR/levain.keep" levain.yml
+if [ "$dc_had" = 1 ]; then cp "$TEST_DIR/dc.keep" plans/deferred-criteria.md; else rm -f plans/deferred-criteria.md; fi
 
 echo ""
 echo "$PASS passed, $FAIL failed"

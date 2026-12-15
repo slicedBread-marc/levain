@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.51.3 — 2026-12-15
+
+- The tray, the drill-down, the board and the suite receipts work on Linux. They asked `stat` for a
+  file's age in the macOS form first, which GNU `stat` answers with a block of text, so the tray
+  stopped with "File: unbound variable" as soon as a worker was running. The library's own test
+  suite now passes on Ubuntu 24.04 as well as macOS (the coordinator's LVI-097).
+
 ## 16.51.2 — 2026-12-15
 
 - Under `dotnet test`, a plan's `## E2E Scope` can name a directory, a glob or a `.csproj`: the run

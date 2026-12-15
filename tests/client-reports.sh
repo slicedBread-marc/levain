@@ -515,7 +515,7 @@ assert_eq "develop-owned script copies no longer dirty the worktree" "0" \
 # migrates, so the merge assertion below tests the CURRENT contract: under
 # tracking, a mid-plan deploy left them modified and the merge aborted before it
 # could conflict on anything real.
-printf '.claude/skills/lv-*/\n.claude/workflow.md\nscripts/lv-exec.sh\n' >> .gitignore
+printf '.claude/skills/lv-*/\n.claude/workflow.md\n.claude/settings.local.json\nscripts/lv-exec.sh\n' >> .gitignore
 git rm -r -q --cached .claude/skills scripts/lv-exec.sh >/dev/null 2>&1 || true
 git add .gitignore >/dev/null 2>&1
 git commit -qm "chore: stop tracking the generated harness" >/dev/null 2>&1
@@ -2163,7 +2163,7 @@ assert_eq "before migrating, a worktree gets the harness from git" "true" \
 
 # The migration, on develop.
 ( cd "$UT"
-  printf '.claude/skills/lv-*/\n.claude/workflow.md\nscripts/lv-exec.sh\nscripts/v*/\n' >> .gitignore
+  printf '.claude/skills/lv-*/\n.claude/workflow.md\n.claude/settings.local.json\nscripts/lv-exec.sh\nscripts/v*/\n' >> .gitignore
   git rm -r -q --cached .claude/skills/lv-spec .claude/workflow.md scripts/lv-exec.sh scripts/v2.00
   git add .gitignore && git commit -qm "chore: stop tracking the generated workflow harness"
 ) >/dev/null 2>&1
@@ -2222,7 +2222,7 @@ mkdir -p "$MD" && (
   cd "$MD"
   printf 'v3-develop\n' > .claude/skills/lv-spec/SKILL.md
   git add -A && git commit -qm deploy
-  printf '.claude/skills/lv-*/\nscripts/lv-exec.sh\n' >> .gitignore
+  printf '.claude/skills/lv-*/\n.claude/settings.local.json\nscripts/lv-exec.sh\n' >> .gitignore
   git rm -r -q --cached --ignore-unmatch .claude/skills/lv-* scripts/lv-exec.sh
   git add .gitignore && git commit -qm untrack
 ) >/dev/null 2>&1
@@ -3702,7 +3702,7 @@ assert_eq "and says not to" "true" \
 PR="$TEST_DIR/planref"
 mkdir -p "$PR" && (
   cd "$PR" && git init -qb develop . && git config user.email t@t && git config user.name t
-  printf 'feature-branches/\n.plan-ref\n' > .gitignore
+  printf 'feature-branches/\n.plan-ref\n.claude/settings.local.json\n' > .gitignore
   printf 'code\n' > src.txt
   printf 'PLN-001\n' > .plan-ref
   git add -A -f && git commit -qm "init with a tracked .plan-ref"
@@ -7039,7 +7039,10 @@ assert_eq "--verify refuses a range a bullet holds" "true" \
 # (a client's LVI-060: macOS awk printed "towc: multibyte conversion failure").
 mkdir -p plans/PLN-017-latin1
 printf '# PLN-017\n\nCaf\351 bar.\n\n| ID | Type |\n|-|-|\n| T88 | Unit |\n' > plans/PLN-017-latin1/plan.md
-err=$(LC_ALL=en_US.UTF-8 "$SCRIPT_DIR/lv-test-id-next.sh" 2>&1 >/dev/null)
+# A UTF-8 locale this machine has: bash itself warns about one it does not.
+utf8_loc=$(locale -a 2>/dev/null | grep -iE '^en_US\.utf-?8$' | head -1)
+[ -n "$utf8_loc" ] || utf8_loc=$(locale -a 2>/dev/null | grep -iE '\.utf-?8$' | head -1)
+err=$(LC_ALL="${utf8_loc:-C}" "$SCRIPT_DIR/lv-test-id-next.sh" 2>&1 >/dev/null)
 assert_eq "a non-UTF-8 byte in a plan writes nothing to stderr (LVI-060)" "" "$err"
 eval "$(id_next)"
 assert_eq "…and the id beside it still counts" "88" "$TEST_ID_HIGHEST"

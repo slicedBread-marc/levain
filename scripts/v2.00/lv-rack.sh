@@ -768,7 +768,7 @@ activity_ts() {
   fi
   local ev="$path/.claude/orchestrator/events.log"
   if [ -f "$ev" ]; then
-    t=$(stat -f %m "$ev" 2>/dev/null || stat -c %Y "$ev" 2>/dev/null)
+    t=$(stat -c %Y "$ev" 2>/dev/null || stat -f %m "$ev" 2>/dev/null)
     [[ "$t" =~ ^[0-9]+$ ]] && [ "$t" -gt "$ts" ] && ts="$t"
   fi
   printf '%s' "$ts"
@@ -1063,7 +1063,7 @@ node_cache_load() {
 # board was already enough.
 
 # file_mtime <file> — epoch seconds, BSD stat or GNU stat.
-file_mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null; }
+file_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null; }
 
 # hb_read — the heartbeat into HB_PID HB_STARTED HB_BEAT HB_STATE HB_SEQ.
 # Builtins only: a board calls it every tick.
