@@ -31,7 +31,9 @@
 #                    return immediately; wait for it with lv-suite-wait.sh
 #   --exclude-e2e    append test_exclude_e2e (lv-implement, lv-verify's
 #                    unscoped fallback). Empty in levain.yml = the full suite
-#   --only-e2e       append test_only_e2e (lv-test step 4)
+#   --only-e2e       append test_only_e2e (lv-test step 4). With no --extra-args
+#                    and a filter that matches no test, the full suite runs
+#                    instead and the receipt is a full-suite one (LVI-069)
 #   --extra-args <s> append <s> — a plan's E2E scope. Anything appended makes
 #                    the run a FILTERED one; /lv-release and /lv-deploy never
 #                    pass any of these three, and must not (WFI-252)
@@ -431,6 +433,31 @@ write_meta() {
   } > "$LOG.meta"
 }
 
+# receipt_is_full — the filtered command matched no test and the full suite is
+# about to run in its place, so the receipt must describe that run. It was
+# written for the command asked for: a 52-minute, 974-test pass stayed
+# SUITE_SCOPE=filtered, so lv-suite-receipts.sh --for skipped it and the next
+# full-suite --reuse ran it all again (a client's LVI-069). Call it after
+# TEST_RUN is the full command. SUITE_KEY stays the key that was asked for;
+# SUITE_SATISFIES gains the full suite's, only if this is still the clean tree
+# the receipt names.
+receipt_is_full() {
+  local sat
+  SCOPE="full"
+  sat=$(field "$LOG.meta" SUITE_SATISFIES)
+  compute_key
+  if [ -n "$sat" ] && [ "$K_CLEAN" = "1" ] && [ "$K_TREE" = "$(field "$LOG.meta" SUITE_TREE)" ]; then
+    sat="$sat $SATISFIES"
+  fi
+  {
+    grep -vE '^SUITE_(SCOPE|CMD_HASH|SATISFIES)=' "$LOG.meta"
+    printf 'SUITE_SCOPE=full\nSUITE_CMD_HASH=%s\n' \
+      "$(printf 'test=%s\nbuild=%s\n' "$TEST_RUN" "$BUILD_CMD" | sha256)"
+    [ -n "$sat" ] && printf 'SUITE_SATISFIES=%s\n' "$sat"
+  } > "$LOG.meta.tmp"
+  mv -f "$LOG.meta.tmp" "$LOG.meta"
+}
+
 # ── Reuse ─────────────────────────────────────────────────────────────────
 
 if [ -z "$child" ]; then
@@ -458,6 +485,10 @@ if [ -z "$child" ]; then
       otip=$(field "$ost" SUITE_TIP); otip="${otip:0:9}"
       ocmd=$(field "$ost" SUITE_CMD)
       result="pass (reused $orig, ${otip:-?}, ${ended:-?})"
+      # What the original ran, which is the full suite when its filter matched
+      # nothing — not what this request would have been.
+      oscope=$(field "$orig.meta" SUITE_SCOPE)
+      [ -n "$oscope" ] && SCOPE="$oscope"
       write_meta "$orig"
       {
         echo "Reused a passing receipt — the suite was NOT run again."
@@ -611,7 +642,16 @@ if [ -n "$BUILD_CMD" ]; then
 fi
 
 echo "  suite:  $TEST_RUN" | tee -a "$LOG"
-[ "$SCOPE" = "filtered" ] && echo "  scope:  FILTERED — not a full-suite run" | tee -a "$LOG"
+# test_only_e2e alone, with no plan scope, falls back to the full suite when it
+# matches nothing (below). Say so up front: whoever reads only the head of the
+# log otherwise takes a full run for a filtered one (a client's LVI-069).
+full_if_none=false
+[ "$SCOPE" = "filtered" ] && [ "$extras_cfg" = "test_only_e2e" ] && [ -z "$extra_args" ] && full_if_none=true
+if $full_if_none; then
+  echo "  scope:  FILTERED — if this matches no test, the full suite runs after it, under its own suite: line" | tee -a "$LOG"
+elif [ "$SCOPE" = "filtered" ]; then
+  echo "  scope:  FILTERED — not a full-suite run" | tee -a "$LOG"
+fi
 [ "$SCOPE" = "smoke" ] && echo "  scope:  SMOKE — not a full-suite run" | tee -a "$LOG"
 [ "$SCOPE" = "none" ] && echo "  scope:  NONE — no test runs here" | tee -a "$LOG"
 echo "" | tee -a "$LOG"
@@ -703,16 +743,17 @@ rc=${PIPESTATUS[0]}
 # Where that is nothing, the skill's promise is the full suite, so run it
 # rather than hand back a receipt for zero tests. A scope the plan named that
 # matches nothing is the plan's error, and fails.
-if [ "$rc" -eq 0 ] && no_tests_ran "$from" \
-   && [ "$extras_cfg" = "test_only_e2e" ] && [ -z "$extra_args" ]; then
+if $full_if_none && [ "$rc" -eq 0 ] && no_tests_ran "$from"; then
   {
     echo ""
     echo "  test_only_e2e matched no tests and the plan names no E2E scope —"
     echo "  running the full suite instead."
     echo "  suite:  $TEST_CMD"
+    echo "  scope:  FULL — this run is the result; the filtered one above ran no test"
     echo ""
   } | tee -a "$LOG"
   TEST_RUN="$TEST_CMD"
+  receipt_is_full
   from=$(( $(wc -l < "$LOG") + 1 ))
   eval "$TEST_RUN" < /dev/null 2>&1 | tee -a "$LOG"
   rc=${PIPESTATUS[0]}

@@ -258,10 +258,33 @@ log=$(printf '%s' "$out" | sed -n 's/^SUITE_LOG=//p' | tail -1)
 has "…and the log says why" "$(cat "$log")" "running the full suite instead"
 has "…with real results" "$(cat "$log")" "Passed: 5"
 
+# LVI-069: the log's head said "not a full-suite run" over 974 passed tests,
+# and the receipt said filtered, so nothing downstream could use the pass.
+has "…whose header says the full suite may follow" "$(head -6 "$log")" "scope: +FILTERED — if this matches no test, the full suite runs"
+hasnt "…and never that this is not a full-suite run" "$(cat "$log")" "not a full-suite run"
+has "…and whose second run states its own scope" "$(cat "$log")" "scope: +FULL"
+assert_eq "…with a receipt that says full, once" "SUITE_SCOPE=full" "$(grep '^SUITE_SCOPE=' "$log.meta")"
+"$SD/lv-suite-receipts.sh" --for HEAD >/dev/null 2>&1; rc=$?
+assert_eq "…which lv-suite-receipts.sh --for finds" 0 "$rc"
+out=$("$RUN" --label t --reuse 2>&1)
+has "…a later full-suite request reuses" "$(result_of "$out")" "^pass \(reused "
+out=$("$RUN" --label t --only-e2e --reuse 2>&1)
+has "…and so does the same request again" "$(result_of "$out")" "^pass \(reused "
+log=$(printf '%s' "$out" | sed -n 's/^SUITE_LOG=//p' | tail -1)
+assert_eq "…recorded as the full run it reuses" "full" "$(sed -n 's/^SUITE_SCOPE=//p' "$log.meta")"
+git commit -q --allow-empty -m detached; echo x > d.txt; git add d.txt; git commit -qm "new tree"
+h=$("$RUN" --label t --only-e2e --extra-args "" --detach 2>/dev/null | sed -n 's/^SUITE_HANDLE=//p')
+LV_SUITE_WAIT_NO_CAFFEINATE=1 "$SD/lv-suite-wait.sh" "$h" --timeout 60 >/dev/null 2>&1; rc=$?
+assert_eq "a detached run's receipt says full too" "0:full" "$rc:$(sed -n 's/^SUITE_SCOPE=//p' "$h.meta")"
+out=$("$RUN" --label t --reuse 2>&1)
+has "…and is reused by a full-suite request" "$(result_of "$out")" "^pass \(reused "
+
 out=$("$RUN" --label t --only-e2e --extra-args "Nope" --no-reuse 2>&1); rc=$?
 assert_eq "a plan scope that matches nothing fails" 1 "$rc"
 has "…and says no test ran" "$(result_of "$out")" "^fail \(no tests ran"
 log=$(printf '%s' "$out" | sed -n 's/^SUITE_LOG=//p' | tail -1)
+has "…under a header that promises no full suite" "$(cat "$log")" "scope: +FILTERED — not a full-suite run"
+assert_eq "…and its receipt stays filtered" "SUITE_SCOPE=filtered" "$(grep '^SUITE_SCOPE=' "$log.meta")"
 hasnt "…which is a verdict, not inconclusive" "$(cat "$log.status")" "SUITE_INCONCLUSIVE"
 
 printf 'test_command: "./t.sh banner"\n' > levain.yml && git commit -qam banner

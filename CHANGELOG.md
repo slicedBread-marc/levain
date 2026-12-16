@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.55.2 — 2026-12-16
+
+- When a project's E2E filter matches no test and the full suite runs in its place, the log and the
+  receipt now say so. The log's header used to read "not a full-suite run" above a complete pass,
+  and the receipt was filed as filtered, so a later step that needed a full run on the same tree ran
+  the whole suite again instead of reusing it (a client's LVI-069).
+
 ## 16.55.1 — 2026-12-15
 
 - The consistency pass now says where to record a corrected reference document when the plan that
