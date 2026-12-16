@@ -103,7 +103,18 @@
 #                                     assert the block was hit:
 #                                     requests.some(r => r.path === '/api/home'
 #                                     && r.failure) (a client's LVI-053).
-#     {"type":"unblockRequests"}    — lift every block
+#     {"type":"delayRequests","url":"/api/home","ms":2000}
+#                                   — every later request to that path (or
+#                                     glob) is held that long, then sent; no
+#                                     other request is slowed, which is what
+#                                     throttle's latency does. Add a reload as
+#                                     above. While it is held its entry has
+#                                     neither status nor failure, so a check
+#                                     of the waiting state adds
+#                                     requests.some(r => r.path === '/api/home'
+#                                     && r.status === null && !r.failure)
+#                                     (a client's LVI-054).
+#     {"type":"unblockRequests"}    — lift every block and delay
 #     {"type":"clearRequests"}      — empty `requests` here, so the expression
 #                                     counts only what later steps sent
 #     {"type":"virtualAuthenticator"}

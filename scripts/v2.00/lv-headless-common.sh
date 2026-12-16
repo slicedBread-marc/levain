@@ -13,8 +13,8 @@
 #     vocabulary (click, fill, press, keyboard, hover, focus, mouse,
 #     mouseDown, mouseUp, drag, touchSwipe, selectOption, check/uncheck, waitForSelector, waitForURL,
 #     waitForLoadState, wait, goto, reload, download, upload, clipboard,
-#     clipboardWrite, emulateMedia, throttle, blockRequests, unblockRequests,
-#     clearRequests, virtualAuthenticator) is defined in exactly one place. A click, press,
+#     clipboardWrite, emulateMedia, throttle, blockRequests, delayRequests,
+#     unblockRequests, clearRequests, virtualAuthenticator) is defined in exactly one place. A click, press,
 #     keyboard, check/uncheck or selectOption that starts a navigation waits
 #     for the new page to load before the next step (LVI-043). It also
 #     exports watchRequests(page), which a runner calls on each page before its
@@ -222,10 +222,11 @@ function urlMatcher(u) {
   return m ? new RegExp(m[1], m[2]) : u;
 }
 
-// blockRequests' url: "/api/home" is that path on any origin, query ignored;
-// "/api/*" and anything else is a Playwright glob over the whole URL.
-function blockMatcher(u) {
-  if (typeof u !== 'string' || u === '') throw new Error('blockRequests needs "url": a path ("/api/home") or a glob ("**/api/*")');
+// blockRequests' and delayRequests' url: "/api/home" is that path on any
+// origin, query ignored; "/api/*" and anything else is a Playwright glob over
+// the whole URL.
+function routeMatcher(verb, u) {
+  if (typeof u !== 'string' || u === '') throw new Error(`${verb} needs "url": a path ("/api/home") or a glob ("**/api/*")`);
   if (!u.startsWith('/')) return u;
   return u.includes('*') ? `**${u}` : (url) => url.pathname === u;
 }
@@ -531,14 +532,31 @@ async function runStep(page, step, timeout) {
         // reload when the criterion is about loading that way. There was no
         // verb, so such a criterion was recorded ERROR and walked by hand (a
         // client's LVI-053).
-        const matcher = blockMatcher(step.url);
+        const matcher = routeMatcher('blockRequests', step.url);
         await page.route(matcher, (route) => step.status
           ? route.fulfill({ status: step.status, contentType: step.contentType || 'application/json', body: step.body ?? '' })
           : route.abort('failed'));
         break;
       }
+      case 'delayRequests': {
+        // "With /api/home delayed 2 s": every matching request from here on is
+        // held for "ms" and then sent, and nothing else is slowed. throttle's
+        // latency slows every request, so a criterion about one slow call
+        // could not be set up with it and was recorded ERROR (a client's
+        // LVI-054). After a blockRequests for the same url, the block's answer
+        // is what arrives late.
+        const matcher = routeMatcher('delayRequests', step.url);
+        if (typeof step.ms !== 'number' || !(step.ms > 0)) throw new Error('delayRequests needs "ms": how long to hold each request, e.g. 2000');
+        await page.route(matcher, async (route) => {
+          // unref: a request still held when the run ends must not keep it open.
+          await new Promise((r) => { setTimeout(r, step.ms).unref(); });
+          await route.fallback().catch(() => {}); // the page may have gone meanwhile
+        });
+        break;
+      }
       case 'unblockRequests':
-        // The network is back: lifts every blockRequests on this page.
+        // The network is back: lifts every blockRequests and delayRequests on
+        // this page.
         await page.unrouteAll({ behavior: 'ignoreErrors' });
         break;
       case 'virtualAuthenticator': {

@@ -361,6 +361,32 @@ HTML
   has "blockRequests with no url is ERROR, naming what it needs" \
     "$(run lv-headless-eval.sh "$H" "true" '[{"type":"blockRequests"}]')" '^2\|ERROR blockRequests needs "url"'
 
+  echo "  one delayed request (a client's LVI-054)"
+  cat > "$TEST_DIR/www/slow.html" <<'HTML'
+<!doctype html><html><body><div id="s"></div><div id="o"></div><script>
+const t0 = performance.now();
+fetch('/index.html?v=1').then(r => { window.took = performance.now() - t0; s.textContent = r.ok ? 'ok' : 'status ' + r.status; }, () => { s.textContent = 'down'; });
+fetch('/home.html').then(() => { window.other = performance.now() - t0; o.textContent = 'ok'; });
+</script></body></html>
+HTML
+  W="http://127.0.0.1:$PORT/slow.html"
+  SLOW='{"type":"delayRequests","url":"/index.html","ms":1500}'
+  THEN='{"type":"reload"},{"type":"waitForSelector","selector":"#s:not(:empty)"}'
+  ERR500='{"type":"blockRequests","url":"/index.html","status":500}'
+  LIFT='{"type":"unblockRequests"}'
+  assert_eq "delayRequests holds the named request and no other" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$W" "window.took >= 1400 && window.other < 1000 && s.textContent === 'ok'" "[$SLOW,$THEN]")"
+  assert_eq "while it is held, the page is waiting and the log says so" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$W" "s.textContent === '' && requests.some(r => r.path === '/index.html?v=1' && r.status === null && !r.failure)" '[{"type":"delayRequests","url":"/index.html","ms":60000},{"type":"clearRequests"},{"type":"reload"},{"type":"waitForSelector","selector":"#o:not(:empty)"}]')"
+  assert_eq "after a block with a status, the error is what arrives late" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$W" "window.took >= 1400 && s.textContent === 'status 500'" "[$ERR500,$SLOW,$THEN]")"
+  assert_eq "unblockRequests lifts the delay too" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$W" "window.took < 1000" "[$SLOW,$LIFT,$THEN]")"
+  has "delayRequests with no ms is ERROR, naming what it needs" \
+    "$(run lv-headless-eval.sh "$W" "true" '[{"type":"delayRequests","url":"/index.html"}]')" '^2\|ERROR delayRequests needs "ms"'
+  has "…and with no url too" \
+    "$(run lv-headless-eval.sh "$W" "true" '[{"type":"delayRequests","ms":10}]')" '^2\|ERROR delayRequests needs "url"'
+
   echo "  passkeys: a virtual authenticator (a client's LVI-058)"
   K="http://localhost:$PORT/passkey.html"
   assert_eq "enrol, then sign in with the passkey it made, all headless" '0|PASS true' \

@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.55.0 — 2026-12-15
+
+- Headless checks can hold one request back (`delayRequests`, with a path and `ms`) while every
+  other request runs at full speed. A criterion such as "with `/api/home` delayed 2 s" used to be
+  recorded as an error and handed to you, because the only way to slow anything was to slow the
+  whole network (a client's LVI-054).
+
 ## 16.54.0 — 2026-12-15
 
 - A criterion a script can check no longer reaches you because the tester didn't script it. A note
