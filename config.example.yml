@@ -214,6 +214,17 @@ production_url: ""
 deploy_target: ""
 deploy_prebuild_command: ""
 
+# Paths a production build never reads (optional). A batch that changes only these and the
+# harness's own files (plans/, bugs/, WORKFLOW*.md) is neither promoted nor pushed unattended, and
+# opens no gate: it waits and goes out with the next batch that changes anything else, so no CI
+# minutes are spent redeploying the same app. `/lv-deploy --push` sends it on demand.
+# Git pathspecs, relative to the repo root. List only what your deploy really ignores: leave
+# docs/ out if the site is built from it. Empty (the default): every such change ships.
+#   non_shipping_paths:
+#     - "docs/"
+#     - "tests/"
+non_shipping_paths: []
+
 # Local dev environment — auto-start on implement commits (optional).
 # If set, a 60-minute idle timer starts on every implement( commit and on manual start.
 # The environment stops automatically when the timer expires. Any commands work;

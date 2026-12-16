@@ -6,6 +6,14 @@ commits.
 
 ## Unreleased
 
+## 16.53.0 — 2026-12-15
+
+- `non_shipping_paths` in `levain.yml` lists what your production build never reads, such as `docs/`
+  and `tests/`. A batch that changes only those paths and the harness's own files is no longer
+  promoted or pushed unattended, even with a standing `production-push` grant, and opens no gate. It
+  waits for the next batch that changes anything else. `/lv-deploy --push` sends it on demand. The
+  list is empty by default, so nothing changes until you set it (a client's LVI-067).
+
 ## 16.52.0 — 2026-12-15
 
 - The question that asks you to push `main` to production now names the plans whose code the push

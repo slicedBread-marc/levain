@@ -425,6 +425,43 @@ assert_eq "lv-ships-code.sh: main ahead with code → exit 0" "0" "$rc"
 "$SCRIPTS/lv-ships-code.sh" origin/main >/dev/null 2>&1; rc=$?
 assert_eq "lv-ships-code.sh: one argument is a usage error" "2" "$rc"
 
+# The project's own non-shipping paths (a client's LVI-067).
+echo ""
+echo "8b. non_shipping_paths hold a batch too (LVI-067)"
+new_client
+cd "$CLIENT" || exit 1
+for b in main release; do
+  git -C "$CLIENT" worktree add -q "$TEST_DIR/wt-$b" "$b"
+  git -C "$TEST_DIR/wt-$b" config user.email t@t; git -C "$TEST_DIR/wt-$b" config user.name t
+done
+# put <branch> <file>: commit one change to <file> on <branch>
+put() {
+  local w="$TEST_DIR/wt-$1"
+  mkdir -p "$(dirname "$w/$2")"; echo x >> "$w/$2"
+  git -C "$w" add -A; git -C "$w" commit -qm "change $2"
+}
+ships() { "$SCRIPTS/lv-ships-code.sh" origin/main main >/dev/null 2>&1; echo $?; }
+put main docs/clients.md; put main tests/unit/ATests.cs; put main plans/x.md
+assert_eq "docs and tests ship while the project lists nothing" "0" "$(ships)"
+printf 'non_shipping_paths:\n  - "docs/"   # prose\n  - tests/\n' >> levain.yml
+assert_eq "listed under non_shipping_paths, they do not" "1" "$(ships)"
+case "$("$SCRIPTS/lv-ships-code.sh" origin/main main)" in
+  *"non_shipping_paths (docs/ tests/)"*) ok "…and the line names the paths that held it" ;;
+  *) bad "…and the line names the paths that held it" ;;
+esac
+assert_eq "unpushed main holding only those is not a DEPLOY candidate" "" "$("$SCRIPTS/lv-list-deploy.sh" 2>/dev/null)"
+put release docs/more.md
+git -C "$TEST_DIR/wt-release" push -q origin release; git fetch -q origin
+assert_eq "nor is release" "" "$("$SCRIPTS/lv-list-deploy.sh" 2>/dev/null)"
+put main src/docs/page.txt
+assert_eq "a docs/ folder inside src/ is not the listed one" "0" "$(ships)"
+assert_eq "one shipping change releases the whole held lead" "DEPLOY" "$("$SCRIPTS/lv-list-deploy.sh" 2>/dev/null)"
+git -C "$TEST_DIR/wt-main" push -q origin main; git fetch -q origin
+put main docs/again.md
+assert_eq "compared with origin/main, so the next docs-only lead is held again" "1" "$(ships)"
+printf '  - "../outside"\n' >> levain.yml
+assert_eq "a pathspec git rejects answers 'ships', the side that asks" "0" "$(ships)"
+
 # ── 9. the push question names the plans it carries (a client's LVI-064) ──
 echo ""
 echo "9. production-push names the plans whose code is in the push (LVI-064)"

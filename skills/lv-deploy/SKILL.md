@@ -11,6 +11,10 @@ model: haiku
 
 You are in **deploy mode**. Your job is to promote the validated release branch to main, mark plans complete, close bugs, and back-merge to develop. This is the final pipeline step — run only after `/lv-release` has merged PRs and E2E tests have passed on the release branch.
 
+**`--push`:** the operator is asking for `main` to be pushed now, even when nothing in it ships.
+See [On-demand push](#on-demand-push---push). Under `LV_UNATTENDED=1` ignore it: no dispatch passes it,
+and only a person present can ask.
+
 ## State context
 
 ```
@@ -495,7 +499,10 @@ Before starting, confirm E2E passed on release:
     every code commit in `origin/main..main` belongs to a `complete` plan whose lane still holds,
     once per plan (`lv-lane.sh push-covered`, LVI-025). Anything else — print the manual
     instruction above and stop.
-    Attended runs never call this: a human who is present is asked, not looked up.
+    Attended runs never call this: a human who is present is asked, not looked up. When
+    `lv-ships-code.sh origin/main main` exits `1`, add its line to the manual instruction: the push
+    would redeploy the same app, and it can wait for the next batch. With `--push`, they have
+    already answered: [push now](#on-demand-push---push).
 
     **Unattended, with no grant, the push is asked for at a gate** — see
     [Unattended mode](#unattended-mode). The human accepts it at `/lv-attend`, and the next
@@ -543,6 +550,42 @@ Before starting, confirm E2E passed on release:
     deploys nothing: give the NEXT step as both commands, the push and then
     `scripts/lv-exec.sh lv-production-deploy.sh`, and say it deploys to that target.
     Add a line saying what that push will actually do — see [Production deploy](#production-deploy-separate-step). Name the workflow if one deploys on `main`; say "runs CI only, nothing is deployed" if none does. Do not assert a production deploy without checking.
+
+## On-demand push (`--push`)
+
+Attended only. `lv-ships-code.sh` holds back a `main` whose lead is only harness files and the
+project's `non_shipping_paths`, because a push would redeploy the same app (a client's LVI-067).
+`--push` is the operator's override for that hold. It overrides nothing else: not the suite, not
+the guard, not the sync check.
+
+1. Claim `DEPLOY` (step 1), run step 2a, then:
+   ```bash
+   git fetch -q origin main
+   scripts/lv-exec.sh lv-deploy-guard.sh --status; echo "guard exit=$?"
+   echo "to promote: $(git rev-list --count main..release)  to push: $(git rev-list --count origin/main..main)"
+   ```
+2. Pick the first row that matches:
+
+   | State | What you do |
+   |-|-|
+   | Guard exit `0` (armed), or anything to promote | Run the normal steps from 2b to 13, then push as in 3 |
+   | Nothing to promote, something to push | An earlier run already promoted and tested it. Go to 3 |
+   | Neither | Say `main` is already on origin, follow step 4's exit, and stop |
+
+3. Show `git log --oneline origin/main..main` and what the push triggers
+   ([Production deploy](#production-deploy-separate-step)). `--push` is the answer to step 14's
+   question, so do not ask again. If a `production-push` gate is open, close it first, or the push
+   guard refuses:
+   ```bash
+   scripts/lv-exec.sh lv-gate-close.sh DEPLOY "approved — the operator ran /lv-deploy --push" --decision approve
+   ```
+   Any other open gate on `DEPLOY` is a different question: show it and stop, leaving it open.
+   Then push, and run step 14a and step 15 (without its "manually push main" line):
+   ```bash
+   eval "$(scripts/lv-exec.sh lv-worktree-pin.sh main release-branches/main)"
+   git -C "$WORKTREE_PATH" push origin main
+   ```
+   A refused push is reported as it was printed and never forced. Unclaim either way.
 
 ## Unattended mode
 
@@ -602,8 +645,8 @@ Set when `LV_UNATTENDED=1` — the daemon dispatched this run against the fixed 
 - **A push waiting on `main` goes first — check right after claiming, before step 2.** If
   `main` is ahead of `origin/main`, the guard is not armed, and
   `scripts/lv-exec.sh lv-ships-code.sh origin/main main` exits `0`, an earlier run finished steps 6–13
-  and stopped at step 14. Exit `1` there means `main`'s lead is harness bookkeeping only (plans/,
-  bugs/, `WORKFLOW*.md`, the version stamp): that is not a push waiting — go on to step 2. Ask step 14's two questions (below) **before looking at `release`**:
+  and stopped at step 14. Exit `1` there means `main`'s lead ships nothing: only harness bookkeeping
+  (plans/, bugs/, `WORKFLOW*.md`, the version stamp) and the project's `non_shipping_paths`. That is not a push waiting — go on to step 2. Ask step 14's two questions (below) **before looking at `release`**:
   - Either answers `0` → push `main` now, as step 14 says. Then, if `git rev-list main..release`
     is empty, finish; otherwise continue at step 2 with the next batch.
   - Neither answers `0`, and `release` has nothing `main` lacks → open the `production-push` gate
@@ -619,10 +662,11 @@ Set when `LV_UNATTENDED=1` — the daemon dispatched this run against the fixed 
   An approved push drains before anything new is promoted.
 
 - **Step 14, unattended — the push.** First, `scripts/lv-exec.sh lv-ships-code.sh origin/main main`.
-  Exit `1` means everything `main` holds beyond `origin/main` is harness bookkeeping: pushing it
-  redeploys an identical build, and the operator declined exactly that push (a client's LVI-061).
-  Do not push and do not open a gate; say "main carries harness bookkeeping only — left unpushed,
-  it rides with the next batch", unclaim, and finish. `lv-list-deploy.sh` does not offer `DEPLOY`
+  Exit `1` means everything `main` holds beyond `origin/main` is harness bookkeeping or under the
+  project's `non_shipping_paths`: pushing it redeploys an identical build, and the operator declined
+  exactly that push (a client's LVI-061, LVI-067). **A standing `production-push` grant does not
+  change this.** Do not push and do not open a gate; quote the script's line, say "left unpushed, it
+  rides with the next batch, or `/lv-deploy --push` sends it now", unclaim, and finish. `lv-list-deploy.sh` does not offer `DEPLOY`
   for such a lead. Exit `0` → ask, in this order, and stop at the first `0`:
   ```bash
   scripts/lv-exec.sh lv-promote-approval.sh push      # a human approved THIS main tip at the gate
@@ -723,7 +767,7 @@ On completion, run `scripts/lv-exec.sh lv-check-reboot-flag.sh` and append any o
 
 ## Production deploy (separate step)
 
-This skill does NOT push to main. After `/lv-deploy` completes:
+Without `--push`, an attended run does NOT push main. After `/lv-deploy` completes:
 
 To deploy to production, manually push main:
 ```bash
@@ -758,4 +802,6 @@ When there is a real deploy:
 ```text
 /lv-deploy              promote release to main: mark plans complete, close bugs,
                         back-merge to develop. The step before a production push
+/lv-deploy --push       the same, then push main to origin, even when the batch
+                        changes only docs, tests or harness files
 ```

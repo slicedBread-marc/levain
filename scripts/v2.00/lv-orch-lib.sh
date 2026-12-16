@@ -2564,11 +2564,21 @@ wf_gate_revision_scoped() {
 # deploy.yml and redeployed an identical binary, so the operator declined and
 # asked for that kind of push to stop being offered. Such a lead waits on main
 # (or release) and rides along with the next batch that ships code.
+#
+# What else a build never reads is the project's to say: `non_shipping_paths` in
+# levain.yml, a list of git pathspecs (docs/, tests/). A client's LVI-067: a main
+# ahead by one doc and one test file was pushed on a standing grant and spent
+# eight CI minutes redeploying the same app. Empty by default, because for some
+# projects docs/ IS the product. A pathspec git rejects makes the diff fail,
+# which answers "ships code" like any other unreadable range.
 LV_BOOKKEEPING_PATHS="plans bugs WORKFLOW.md WORKFLOW-ISSUES.md .claude/workflow-version"
 wf_ships_code() {
   local base="$1" tip="$2" p
   local -a ex=()
   for p in $LV_BOOKKEEPING_PATHS; do ex+=(":(exclude)$p"); done
+  while IFS= read -r p; do
+    [ -z "$p" ] || ex+=(":(exclude)$p")
+  done < <(wf_cfg_list non_shipping_paths)
   git rev-parse --verify --quiet "$base^{commit}" >/dev/null 2>&1 || return 0
   git rev-parse --verify --quiet "$tip^{commit}" >/dev/null 2>&1 || return 0
   # An unreadable range answers "ships code": the safe direction is to ask.

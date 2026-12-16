@@ -126,9 +126,10 @@ covers it (see [`autonomy.md`](autonomy.md)).
 
 **Not eligible:** `main` and `release` already in sync. Local `release` holds unpushed commits.
 A lead of harness bookkeeping only — `plans/`, `bugs/`, `WORKFLOW.md`, `WORKFLOW-ISSUES.md`,
-`.claude/workflow-version` — on `release` over `main`, or on unpushed `main` over `origin/main`
+`.claude/workflow-version` — or of the project's own `non_shipping_paths` (`levain.yml`), on `release` over `main`, or on unpushed `main` over `origin/main`
 (`lv-ships-code.sh`, `wf_ships_code`). Promoting or pushing it redeploys an identical build; it
-waits and rides along with the next batch that ships code (a client's LVI-061).
+waits and rides along with the next batch that ships code (a client's LVI-061, LVI-067), or until
+an operator runs `/lv-deploy --push`.
 
 Artifact id `DEPLOY`, capped at 1 in flight, same shape as `lv-list-release.sh` above. This
 signal is only safe because `/lv-release` pushes `release` *after* its local E2E run passes, not

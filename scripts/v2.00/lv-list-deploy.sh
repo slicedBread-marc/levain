@@ -3,8 +3,8 @@
 #
 # Prints DEPLOY (and exits 0) iff the local `main` branch exists and `release`
 # has at least one commit it doesn't. Prints nothing (exits 1) otherwise.
-# Commits that touch only the harness's own files (wf_ships_code) do not count,
-# on release or on unpushed main: they wait for a batch that ships code.
+# Commits that touch only the harness's own files or the project's
+# non_shipping_paths (wf_ships_code) do not count, on release or on unpushed main: they wait for a batch that ships code.
 #
 # Why this is a safe signal: /lv-release only pushes the `release` branch
 # AFTER its local E2E run passes (the push-after-test ordering fixed alongside
