@@ -27,7 +27,7 @@ Under `LV_UNATTENDED=1` you were launched by the orchestrator. Everything here i
 | Amend an **unbuilt** dependency | [AUTO] | Write the amendment — it is a spec edit to a plan nobody has built |
 | Amend **this** plan, `ready` or `draft` with no pending question | [AUTO] | Write the amendment on this plan — whatever state its dependency is in; see [Routing findings](#routing-findings) |
 | Amend **this** plan at spec-approval | [AUTO] | Withdraw the question — see [the spec-approval routing](#a-plan-waiting-at-spec-approval) |
-| Reconcile two cited reference docs | [AUTO] | Correct them and record it as an amendment — see check 5 |
+| Reconcile two cited reference docs | [AUTO] | Correct them and record it: an amendment on the unbuilt plan that owns the surface, else this plan's `## Consistency` entry — see check 5 |
 | A **substantive** amendment lands on a `ready` plan | [AUTO] | Move that plan `ready → draft` in the same commit — see [An amendment lands on a plan somebody already reviewed](#an-amendment-lands-on-a-plan-somebody-already-reviewed) |
 | Amend a **built** dependency | **[GATE]** | `consistency-migration` — this is a migration, not an amendment |
 | Nothing found | [AUTO] | Record the clean result and exit |
@@ -92,7 +92,14 @@ Only inter-plan claims. Everything inside a single plan was already reviewed and
 
 5. **Two reference docs that disagree.** For every document cited by more than one plan in the closure: does it agree with the other cited documents on the surfaces they both describe — schema shape, field names, defaults, ordering, who owns what? Check the **citations** too: a doc that cites another for a claim the other does not make is the same defect one level up, and is how the observed case stayed hidden (the second doc looked sourced).
 
-   This one is not routed like the others, because a document has no REGISTRY state and no owner plan. Correct the documents so they agree, and record the correction as a dated amendment on the plan that owns the surface — naming both documents and which one was wrong. A doc fix with no amendment leaves no trace for the next reader; an amendment with no doc fix leaves the contradiction in place for the next plan.
+   This one is not routed like the others, because a document has no REGISTRY state and no owner plan. Correct the documents so they agree, and record the correction, naming both documents and which one was wrong. A doc fix with no record leaves no trace for the next reader; a record with no doc fix leaves the contradiction in place for the next plan. Where the record goes depends on the plan that owns the surface:
+
+   | The plan that owns the surface | Record the correction |
+   |-|-|
+   | Unbuilt (`draft`, `ready`), with no spec-approval question pending | A dated entry in that plan's `## Amendments`, then [editorial or substantive](#an-amendment-lands-on-a-plan-somebody-already-reviewed) as for any other |
+   | Built (`active` or later), at spec-approval, or no plan in the closure | The `> **Result:**` line of **this** plan's `## Consistency` entry. Amend no plan and re-stamp nothing: that section is outside the hash a review is anchored to |
+
+   The second row is only for where the correction is *recorded*. If the corrected document now contradicts what a plan says it will build, that is a finding on that plan: route it [below](#routing-findings) as well. A client's LVI-068: every plan that could own the surface was `complete`, this check said to amend the owner and the Rules said never to amend a built plan, so the pass put an unrelated doc fix in the checked plan's `## Amendments` and had to re-stamp its review.
 
 Not your job: code quality, security review, test coverage, whether the plan is a good idea. Those have owners.
 
@@ -170,6 +177,12 @@ Name the documents as well as the plans — a pass that read three plans and a p
 > **Result:** Amended PLN-003 (list API needs a `before=` parameter for backward paging) — substantive, PLN-003's review is now stale; moved ready → draft for re-review
 ```
 
+A doc corrected under check 5 with no unbuilt owner is recorded on the same line:
+
+```markdown
+> **Result:** Clean. Corrected docs/durable-state.md (called the certificate backup an open gap; docs/secrets-inventory.md records it as settled) — owner PLN-012 is complete, so recorded here
+```
+
 The `— substantive, …` / `— editorial, re-stamped` clause is not decoration. It is the only place the amended plan's review status is explained to whoever reads it next.
 
 
@@ -212,7 +225,7 @@ Run `scripts/lv-exec.sh lv-check-reboot-flag.sh` afterward and append any output
 ## Rules
 
 - **Do NOT** edit source code. You read plans and specs, and you write plan text and spec text.
-- A cited reference doc **may** be corrected under check 5 — it is spec text, not code — but never silently: the correction is a dated amendment on the plan that owns the surface.
+- A cited reference doc **may** be corrected under check 5 — it is spec text, not code — but never silently: the correction is recorded where check 5's table says, and never on a built plan.
 - **Do NOT** amend a plan that has been built — that is the escalation path, and the whole point of the split.
 - **Do NOT** re-review a dependency's internals. One contradiction between two plans is a finding; a plan you merely dislike is not.
 - Read the entire closure before writing anything. Half a closure produces confident wrong answers.

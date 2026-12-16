@@ -881,6 +881,23 @@ assert_eq "…and a fix on this ready plan is an amendment whatever the dependen
 assert_eq "…and only a fix on a built dependency escalates" "true" \
   "$(grep -qE '^\| \*\*A dependency\*\* \| `active`, `verify`, `testing`, `complete` \|.*\*\*Escalate\*\*' "$cons_skill" && echo true || echo false)"
 
+# Check 5 sent a doc correction to the owning plan's Amendments, and the Rules
+# forbid amending a built plan, so with every owner `complete` there was no
+# legal place for it (a client's LVI-068). It goes in the checked plan's
+# ## Consistency entry, which has to leave that plan's review verdict alone.
+assert_eq "lv-consistency records a doc fix with a built owner in the ## Consistency entry" "true" \
+  "$(grep -qE '^ *\| Built \(`active` or later\), at spec-approval, or no plan in the closure \| .*`## Consistency` entry\. Amend no plan' "$cons_skill" && echo true || echo false)"
+assert_eq "…and no longer says every doc fix is an amendment on the owner" "false" \
+  "$(grep -qE 'the correction (is|as) a dated amendment on the plan that owns the surface' "$cons_skill" && echo true || echo false)"
+registry_add_row PLN-146 doc-fix ready
+printf '\n## Review\n> **Result:** Approved\n> **Date:** 2026-08-01\n' >> plans/PLN-146-doc-fix/plan.md
+"$SCRIPT_DIR/lv-review-stamp.sh" PLN-146 --no-commit >/dev/null 2>&1 || true
+printf '\n## Consistency\n\n> **Checked:** 2026-08-02 — closure: PLN-140\n> **Result:** Clean. Corrected docs/a.md — owner PLN-140 is complete, so recorded here\n' \
+  >> plans/PLN-146-doc-fix/plan.md
+assert_eq "…and that entry leaves the reviewed plan's verdict current" "Approved false" \
+  "$(eval "$("$SCRIPT_DIR/lv-review-status.sh" PLN-146 2>/dev/null)"; echo "$REVIEW_RESULT $REVIEW_STALE")"
+git add -A >/dev/null 2>&1 && git commit -qm "doc-fix fixture" >/dev/null 2>&1
+
 # A substantive amendment was recorded as "review is now stale and needs
 # re-review", the plan stayed `ready`, lv-list-implementable.sh listed it as
 # `new`, and it was built with no re-review (a client's LVI-060). The skill

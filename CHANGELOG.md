@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.55.1 — 2026-12-15
+
+- The consistency pass now says where to record a corrected reference document when the plan that
+  owns the subject is already built: in the checked plan's `## Consistency` entry. Its instructions
+  used to ask for an amendment on the owning plan and forbid amending a built one, so a worker had
+  to pick a plan to amend and re-stamp its review (a client's LVI-068).
+
 ## 16.55.0 — 2026-12-15
 
 - Headless checks can hold one request back (`delayRequests`, with a path and `ms`) while every
