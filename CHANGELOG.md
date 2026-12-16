@@ -6,6 +6,16 @@ commits.
 
 ## Unreleased
 
+## 16.54.0 — 2026-12-15
+
+- A criterion a script can check no longer reaches you because the tester didn't script it. A note
+  such as "ERROR: not run this session" or "no verb for this" now counts as a criterion nobody
+  tried, so the plan stays with the tester instead of moving to `accept`. `/lv-accept` also runs
+  what it can with headless Playwright before it shows you a list (a client's LVI-053).
+- Headless checks can block a request or answer it with an error (`blockRequests`,
+  `unblockRequests`), and `lv-docker-up.sh --env KEY=VALUE` restarts the app with a setting a
+  criterion names (a client's LVI-053).
+
 ## 16.53.0 — 2026-12-15
 
 - `non_shipping_paths` in `levain.yml` lists what your production build never reads, such as `docs/`

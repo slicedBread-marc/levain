@@ -93,6 +93,8 @@ If `LV_UNATTENDED=1` is set, print `lv-accept is attended only — accept:manual
 
 6. **Show only what is left.** From `lv-manual-lint.sh PLN-NNN --live` and `test-progress.md`, list every live criterion with its current record, then mark the ones you will walk: those `test-progress.md` does not show as PASS on the current build, **excluding** anything ticked in plan.md (deferred, cosmetic-filed, scoped out). Show `$GATE_REASON` above the list, so the human sees why each one reached them: an eyes judgment, a disagreement between two readings, a `needs: oauth|device|extension|profile`, or a headless `ERROR`.
 
+   **Run what a script can run before you show the list.** For every `#### Chrome-Assisted` criterion still at `—`, unless its note is a disagreement, an ambiguous capture, or a `needs: oauth|device|extension|profile` that holds, run it yourself with headless Playwright against this app, per [step 3c](../lv-test/SKILL.md#testing): fix the actions behind an `ERROR`, restart with `lv-docker-up.sh --env` for a setting it names (then again without `--env`), or write the script when no verb fits. Attended is not a reason to skip this, and it needs no `autoTestGrowth`. Record what the run printed, with Notes `headless: <verdict line>` and no `(/lv-accept)`, because no human judged it. A PASS moves to "Already settled". A FAIL stays on the human's list with the reading beside it, so they confirm the finding. Only what still prints `ERROR` after a corrected run is theirs to walk. A client's LVI-053: the operator was walked by hand through four criteria Playwright could run.
+
    ```
    Accepting: PLN-NNN — <plan title>
    App: http://localhost:$FEATURE_PORT      Sign in: $TEST_ACCOUNT
@@ -127,7 +129,7 @@ If `LV_UNATTENDED=1` is set, print `lv-accept is attended only — accept:manual
       - **"Pass the rest" / "can't test beyond this"** → [Scope reduction](#scope-reduction). Write no findings.
    4. On a disagreement row, the human's reading settles it. Record theirs, and keep the headless reading in Notes.
 
-   **Never record a verdict the human did not give.** You saw no screen. A PASS here is a person's statement, and it is the only thing `/lv-test` will read when it ships this plan.
+   **Never record a verdict nobody gave.** Apart from a headless run's own verdict line (step 6), you saw no screen. A PASS here is a person's statement, and it is the only thing `/lv-test` will read when it ships this plan.
 
 ## Scope reduction
 

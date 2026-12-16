@@ -431,6 +431,22 @@ assert_eq "needs: device for a download is an excuse, not a reason" "1 1 0" "$CH
 sed -i.bak 's/| needs: device — file download requires real browser |/| needs: device — the camera prompt on a real phone |/' plans/PLN-007-ui/test-progress.md && rm -f plans/PLN-007-ui/test-progress.md.bak
 eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
 assert_eq "needs: device for a real device is still a reason" "0 0 1" "$CHROME_EXCUSED $CHROME_UNRECORDED $CHROME_UNTESTED"
+# A client's LVI-053: an ERROR the tester wrote about a run it never made. Four
+# of them moved a plan to accept, and the operator walked all four by hand.
+cp plans/PLN-007-ui/test-progress.md "$TEST_DIR/tp053"
+for note in \
+  "ERROR — lv-headless actions-json has no verb to block /api/home; not run" \
+  "ERROR — not run this session: needs canvas assertions, left for accept:manual" \
+  "ERROR — signed-out flow and dev answer bar not scripted here" \
+  "ERROR — needs restart with Canvas__Enabled=false, which is not the configured start command; left for accept:manual"; do
+  awk -v n="$note" '/needs: device — the camera prompt on a real phone/ { sub(/needs: device — the camera prompt on a real phone/, n) } { print }' "$TEST_DIR/tp053" > plans/PLN-007-ui/test-progress.md
+  eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+  assert_eq "not a run: $(printf '%s' "$note" | cut -c1-60)" "1 0 0 true" "$CHROME_EXCUSED $CHROME_UNTESTED $CHROME_ERRORED $PROGRESS_INCOMPLETE"
+done
+sed 's/needs: device — the camera prompt on a real phone/ERROR page.click: Timeout 5000ms exceeded./' "$TEST_DIR/tp053" > plans/PLN-007-ui/test-progress.md
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_eq "an ERROR a script printed is still a reason" "0 1 1" "$CHROME_EXCUSED $CHROME_UNTESTED $CHROME_ERRORED"
+cp "$TEST_DIR/tp053" plans/PLN-007-ui/test-progress.md
 # A client's LVI-031 and LVI-028: a disagreement named as such, and a run whose
 # capture could not be judged, are reasons — both were run.
 sed -i.bak 's/| needs: device — the camera prompt on a real phone |/| Disagreement: a FAIL was recorded on 1f76729, headless now reads the grid reordered |/' plans/PLN-007-ui/test-progress.md && rm -f plans/PLN-007-ui/test-progress.md.bak

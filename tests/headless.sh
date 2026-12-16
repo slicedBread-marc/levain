@@ -343,6 +343,24 @@ HTML
   assert_eq "session exprs see their own context's requests" '0|PASS true' \
     "$(run lv-headless-session.sh '{"contexts":[{"name":"a","url":"'"$N"'"},{"name":"b","url":"'"$N"'"}],"steps":[{"context":"a","actions":[{"type":"clearRequests"},{"type":"click","selector":"#send"},{"type":"waitForSelector","selector":"#done:not(:empty)"}]}],"expr":{"context":"b","js":"requests.filter(r => r.method === \"POST\").length === 0"}}')"
 
+  echo "  blocked requests (a client's LVI-053)"
+  cat > "$TEST_DIR/www/home.html" <<'HTML'
+<!doctype html><html><body><div id="s"></div><script>
+fetch('/index.html?v=1').then(r => { s.textContent = r.ok ? 'ok' : 'status ' + r.status; }, () => { s.textContent = 'down'; });
+</script></body></html>
+HTML
+  H="http://127.0.0.1:$PORT/home.html"
+  assert_eq "blockRequests by path, then reload: the request fails and is in the log" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$H" "document.getElementById('s').textContent === 'down' && requests.some(r => r.path === '/index.html?v=1' && r.failure)" '[{"type":"blockRequests","url":"/index.html"},{"type":"clearRequests"},{"type":"reload"},{"type":"waitForSelector","selector":"#s:not(:empty)"}]')"
+  assert_eq "a glob with a status answers instead of failing" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$H" "document.getElementById('s').textContent === 'status 500'" '[{"type":"blockRequests","url":"**/index.html*","status":500},{"type":"reload"},{"type":"waitForSelector","selector":"#s:not(:empty)"}]')"
+  assert_eq "another path is untouched" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$H" "document.getElementById('s').textContent === 'ok'" '[{"type":"blockRequests","url":"/index"},{"type":"reload"},{"type":"waitForSelector","selector":"#s:not(:empty)"}]')"
+  assert_eq "unblockRequests brings it back" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$H" "document.getElementById('s').textContent === 'ok'" '[{"type":"blockRequests","url":"/index.html"},{"type":"unblockRequests"},{"type":"reload"},{"type":"waitForSelector","selector":"#s:not(:empty)"}]')"
+  has "blockRequests with no url is ERROR, naming what it needs" \
+    "$(run lv-headless-eval.sh "$H" "true" '[{"type":"blockRequests"}]')" '^2\|ERROR blockRequests needs "url"'
+
   echo "  passkeys: a virtual authenticator (a client's LVI-058)"
   K="http://localhost:$PORT/passkey.html"
   assert_eq "enrol, then sign in with the passkey it made, all headless" '0|PASS true' \

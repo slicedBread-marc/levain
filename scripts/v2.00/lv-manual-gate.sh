@@ -51,7 +51,8 @@
 #     headless ERROR, a disagreement with a prior reading, an ambiguous
 #     headless reading, `needs: oauth|device|extension|profile`, or
 #     `needs: data — <what is missing>` (LVI-047)
-#   CHROME_EXCUSED — how many carry some other note instead of a run. They
+#   CHROME_EXCUSED — how many carry some other note instead of a run, an
+#     "ERROR" that itself says not run / not scripted included (LVI-053). They
 #     count in CHROME_UNRECORDED too: a note is not a result (LVI-030)
 #   CHROME_ERRORED — how many of CHROME_UNTESTED have only a headless ERROR
 #     as their reason. They gate even while pre-launch: an ERROR is no result,
@@ -355,13 +356,21 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
     return t
   }
   function trim(x) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", x); return x }
+  # An ERROR the tester wrote, not one a script printed: the note itself says
+  # nothing ran. LVI-053 from a client: "ERROR — not run this session: dev
+  # answer bar not scripted here, left for accept:manual" on three criteria and
+  # "no verb to block /api/home; not run" on a fourth read as four headless
+  # errors, and the operator walked all four by hand.
+  function untried(l) {
+    return l ~ /not (been )?(run|scripted|attempted|tried)([^a-z]|$)|no verb|left (for|to) (accept|\/lv-accept|a human|the human|the operator)/
+  }
   # What counts as "a recorded reason it could not run": the ERROR line a
   # headless script printed, a headless reading that disagrees with a prior
   # one, or one of the four things Playwright cannot be (lv-test step 3c).
   # Anything else is the tester explaining why it did not try.
   function reasoned(n,   l) {
-    if (n ~ /ERROR/) return 1
     l = tolower(n)
+    if (n ~ /ERROR/ && !untried(l)) return 1
     if (l ~ /headless:? *(pass|fail)/ && l ~ /prior/) return 1
     # Named outright: a client wrote "Disagreement: a FAIL was recorded on
     # <sha> ..." and the gate sent it back as never run (LVI-031).

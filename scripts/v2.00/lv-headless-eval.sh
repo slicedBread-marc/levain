@@ -93,6 +93,17 @@
 #                                     {"offline":true}, or custom {"latency":ms,
 #                                     "download":bytes/s,"upload":bytes/s}.
 #                                     Every request after it is throttled.
+#     {"type":"blockRequests","url":"/api/home"}
+#                                   — every later request to that path fails
+#                                     (any origin, query ignored); a glob
+#                                     ("**/api/*") works too, and "status":500
+#                                     (with "body") answers instead of failing.
+#                                     The page has already loaded once: add
+#                                     {"type":"reload"} to load it blocked, and
+#                                     assert the block was hit:
+#                                     requests.some(r => r.path === '/api/home'
+#                                     && r.failure) (a client's LVI-053).
+#     {"type":"unblockRequests"}    — lift every block
 #     {"type":"clearRequests"}      — empty `requests` here, so the expression
 #                                     counts only what later steps sent
 #     {"type":"virtualAuthenticator"}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lv-docker-up.sh [plan-folder-name] [--tunnel]
+# lv-docker-up.sh [plan-folder-name] [--tunnel] [--env KEY=VALUE]...
 # Starts a Docker container for a feature branch plan.
 # If no plan folder given, derives from current branch name.
 #
@@ -12,6 +12,11 @@
 #
 #   --tunnel   also publish the container at a public HTTPS URL, for criteria
 #              that need a real device. See "Device testing" below.
+#   --env KEY=VALUE   (repeatable) restart the app, on the same port, with this
+#              in its environment: for a criterion that names the setting
+#              ("restarted with Canvas__Enabled=false"). Compose sets it on
+#              every service. Run again without --env to get the project's own
+#              start back. Never a way to make a broken start work (LVI-042).
 #
 # Output: FEATURE_PORT, COMPOSE_PROJECT_NAME, TEST_ACCOUNT, PUBLIC_URL,
 #         APP_LOG (native only), STARTUP_LOG, STARTUP_WARNINGS (eval-friendly).
@@ -29,9 +34,16 @@ source "$SCRIPT_DIR/lv-orch-lib.sh"
 
 plan_folder=""
 want_tunnel=false
+app_env=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --tunnel) want_tunnel=true; shift ;;
+    --env)
+      [[ "${2:-}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || { echo "lv-docker-up: --env needs KEY=VALUE, got '${2:-}'" >&2; exit 1; }
+      case "${2%%=*}" in
+        PORT|FEATURE_PORT) echo "lv-docker-up: --env cannot change ${2%%=*}: the port is the plan's" >&2; exit 1 ;;
+      esac
+      app_env+=("$2"); shift 2 ;;
     -*) echo "Unknown option: $1" >&2; exit 1 ;;
     *)  plan_folder="$1"; shift ;;
   esac
@@ -182,6 +194,14 @@ if [ ! -f docker/docker-compose.yml ]; then
       echo "      Either the branch predates the compose file, or the command is wrong for this project." >&2
       exit 3 ;;
   esac
+  # An assignment inside the command beats the environment, so the override
+  # would be ignored and the criterion judged on the ordinary app.
+  for kv in ${app_env[@]+"${app_env[@]}"}; do
+    if [[ "$start_cmd" =~ (^|[^A-Za-z0-9_])"${kv%%=*}=" ]]; then
+      echo "lv-docker-up: the start command sets ${kv%%=*} itself, so --env $kv would have no effect: $start_cmd" >&2
+      exit 1
+    fi
+  done
   # A restart (after an edit) replaces the previous run, never stacks on it.
   "$SCRIPT_DIR/lv-docker-down.sh" "$plan_folder" --native-only >/dev/null 2>&1 || true
   own_env_release
@@ -191,7 +211,7 @@ if [ ! -f docker/docker-compose.yml ]; then
   : > "$app_log"
   echo "lv-docker-up: no compose file — starting natively: $start_cmd" >&2
   FEATURE_PORT=$FEATURE_PORT PORT=$FEATURE_PORT FEATURE_ALLOWED_HOSTS=$FEATURE_ALLOWED_HOSTS \
-    nohup perl -e 'setpgrp(0, 0); exec "bash", "-c", $ARGV[0]' "$start_cmd" >>"$app_log" 2>&1 </dev/null &
+    env ${app_env[@]+"${app_env[@]}"} nohup perl -e 'setpgrp(0, 0); exec "bash", "-c", $ARGV[0]' "$start_cmd" >>"$app_log" 2>&1 </dev/null &
   echo $! > "$native_pidfile"
   echo "$FEATURE_PORT" > "${native_pidfile%.pid}.port"
   wf_emit APP_LOG "$app_log"
@@ -239,9 +259,29 @@ if [ -f docker/docker-compose.yml ] \
   holder=$(port_holder)
   [ -z "$holder" ] || port_refuse "$holder"
 fi
+compose_files=(-f docker/docker-compose.yml)
+if [ -f docker/docker-compose.yml ] && [ "${#app_env[@]}" -gt 0 ]; then
+  # Compose passes a caller's environment to interpolation only, so the
+  # override is a second file that sets it on every service.
+  env_file="${TMPDIR:-/tmp}/lv-app-$COMPOSE_PROJECT_NAME.env-override.yml"
+  services=$(docker compose -f docker/docker-compose.yml -p "$COMPOSE_PROJECT_NAME" config --services 2>/dev/null) || services=""
+  [ -n "$services" ] || { echo "lv-docker-up: could not list the compose services to set --env on" >&2; exit 1; }
+  {
+    echo "services:"
+    for svc in $services; do
+      printf '  %s:\n    environment:\n' "$svc"
+      for kv in "${app_env[@]}"; do
+        # A YAML double-quoted string; $$ is a literal $ to compose.
+        v=${kv#*=}; v=${v//\\/\\\\}; v=${v//\"/\\\"}; v=${v//\$/\$\$}
+        printf '      %s: "%s"\n' "${kv%%=*}" "$v"
+      done
+    done
+  } > "$env_file"
+  compose_files+=(-f "$env_file")
+fi
 while [ -f docker/docker-compose.yml ]; do
   if compose_out=$(FEATURE_PORT=$FEATURE_PORT FEATURE_ALLOWED_HOSTS=$FEATURE_ALLOWED_HOSTS docker compose \
-       -f docker/docker-compose.yml \
+       "${compose_files[@]}" \
        -p "$COMPOSE_PROJECT_NAME" \
        up --build -d 2>&1); then
     printf '%s\n' "$compose_out" >&2
@@ -265,6 +305,10 @@ done
 
 # Wait for health (the native path waited already)
 [ -f docker/docker-compose.yml ] && "$SCRIPT_DIR/lv-wait-healthy.sh" >&2
+
+if [ "${#app_env[@]}" -gt 0 ]; then
+  echo "lv-docker-up: started with ${app_env[*]} — not the project's own start. Run again without --env before any other criterion." >&2
+fi
 
 # ── Startup sanity ────────────────────────────────────────────────────────
 #

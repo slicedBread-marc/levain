@@ -13,7 +13,8 @@
 #     vocabulary (click, fill, press, keyboard, hover, focus, mouse,
 #     mouseDown, mouseUp, drag, touchSwipe, selectOption, check/uncheck, waitForSelector, waitForURL,
 #     waitForLoadState, wait, goto, reload, download, upload, clipboard,
-#     clipboardWrite, emulateMedia, throttle, clearRequests, virtualAuthenticator) is defined in exactly one place. A click, press,
+#     clipboardWrite, emulateMedia, throttle, blockRequests, unblockRequests,
+#     clearRequests, virtualAuthenticator) is defined in exactly one place. A click, press,
 #     keyboard, check/uncheck or selectOption that starts a navigation waits
 #     for the new page to load before the next step (LVI-043). It also
 #     exports watchRequests(page), which a runner calls on each page before its
@@ -219,6 +220,14 @@ async function settleNavigation(page, st, step) {
 function urlMatcher(u) {
   const m = typeof u === 'string' && u.match(/^\/(.+)\/([a-z]*)$/);
   return m ? new RegExp(m[1], m[2]) : u;
+}
+
+// blockRequests' url: "/api/home" is that path on any origin, query ignored;
+// "/api/*" and anything else is a Playwright glob over the whole URL.
+function blockMatcher(u) {
+  if (typeof u !== 'string' || u === '') throw new Error('blockRequests needs "url": a path ("/api/home") or a glob ("**/api/*")');
+  if (!u.startsWith('/')) return u;
+  return u.includes('*') ? `**${u}` : (url) => url.pathname === u;
 }
 
 async function grantClipboard(page) {
@@ -514,6 +523,24 @@ async function runStep(page, step, timeout) {
         await st.cdp.send('Network.emulateNetworkConditions', cond);
         break;
       }
+      case 'blockRequests': {
+        // "With /api/home blocked": every matching request from here on fails
+        // as if the network dropped it, or is answered with "status" (and
+        // "body") when the criterion is about a server error. The page has
+        // loaded once before the first step, so follow it with a goto or
+        // reload when the criterion is about loading that way. There was no
+        // verb, so such a criterion was recorded ERROR and walked by hand (a
+        // client's LVI-053).
+        const matcher = blockMatcher(step.url);
+        await page.route(matcher, (route) => step.status
+          ? route.fulfill({ status: step.status, contentType: step.contentType || 'application/json', body: step.body ?? '' })
+          : route.abort('failed'));
+        break;
+      }
+      case 'unblockRequests':
+        // The network is back: lifts every blockRequests on this page.
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+        break;
       case 'virtualAuthenticator': {
         // A passkey criterion ("enrol a passkey, then sign in with it"): adds
         // a CDP virtual authenticator to this page, so navigator.credentials

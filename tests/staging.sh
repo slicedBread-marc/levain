@@ -60,7 +60,8 @@ while [ $# -gt 0 ]; do
 done
 cmd="${1:-}"
 case "$cmd" in
-  config)   # the one line of `config` lv-stage-start.sh reads: what is published
+  config) [ "${2:-}" = --services ] && { printf 'web\ndb\n'; exit 0; }
+            # the one line of `config` lv-stage-start.sh reads: what is published
     if   grep -q 'STAGE_PORT'   "$file"; then echo "        published: \"${STAGE_PORT:-}\""
     elif grep -q 'FEATURE_PORT' "$file"; then echo "        published: \"${FEATURE_PORT:-}\""
     else sed -n 's/.*"\([0-9][0-9]*\):[0-9][0-9]*".*/        published: "\1"/p' "$file"
@@ -367,6 +368,25 @@ else
   assert_eq "lv-docker-down.sh stops it"                "false" \
     "$(curl -fsS "http://127.0.0.1:$((8100 + n))/health" >/dev/null 2>&1 && echo true || echo false)"
 
+  # A client's LVI-053: "restarted with Canvas__Enabled=false" had no supported
+  # way to run, so the criterion went to the operator.
+  printf 'project_slug: "demo"\nlocal_start_command: "cd www && echo set=[$Canvas__Enabled] && OWN=1 exec python3 -m http.server $FEATURE_PORT --bind 127.0.0.1"\n' > levain.yml
+  stage lv-docker-up.sh
+  stage lv-docker-up.sh --env "Canvas__Enabled=false x"
+  assert_eq "--env restarts the app on the same port"   "0:$((8100 + n))" "$RC:${FEATURE_PORT:-}"
+  has "…with the setting in its environment"            "$(cat "${APP_LOG:-/nonexistent}")" "set=\\[false x\\]"
+  has "…and says it is not the project's own start"     "$(cat "$TEST_DIR/stage.err")" "not the project's own start"
+  stage lv-docker-up.sh
+  has "a plain run brings the project's own start back" "$(cat "${APP_LOG:-/nonexistent}")" "set=\\[\\]"
+  stage lv-docker-up.sh --env OWN=2
+  assert_eq "a key the command sets itself is refused"  "1" "$RC"
+  has "…saying it would have no effect"                 "$(cat "$TEST_DIR/stage.err")" "would have no effect"
+  stage lv-docker-up.sh --env PORT=1
+  assert_eq "the port cannot be overridden"             "1" "$RC"
+  stage lv-docker-up.sh --env nonsense
+  assert_eq "--env without KEY=VALUE is refused"        "1" "$RC"
+  "$SD/lv-docker-down.sh" >/dev/null 2>&1; sleep 0.2
+
   # A client's LVI-027: the served child outlived a group kill, and down said
   # "App … stopped" and "Container … stopped" over a port still answering. The
   # coordinator's LVI-039: a later session's $TMPDIR never found the pidfile.
@@ -495,7 +515,14 @@ Y
   has "…and the tester is told why"                     "$(cat "$TEST_DIR/stage.err")" "implement-commit environment is still running"
   assert_eq "…its idle watcher is gone too"             "false" "$([ -f .claude/local-env.pid ] && echo true || echo false)"
   kill -- "-$hook_pg" 2>/dev/null
-  rm -rf .claude docker
+  rm -rf .claude
+  # LVI-053 with compose: the setting goes on every service, by a second file.
+  : > "$DOCKER_LOG"
+  DOCKER_FAIL_UP=1 stage lv-docker-up.sh --env 'A__B=q"\$x'
+  has "--env with compose adds an override file to up"  "$(cat "$DOCKER_LOG")" "compose -f docker/docker-compose.yml -f [^ ]*env-override.yml .* up --build -d"
+  assert_eq "…setting it, quoted, on each service"      "2" \
+    "$(grep -cxF '      A__B: "q\"\\$$x"' "${TMPDIR:-/tmp}/lv-app-demo-pln$(printf '%03d' "$n").env-override.yml")"
+  rm -rf docker
 
   printf 'project_slug: "demo"\nlocal_start_command: "docker compose -f docker/docker-compose.yml up -d"\n' > levain.yml
   stage lv-docker-up.sh
