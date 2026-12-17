@@ -504,7 +504,7 @@ if [ "$mode" = "lint" ]; then
     lint_id=$(printf '%s' "${plan_id:-$raw_id}" | grep -oE "($LV_PLN_RE)-[0-9]+" || true)
     [ -n "$lint_id" ] && plan_wf=$(wf_registry_field "$lint_id" wf "$(wf_develop_root)/plans/REGISTRY.md" 2>/dev/null)
     enforce_start=true
-    if printf '%s' "$plan_wf" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+    if printf '%s' "$plan_wf" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' >/dev/null; then
       [ "$(printf '%s\n%s\n' "$plan_wf" "$START_ENFORCED_FROM" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$START_ENFORCED_FROM" ] \
         || [ "$plan_wf" = "$START_ENFORCED_FROM" ] || enforce_start=false
     fi

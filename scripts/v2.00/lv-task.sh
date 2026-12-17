@@ -110,7 +110,7 @@ TASKS="$ROOT/tasks"
 URL_RE='^https?://[^[:space:]<>"]+$'
 # is_url <value> — http(s), no whitespace or markup characters, at most 2000
 # characters. (BSD grep caps a {n,m} repetition at 255, so length is separate.)
-is_url() { [ "${#1}" -le 2000 ] && printf '%s' "$1" | grep -qE "$URL_RE"; }
+is_url() { [ "${#1}" -le 2000 ] && printf '%s' "$1" | grep -E "$URL_RE" >/dev/null; }
 ID_RE='^[A-Z]{1,5}-[0-9]{1,6}$'
 SLUG_RE='^[A-Za-z0-9._-]{1,64}$'
 
@@ -206,7 +206,7 @@ target_run() {
 #   - <utc> <event>
 task_file() {
   local id="$1"
-  printf '%s' "$id" | grep -qE "^($LV_TSK_RE)-[0-9]+$" || die "'$id' is not a task id"
+  printf '%s' "$id" | grep -E "^($LV_TSK_RE)-[0-9]+$" >/dev/null || die "'$id' is not a task id"
   [ -f "$TASKS/$id.md" ] || die "no task $id"
   printf '%s' "$TASKS/$id.md"
 }
@@ -277,8 +277,8 @@ parse_item() {
   local spec="$1" who="$2" project id text path kind allowed st
   project="${spec%% *}"; spec="${spec#"$project"}"; spec="${spec# }"
   id="${spec%% *}"; text="${spec#"$id"}"; text="${text# }"
-  printf '%s' "$project" | grep -qE "$SLUG_RE" || die "item: '$project' is not a project name" 2
-  printf '%s' "$id" | grep -qE "$ID_RE" || die "item: '$id' is not an id" 2
+  printf '%s' "$project" | grep -E "$SLUG_RE" >/dev/null || die "item: '$project' is not a project name" 2
+  printf '%s' "$id" | grep -E "$ID_RE" >/dev/null || die "item: '$id' is not an id" 2
   allowed=$(contributor_projects "$who") || die "'$who' is not in contributors:" 2
   case " $allowed " in *" $project "*) ;; *) die "'$who' does not work on $project (contributors.$who.projects)" 2 ;; esac
   path=$(project_path "$project") || die "no project '$project' here (coordinates:)" 2
@@ -325,7 +325,7 @@ apply_handback() {  # <task-id> <n> <issue> <brief> <filed-id>
   row=$(items_of "$f" | awk -F'\t' -v n="$n" '$1 == n') ; [ -n "$row" ] || die "$1 has no item $n" 1
   IFS=$'\t' read -r _ _ _ _ s _ <<< "$row"
   if [ -n "$5" ]; then
-    printf '%s' "$5" | grep -qE "$ID_RE" || die "--id must be the filed id" 2
+    printf '%s' "$5" | grep -E "$ID_RE" >/dev/null || die "--id must be the filed id" 2
     [ "$s" = handed-back ] && return 0
     set_status "$f" "$n" handed-back
     log_event "$f" "item $n handed back as $5"
@@ -348,7 +348,7 @@ case "$cmd" in
     writer
     [ -n "$assignee" ] && [ -n "$title" ] && [ -n "$link" ] && [ ${#items_in[@]} -gt 0 ] \
       || die "new needs --assignee, --title, --link and at least one --item"
-    printf '%s' "$assignee" | grep -qE "$SLUG_RE" || die "--assignee must be a contributor id" 2
+    printf '%s' "$assignee" | grep -E "$SLUG_RE" >/dev/null || die "--assignee must be a contributor id" 2
     title=$(printf '%s' "$title" | tr '\n\t' '  ' | sed 's/^ *//; s/ *$//')
     [ -n "$title" ] && [ "${#title}" -le 200 ] || die "--title must be 1-200 characters" 2
     is_url "$link" || die "--link must be an http(s) url" 2
@@ -356,7 +356,7 @@ case "$cmd" in
       if [ "$direction_file" = - ]; then direction=$(cat); else direction=$(cat "$direction_file"); fi
     fi
     [ "${#direction}" -le 4000 ] || die "direction is over 4000 characters" 2
-    printf '%s\n' "$direction" | grep -q '^## ' && die "direction may not contain a '## ' heading line" 2
+    printf '%s\n' "$direction" | grep '^## ' >/dev/null && die "direction may not contain a '## ' heading line" 2
     [ ${#items_in[@]} -le 50 ] || die "a task wraps at most 50 items" 2
     rows=""
     for spec in "${items_in[@]}"; do rows+="$(parse_item "$spec" "$assignee")"$'\n'; done
@@ -476,9 +476,9 @@ case "$cmd" in
     # a unit separator instead.
     while IFS=$'\037' read -r ref tid n outcome ev iss br; do
       [ -n "$ref" ] || continue
-      if ! printf '%s' "$ref" | grep -qE "$SLUG_RE" \
-        || ! printf '%s' "$tid" | grep -qE "^($LV_TSK_RE)-[0-9]+$" \
-        || ! printf '%s' "$n" | grep -qE '^[0-9]{1,3}$'; then
+      if ! printf '%s' "$ref" | grep -E "$SLUG_RE" >/dev/null \
+        || ! printf '%s' "$tid" | grep -E "^($LV_TSK_RE)-[0-9]+$" >/dev/null \
+        || ! printf '%s' "$n" | grep -E '^[0-9]{1,3}$' >/dev/null; then
         echo "lv-task: pull: a malformed result line was skipped" >&2; refused=$((refused + 1)); continue
       fi
       case "$outcome" in

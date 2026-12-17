@@ -57,9 +57,12 @@ wf_lock_release_all() {
   local status=$?
   local root name
   root=$(_wf_lock_root)
-  for name in $LV_LOCK_OWNED; do
-    rm -rf "$root/$name"
-  done
+  # An empty root would make this rm -rf "/<name>".
+  if [ -n "$root" ]; then
+    for name in $LV_LOCK_OWNED; do
+      rm -rf "${root:?}/$name"
+    done
+  fi
   LV_LOCK_OWNED=""
   return $status
 }
@@ -120,11 +123,12 @@ wf_lock_acquire() {
 # wf_lock_release <name> — explicit early release. Optional; EXIT handles it.
 wf_lock_release() {
   local name="${1:?wf_lock_release: lock name required}"
-  local var
+  local var root
   var=$(_wf_lock_var "$name")
   case " $LV_LOCK_OWNED " in
     *" $name "*)
-      rm -rf "$(_wf_lock_root)/$name"
+      root=$(_wf_lock_root)
+      if [ -n "$root" ]; then rm -rf "${root:?}/$name"; fi
       LV_LOCK_OWNED=$(printf '%s' "$LV_LOCK_OWNED" | tr ' ' '\n' | grep -vx "$name" | tr '\n' ' ')
       unset "$var"
       ;;

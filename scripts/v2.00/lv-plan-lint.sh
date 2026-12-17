@@ -59,17 +59,17 @@ wfv=$(wf_registry_field "$id" wf)
 
 # Success Signal: warned, never failed (LVI-081). Printed before any exit below.
 older_than() {   # older_than <version> — the plan's WF predates it
-  printf '%s' "$wfv" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' \
+  printf '%s' "$wfv" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' >/dev/null \
     && [ "$(printf '%s\n%s\n' "$wfv" "$1" | sort -V | head -1)" != "$1" ]
 }
 if ! older_than "$SIGNAL_SINCE" \
    && grep -qE '^> \*\*Brief:\*\*[[:space:]]*[^[:space:]_]' "$plan_md" \
    && ! grep -qiE '^> \*\*Brief:\*\*[[:space:]]*(—|-|none|n/a)[[:space:]]*$' "$plan_md"; then
-  if ! wf_section_body "$plan_md" "Success Signal" | grep -qE '^[[:space:]]*-[[:space:]].*check:[[:space:]]*(auto|eyes)'; then
+  if ! wf_section_body "$plan_md" "Success Signal" | grep -E '^[[:space:]]*-[[:space:]].*check:[[:space:]]*(auto|eyes)' >/dev/null; then
     echo "LINT-WARN: plan comes from a brief and has no ## Success Signal line (- <outcome> — check: auto … | eyes — after: Nd)"
   fi
 fi
-if printf '%s' "$wfv" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' \
+if printf '%s' "$wfv" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' >/dev/null \
    && [ "$(printf '%s\n%s\n' "$wfv" "$SINCE" | sort -V | head -1)" != "$SINCE" ]; then
   echo "PLAN_LINT_SECURITY=exempt (WF $wfv)"
   echo "PLAN_LINT=pass"
@@ -90,12 +90,12 @@ sub() {   # sub <name> → body of `### <name>` inside ## Security
     on { print }'
 }
 filled() {   # a body with real text: not blank, not a template [placeholder]
-  printf '%s\n' "$1" | grep -vE '^[[:space:]]*$' | grep -vE '^[[:space:]]*(-[[:space:]]*)?\[[^]]*\][[:space:]]*$' | grep -q .
+  printf '%s\n' "$1" | grep -vE '^[[:space:]]*$' | grep -vE '^[[:space:]]*(-[[:space:]]*)?\[[^]]*\][[:space:]]*$' | grep . >/dev/null
 }
 
 if [ -z "$(printf '%s' "$sec" | tr -d '[:space:]')" ]; then
   problems+=("no ## Security section, and detection fires: $(printf '%s' "$reasons" | head -3 | paste -sd';' -)")
-elif printf '%s\n' "$sec" | grep -qiE '^[[:space:]]*not applicable:'; then
+elif printf '%s\n' "$sec" | grep -iE '^[[:space:]]*not applicable:' >/dev/null; then
   problems+=("## Security says Not applicable, but detection fires: $(printf '%s' "$reasons" | head -3 | paste -sd';' -)")
 else
   for h in "Assets" "Entry points" "Trust boundaries" "Abuse cases" "Security events logged"; do
@@ -104,7 +104,7 @@ else
   done
   while IFS= read -r b; do
     [ -n "$b" ] || continue
-    printf '%s' "$b" | grep -qi 'who may call' || problems+=("Entry point does not say who may call it: $(printf '%s' "$b" | cut -c1-100)")
+    printf '%s' "$b" | grep -i 'who may call' >/dev/null || problems+=("Entry point does not say who may call it: $(printf '%s' "$b" | cut -c1-100)")
   done < <(sub "Entry points" | grep -E '^[[:space:]]*[-*][[:space:]]')
 
   tests=$(wf_section_body "$plan_md" "Tests")
@@ -114,7 +114,7 @@ else
     ac=$(printf '%s' "$b" | grep -oE 'AC[0-9]+' | head -1)
     if [ -z "$ac" ]; then problems+=("Abuse case has no id (AC1, AC2, …): $(printf '%s' "$b" | cut -c1-100)"); continue; fi
     for w in attacker action refus; do
-      printf '%s' "$b" | grep -qi "$w" || problems+=("$ac does not name the $w$([ "$w" = refus ] && echo 'al (expected refusal)')")
+      printf '%s' "$b" | grep -i "$w" >/dev/null || problems+=("$ac does not name the $w$([ "$w" = refus ] && echo 'al (expected refusal)')")
     done
     rows=$(printf '%s\n' "$tests" | grep -E '^\|' | grep -F '[security]' | grep -E "(^|[^A-Za-z0-9])$ac([^0-9]|$)" || true)
     auto=$(printf '%s\n' "$rows" | awk -F'|' 'NF > 3 && tolower($3) !~ /manual/' | grep -c . || true)

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # lv-headless-common.sh
 # Shared setup for lv-headless-eval.sh and lv-headless-screenshot.sh. Not
 # directly executable — sourced by both.

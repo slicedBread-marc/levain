@@ -411,7 +411,7 @@ render_plans() {
     case "$bplan" in *[0-9]*) detail="→ $(printf '%s' "$bplan" | grep -oE "($LV_PLN_RE)-[0-9]+" | head -1) $detail" ;; esac
     # An open amender whose chain ends at a blocked bug is withheld from
     # /lv-spec with it, and appears nowhere else (LVI-027).
-    if [ "$stage" = "open" ] && ! printf '%s' "$bplan" | grep -qE "($LV_PLN_RE)-[0-9]+"; then
+    if [ "$stage" = "open" ] && ! printf '%s' "$bplan" | grep -E "($LV_PLN_RE)-[0-9]+" >/dev/null; then
       local chain_block
       chain_block=$(wf_bug_chain_block "$bid" 2>/dev/null || true)
       [ -n "$chain_block" ] && detail="$detail [waits on ${chain_block%%$'\t'*}, blocked: ${chain_block#*$'\t'}]"
@@ -461,7 +461,7 @@ render_plans() {
       l_md="$ROOT/plans/${l_id}-${l_slug}/plan.md"
       [ -f "$l_md" ] && grep -q '^## Lane' "$l_md" 2>/dev/null || continue
       l_verdict=$(awk '/^## Lane/{i=1;next} /^## /{i=0} i && /\*\*Checked:\*\*/{print; exit}' "$l_md")
-      if printf '%s' "$l_verdict" | grep -q 'downgraded'; then
+      if printf '%s' "$l_verdict" | grep 'downgraded' >/dev/null; then
         l_n=$(awk '/^## Lane/{i=1;next} /^## /{i=0} i && /^> - /{n++} END{print n+0}' "$l_md")
         l_first=$(awk '/^## Lane/{i=1;next} /^## /{i=0} i && /^> - /{sub(/^> - /,""); print; exit}' "$l_md" | cut -c1-70)
         l_row="downgraded — $l_n reason(s): $l_first"
@@ -619,7 +619,7 @@ render() {
     artifact="${base%-*}"
     # Pidfiles are keyed on the artifact number (lv-spawn.sh), which is the one
     # identity a bug keeps when it becomes a plan. Name it for the reader.
-    if printf '%s' "$artifact" | grep -qE '^[0-9]+$'; then
+    if printf '%s' "$artifact" | grep -E '^[0-9]+$' >/dev/null; then
       # Matched on the number's VALUE, not its text: a pidfile carries
       # whatever digits the spawning id had (`001` from PLN-001), and a
       # string compare misses across that padding — leaving the board naming

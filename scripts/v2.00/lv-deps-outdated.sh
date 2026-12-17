@@ -84,7 +84,7 @@ if [ -f "$ign_file" ]; then
   done < "$ign_file"
 fi
 ignored() {   # ignored <pkg> <to>
-  printf '%s' "$ignores" | grep -qixF -- "$1" || printf '%s' "$ignores" | grep -qixF -- "$1@$2"
+  printf '%s' "$ignores" | grep -ixF -- "$1" >/dev/null || printf '%s' "$ignores" | grep -ixF -- "$1@$2" >/dev/null
 }
 
 # ── Outdated packages → "<pkg>\t<from>\t<to>" ───────────────────────────────
@@ -184,12 +184,12 @@ if [ -f package.json ]; then
   v=$(python3 -c 'import json,re; e=json.load(open("package.json")).get("engines",{}).get("node",""); m=re.search(r"(\d+)", e); print(m.group(1) if m else "")' 2>/dev/null)
   [ -n "$v" ] && { [ -z "$nd_have" ] || [ "$v" -lt "$nd_have" ]; } && nd_have="$v"
 fi
-if [ -n "$dn_have" ] && ! printf '%s' "$ignores" | grep -qixF runtime:dotnet; then
+if [ -n "$dn_have" ] && ! printf '%s' "$ignores" | grep -ixF runtime:dotnet >/dev/null; then
   want=$(latest_dotnet)
   if [ -z "$want" ]; then wf_event deps "—" "runtime check skipped: .NET release metadata unreachable"
   elif [ "$dn_have" -lt "$want" ]; then runtimes+=".NET"$'\t'"$dn_have"$'\t'"$want"$'\n'; fi
 fi
-if [ -n "$nd_have" ] && ! printf '%s' "$ignores" | grep -qixF runtime:node; then
+if [ -n "$nd_have" ] && ! printf '%s' "$ignores" | grep -ixF runtime:node >/dev/null; then
   want=$(latest_node)
   if [ -z "$want" ]; then wf_event deps "—" "runtime check skipped: Node release schedule unreachable"
   elif [ "$nd_have" -lt "$want" ]; then runtimes+="Node"$'\t'"$nd_have"$'\t'"$want"$'\n'; fi

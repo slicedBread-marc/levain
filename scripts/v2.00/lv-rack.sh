@@ -1093,7 +1093,7 @@ collector_live() {
 # is_collector_proc <pid> — that pid is an lv-rack collector, so it is safe to
 # signal. A pid recorded by a dead collector may since belong to anything.
 is_collector_proc() {
-  ps -p "$1" -o command= 2>/dev/null | grep -q 'lv-rack\.sh.*--collect'
+  ps -p "$1" -o command= 2>/dev/null | grep 'lv-rack\.sh.*--collect' >/dev/null
 }
 
 collector_log() { printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$" "$*" >> "$COLLECTOR_LOG" 2>/dev/null; }
@@ -1349,7 +1349,7 @@ version_newer() {
 # is_board_proc <pid> — that pid is an lv-rack --watch board, so it is safe to
 # signal: a pidfile left by a dead board may name a pid reused since.
 is_board_proc() {
-  ps -p "$1" -o command= 2>/dev/null | grep -q 'lv-rack\.sh.*--watch'
+  ps -p "$1" -o command= 2>/dev/null | grep 'lv-rack\.sh.*--watch' >/dev/null
 }
 
 # board_tty_alive <pid> <tty> — the terminal the board recorded still exists

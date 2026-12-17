@@ -95,7 +95,7 @@ fi
 # A goal is a sentence. One token, or under ten characters, is a table cell
 # that got picked up by a column index — so fail loudly and leave plan.md
 # untouched, which is recoverable, rather than write it, which is silent.
-if [ "${#previous_goal}" -lt 10 ] || ! printf '%s' "$previous_goal" | grep -q '[[:space:]]'; then
+if [ "${#previous_goal}" -lt 10 ] || ! printf '%s' "$previous_goal" | grep '[[:space:]]' >/dev/null; then
   echo "Error: refusing to restore '$previous_goal' — that is not a goal." >&2
   echo "       Row $line_num of $plan_file:" >&2
   echo "       $line_content" >&2
@@ -133,7 +133,7 @@ span_end=${span#* }
 # reported and left alone, because a pop that silently removes a section is a
 # worse outcome than one that stops and says what it found.
 if [ "$span_end" -gt "$span_start" ]; then
-  if sed -n "$((span_start + 1)),${span_end}p" "$plan_file" | grep -q '^#'; then
+  if sed -n "$((span_start + 1)),${span_end}p" "$plan_file" | grep '^#' >/dev/null; then
     echo "Error: '## Goal' in $plan_file spans lines $span_start-$span_end and one of the" >&2
     echo "       extra lines starts with '#', so it may be a real section heading:" >&2
     sed -n "$((span_start + 1)),${span_end}p" "$plan_file" | sed 's/^/         /' >&2

@@ -75,10 +75,10 @@ existing_worktrees=$(git worktree list --porcelain 2>/dev/null \
 has_worktree() {
   local col="$1" plan_name="${2:-}"
   if [ -n "$col" ] && [ "$col" != "—" ]; then
-    printf '%s\n' "$existing_worktrees" | grep -qx "$col" && return 0
+    printf '%s\n' "$existing_worktrees" | grep -x "$col" >/dev/null && return 0
   fi
   [ -n "$plan_name" ] || return 1
-  printf '%s\n' "$existing_worktrees" | grep -qx "feature/$plan_name"
+  printf '%s\n' "$existing_worktrees" | grep -x "feature/$plan_name" >/dev/null
 }
 
 urgent_lines=()

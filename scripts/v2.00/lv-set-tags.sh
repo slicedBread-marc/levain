@@ -61,7 +61,7 @@ if [ "$tags" != "—" ]; then
   for tag in "${tag_list[@]}"; do
     tag=$(echo "$tag" | xargs)
     [ -n "$tag" ] || continue
-    printf '%s\n' "$known" | grep -qx "$tag" || unknown="$unknown $tag"
+    printf '%s\n' "$known" | grep -x "$tag" >/dev/null || unknown="$unknown $tag"
   done
   if [ -n "$unknown" ]; then
     echo "Note: new tag(s) for this project:$unknown" >&2

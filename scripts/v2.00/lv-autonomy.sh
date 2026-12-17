@@ -248,7 +248,7 @@ for a in $cfg_attended_for; do
     || note "attended_for lists '$a' — only '$DEFAULT_UNATTENDED' (and production-push while pre-launch) run unattended by default, so it changes nothing"
 done
 
-if [ -n "$cfg_live_from" ] && ! printf '%s' "$cfg_live_from" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+if [ -n "$cfg_live_from" ] && ! printf '%s' "$cfg_live_from" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' >/dev/null; then
   note "projectProfile.live_from is '$cfg_live_from' — it must be YYYY-MM-DD, or absent while there are no users"
 fi
 
@@ -260,7 +260,7 @@ if [ "$cfg_mode" = "standing" ]; then
   for d in "$cfg_on:granted_on" "$cfg_exp:expires_on"; do
     v="${d%%:*}"; n="${d##*:}"
     [ -n "$v" ] || continue
-    printf '%s' "$v" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' \
+    printf '%s' "$v" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' >/dev/null \
       || note "$n is '$v' — it must be YYYY-MM-DD"
   done
   if [ -n "$cfg_on" ] && [ "$cfg_on" \> "$today" ]; then

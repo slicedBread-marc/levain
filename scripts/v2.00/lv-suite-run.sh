@@ -322,7 +322,7 @@ dotnet_e2e_scope() {
   printf '%s' "$args"
 }
 if [ "$extras_cfg" = "test_only_e2e" ] && [ -n "${extra_args//[[:space:]]/}" ] \
-   && printf '%s' "$TEST_CMD" | grep -qE '(^|[[:space:]/])dotnet[[:space:]]+test([[:space:]]|$)'; then
+   && printf '%s' "$TEST_CMD" | grep -E '(^|[[:space:]/])dotnet[[:space:]]+test([[:space:]]|$)' >/dev/null; then
   # On failure the scope stays as written, so a detached child meets the same
   # error and records it where lv-suite-wait.sh looks.
   if resolved=$(dotnet_e2e_scope "$extra_args"); then
@@ -883,8 +883,8 @@ echo "" | tee -a "$LOG"
 # each of those says so while another runs its tests. A count above zero
 # anywhere is a run that executed something.
 no_tests_ran() {
-  if tail -n +"$1" "$LOG" | grep -qiE 'No test matches the given testcase filter|No tests found|No test files found|(no|zero) tests ran|Total tests: 0\b'; then
-    ! tail -n +"$1" "$LOG" | grep -qiE '(Passed|Failed|Total|Total tests): *[1-9]'
+  if tail -n +"$1" "$LOG" | grep -iE 'No test matches the given testcase filter|No tests found|No test files found|(no|zero) tests ran|Total tests: 0\b' >/dev/null; then
+    ! tail -n +"$1" "$LOG" | grep -iE '(Passed|Failed|Total|Total tests): *[1-9]' >/dev/null
     return
   fi
   node_none_matched "$1" || no_result_after_banner "$1"
@@ -918,8 +918,8 @@ node_none_matched() {
 no_result_after_banner() {
   local out
   out=$(tail -n +"$1" "$LOG")
-  printf '%s\n' "$out" | grep -q 'test files\? matched the specified pattern' \
-    && ! printf '%s\n' "$out" | grep -qiE 'Passed!|Failed!|Total tests:|Passed: +[0-9]|Failed: +[0-9]|summary: *total'
+  printf '%s\n' "$out" | grep 'test files\? matched the specified pattern' >/dev/null \
+    && ! printf '%s\n' "$out" | grep -iE 'Passed!|Failed!|Total tests:|Passed: +[0-9]|Failed: +[0-9]|summary: *total' >/dev/null
 }
 
 # failed_tests <from-line> — how many tests the output from that line on
@@ -977,7 +977,7 @@ rerun_setup() {
   # Arguments are appended to the command; on a compound one they would land
   # on its last part, not on the runner.
   case "$TEST_CMD" in *'&&'*|*';'*|*'|'*) return 0 ;; esac
-  if printf '%s' "$TEST_CMD" | grep -qE '(^|[[:space:]/])dotnet[[:space:]]+test([[:space:]]|$)'; then
+  if printf '%s' "$TEST_CMD" | grep -E '(^|[[:space:]/])dotnet[[:space:]]+test([[:space:]]|$)' >/dev/null; then
     [ "$(dotnet_filter_style "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")" = "vstest" ] || return 0
     RERUN_KIND=vstest
     RESULTS_DIR="${LOG%.log}.results"

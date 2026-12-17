@@ -89,7 +89,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-if ! printf '%s' "$plan_id" | grep -qE "^($LV_PLN_RE)-[0-9]+"; then
+if ! printf '%s' "$plan_id" | grep -E "^($LV_PLN_RE)-[0-9]+" >/dev/null; then
   echo "Usage: $0 <$LV_PLN-NNN> [--base develop]" >&2
   exit 1
 fi

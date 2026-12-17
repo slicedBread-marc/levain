@@ -210,7 +210,7 @@ fi
 # Written to catch host:PORT generally, not just localhost — a bash-side
 # empty-var artifact leaves the same trailing colon whatever the host is.
 for text in "$question" "$context"; do
-  if printf '%s' "$text" | grep -qE '://[A-Za-z0-9.-]+:([[:space:].,;)]|$)'; then
+  if printf '%s' "$text" | grep -E '://[A-Za-z0-9.-]+:([[:space:].,;)]|$)' >/dev/null; then
     echo "Error: gate question/context names a URL with an empty port — a variable substitution likely landed empty:" >&2
     echo "  $text" >&2
     echo "  The Bash tool does not carry shell variables between calls. Capture the port's actual" >&2
@@ -232,7 +232,7 @@ done
 # Shell-variable spelling only — uppercase, so "$5" and "$x" in prose pass —
 # and outside `code spans`, so a question quoting a command or an error message
 # that names a variable on purpose still opens.
-if printf '%s' "$question" | sed 's/`[^`]*`//g' | grep -qE '\$\{?[A-Z_][A-Z0-9_]*\}?'; then
+if printf '%s' "$question" | sed 's/`[^`]*`//g' | grep -E '\$\{?[A-Z_][A-Z0-9_]*\}?' >/dev/null; then
   echo "Error: gate question carries an unexpanded shell variable — a human would read the name, not its value:" >&2
   echo "  $question" >&2
   echo "  The Bash tool does not carry shell variables between calls, and single quotes never expand." >&2

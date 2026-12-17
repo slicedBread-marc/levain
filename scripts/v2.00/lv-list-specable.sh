@@ -603,7 +603,7 @@ brief_is_planned() {
   case "$planned" in *[Pp]lanned*) ;; *) return 1 ;; esac
   [ -n "$brief_id" ] && [ "$brief_id" != "—" ] || return 1
   "$SELF_DIR/lv-plan-id.sh" "$brief_id" --peek 2>/dev/null \
-    | grep -q "PLAN_ID_RESUME='true'"
+    | grep "PLAN_ID_RESUME='true'" >/dev/null
 }
 
 # A BRIEF THAT CANNOT BE CONVERTED YET NEEDS AN EXIT TOO

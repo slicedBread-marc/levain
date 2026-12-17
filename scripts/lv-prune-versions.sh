@@ -188,7 +188,7 @@ case "$ans" in
   y|Y|yes|YES)
     for f in "${removable[@]+"${removable[@]}"}"; do
       if [ -n "$GEN_BASE" ] && [ -d "$GEN_BASE/$f" ]; then
-        rm -rf "$GEN_BASE/$f"
+        rm -rf "${GEN_BASE:?}/$f"
         echo "  removed scripts/gen/$CURRENT_BUILD/$f"
       fi
       if [ -d "$ROOT/scripts/$f" ]; then
@@ -198,7 +198,7 @@ case "$ans" in
     done
     # Never the published build: it is the one thing every caller resolves.
     for b in "${stale_builds[@]+"${stale_builds[@]}"}"; do
-      rm -rf "$GEN_ROOT/$b"
+      rm -rf "${GEN_ROOT:?}/${b:?}"
       echo "  removed scripts/gen/$b"
     done
     echo "Done."

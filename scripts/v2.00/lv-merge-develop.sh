@@ -115,7 +115,7 @@ done
 # Legacy (non-sparse) worktrees still track plans/, bugs/ and templates/ —
 # reset them to develop's version before merging so they cannot cause
 # dirty-tree failures or conflicts. Sparse worktrees never have them on disk.
-if ! git config core.sparseCheckout 2>/dev/null | grep -q true; then
+if ! git config core.sparseCheckout 2>/dev/null | grep true >/dev/null; then
   needs_sync=false
   # Do NOT sync .claude/workflow-version — it's the plan's immovable WF stamp
   # and must not change mid-flight. Dispatcher routes on this value.

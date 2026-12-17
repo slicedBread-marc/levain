@@ -103,7 +103,7 @@ case "$mode" in
   while IFS=$'\t' read -r eid title re start route crit check; do
     [ -n "$eid" ] || continue
     grep -qF "$eid" "$plan_md" && continue
-    printf '%s\n' "$eps" | grep -qiE -- "$re" || continue
+    printf '%s\n' "$eps" | grep -iE -- "$re" >/dev/null || continue
     r=$(fill "$route"); case "$r" in *"{"*) r="$route" ;; esac
     printf -- '- [ ] %s [start: %s] — [security] %s: %s\n' "$r" "$start" "$eid" "$crit"
     printf '  <!-- check: %s -->\n' "$(fill "$check")"

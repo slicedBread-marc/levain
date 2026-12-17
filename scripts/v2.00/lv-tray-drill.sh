@@ -173,7 +173,7 @@ row_running() {
     base=$(basename "$pf" .pid)
     role="${base##*-}"
     num="${base%-*}"
-    if printf '%s' "$num" | grep -qE '^[0-9]+$'; then
+    if printf '%s' "$num" | grep -E '^[0-9]+$' >/dev/null; then
       artifact=$(id_of_number "$num")
     else
       artifact="$num"

@@ -20,7 +20,7 @@ git fetch origin release
 # Sparse-checkout worktrees exclude infra files from tracking, so no conflicts.
 # Legacy (non-sparse) worktrees still track them — reset to release's version
 # before merging so they can't cause dirty-tree failures or conflicts.
-if ! git config core.sparseCheckout 2>/dev/null | grep -q true; then
+if ! git config core.sparseCheckout 2>/dev/null | grep true >/dev/null; then
   needs_sync=false
   # Do NOT sync .claude/workflow-version — it's the plan's immovable WF stamp
   # and must not change mid-flight. Dispatcher routes on this value.

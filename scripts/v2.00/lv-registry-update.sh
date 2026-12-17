@@ -362,7 +362,7 @@ if [ "$from_state" = "draft" ] && [ "$to_state" = "ready" ] && [ "${LV_ALLOW_BLO
   src_num="${plan_id##*-}"
   for src in plans/briefs/*-"$src_num"-*.md bugs/open/*-"$src_num"-*/bug.md bugs/triaged/*-"$src_num"-*/bug.md; do
     [ -f "$src" ] || continue
-    printf '%s' "${src#*/}" | grep -qE "(^|/)($LV_BRF_RE|$LV_BUG_RE)-$src_num-" || continue
+    printf '%s' "${src#*/}" | grep -E "(^|/)($LV_BRF_RE|$LV_BUG_RE)-$src_num-" >/dev/null || continue
     if why=$(wf_brief_blocked "$src"); then
       echo "Error: $plan_id's source $src is Blocked — refusing 'draft' -> 'ready'." >&2
       echo "       Blocked: $why" >&2

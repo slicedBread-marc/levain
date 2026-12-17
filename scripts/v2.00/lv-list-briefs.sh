@@ -16,13 +16,13 @@ last_printed_section=""
 
 while IFS= read -r line; do
   # Detect section headers (## Decided, ## Exploring, etc.)
-  if echo "$line" | grep -qE '^## '; then
+  if echo "$line" | grep -E '^## ' >/dev/null; then
     current_section=$(echo "$line" | sed 's/^## //' | sed 's/[[:space:]]*$//')
     continue
   fi
 
   # Parse brief entries: "- [Name](file.md) — Description"
-  if [ -n "$current_section" ] && echo "$line" | grep -qE '^\- \['; then
+  if [ -n "$current_section" ] && echo "$line" | grep -E '^\- \[' >/dev/null; then
     name=$(echo "$line" | sed 's/^\- \[//' | sed 's/\].*//')
     # The description is what follows the link. Cutting at the first em dash
     # instead broke on any title that has one ("X — Y"), leaving half the

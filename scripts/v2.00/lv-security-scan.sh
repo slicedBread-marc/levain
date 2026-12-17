@@ -148,7 +148,7 @@ if [ -f "$allow_file" ]; then
             || date -d "$today +90 days" +%Y-%m-%d 2>/dev/null || echo "9999-12-31")
   while read -r id exp _rest; do
     case "$id" in ''|\#*) continue ;; esac
-    if ! printf '%s' "$exp" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+    if ! printf '%s' "$exp" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' >/dev/null; then
       echo "lv-security-scan: allowlist entry '$id' has no expiry — invalid, ignored" >> "$log"; continue
     fi
     if [ "$exp" \> "$limit" ]; then
@@ -191,7 +191,7 @@ builtin_secrets() {   # builtin_secrets <stream file> → file:line<TAB>rule
           if [ "$rule" = resend-key ]; then
             ln="${at##*:}"; f="${at%:*}"
             awk -F'\t' -v f="$f" -v l="$ln" '$1 == f && $2 == l { print $3 }' "$stream" \
-              | grep -Eo 're_[A-Za-z0-9_]{20,}' | grep -q '[0-9]' || continue
+              | grep -Eo 're_[A-Za-z0-9_]{20,}' | grep '[0-9]' >/dev/null || continue
           fi
           printf '%s\t%s\n' "$at" "$rule"
         done

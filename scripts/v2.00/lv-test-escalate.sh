@@ -172,7 +172,7 @@ over=$(sed -n 2p "$STATE" 2>/dev/null)
 head_sha=$(git rev-parse HEAD 2>/dev/null || true)
 
 for n in $take; do
-  line=$(grep -E "^[[:space:]]*(SETTLED|LEFT)[[:space:]]+$n[[:space:]]" "$reply" | tail -1 | sed 's/^[[:space:]]*//')
+  line=$(grep -E "^[[:space:]]*(SETTLED|LEFT)[[:space:]]+${n}[[:space:]]" "$reply" | tail -1 | sed 's/^[[:space:]]*//')
   kind=""; num=""; third=""
   read -r kind num third _ <<< "$line"
   case "$kind" in

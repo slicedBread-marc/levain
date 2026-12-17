@@ -77,7 +77,7 @@ assert_eq() {
 
 assert_contains() {
   local test_name="$1" needle="$2" haystack="$3"
-  if echo "$haystack" | grep -qF "$needle"; then
+  if echo "$haystack" | grep -F "$needle" >/dev/null; then
     echo "  PASS: $test_name"
     pass=$((pass + 1))
   else
@@ -100,7 +100,7 @@ run_scope_exit() {
 
 run_scope_stderr() {
   local plan_name="$1"
-  "$SCOPE_SCRIPT" "$plan_name" 2>&1 >/dev/null || true
+  { "$SCOPE_SCRIPT" "$plan_name" >/dev/null; } 2>&1 || true
 }
 
 echo "=== lv-test-scope.sh test harness ==="
@@ -162,7 +162,7 @@ filter=$(run_scope PLN-995-fixture-annotated)
 stderr_out=$(run_scope_stderr PLN-995-fixture-annotated)
 assert_contains "annotated 'unit' still resolves" "App.Core.Tests" "$filter"
 assert_eq "and is not reported unknown" "false" \
-  "$(echo "$stderr_out" | grep -q 'unknown category' && echo true || echo false)"
+  "$(echo "$stderr_out" | grep 'unknown category' >/dev/null && echo true || echo false)"
 assert_eq "the annotated bullet reads identically to the bare one" \
   "$(run_scope PLN-992-fixture-unit)" "$filter"
 

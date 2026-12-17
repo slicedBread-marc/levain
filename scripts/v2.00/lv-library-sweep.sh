@@ -133,7 +133,7 @@ note_left() {
           *) reason="${cls}${reason:+ $reason}"; cls=unsure ;;
         esac
         [ -n "$reason" ] || reason="no reason given"
-        printf '%s\n' "$fixed" | grep -q "^${id}	${client}	" && continue
+        printf '%s\n' "$fixed" | grep "^${id}	${client}	" >/dev/null && continue
         printf '== left %s (%s): %s\n' "$id" "$client" "$cls"
         (cd "$LIB" && ./sweep-issues.sh --note "$id" --client "$client" "$cls: $reason" --by sweep) < /dev/null 2>&1 | sed 's/^/   /'
       done

@@ -91,7 +91,7 @@ fi
 # written. Same script, same rules — there is no second opinion to disagree
 # with later.
 review_status_out=$("$(dirname "$0")/lv-review-status.sh" "$plan_id" 2>/dev/null || true)
-review_location=$(printf '%s' "$review_status_out" | grep -m1 "^REVIEW_LOCATION=" \
+review_location=$(grep -m1 "^REVIEW_LOCATION=" <<< "$review_status_out" \
                   | sed "s/^REVIEW_LOCATION='\{0,1\}//; s/'\{0,1\}$//" || true)
 if [ "${review_location:-none}" = "none" ]; then
   echo "Error: $plan_id has a '## Review' section, but lv-review-status.sh cannot read a verdict out of it." >&2

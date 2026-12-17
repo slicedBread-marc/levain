@@ -550,7 +550,7 @@ diff_material() {
   while IFS= read -r c; do
     [ -n "$c" ] || continue
     subj=$(git log -1 --format=%s "$c")
-    printf '%s' "$subj" | grep -qE "\($plan_id(-|\))" || continue
+    printf '%s' "$subj" | grep -E "\($plan_id(-|\))" >/dev/null || continue
     git diff-tree --no-commit-id --name-only -r "$c" -- . ':(exclude)plans' ':(exclude)bugs' >> "$files" 2>/dev/null || true
     git show --no-color -U0 --format= "$c" -- . ':(exclude)plans' ':(exclude)bugs' 2>/dev/null \
       | grep -E '^\+' | grep -vE '^\+\+\+ ' | cut -c2- >> "$text" || true
@@ -585,7 +585,7 @@ diff_check() {
   for r in ${REASONS[@]+"${REASONS[@]}"}; do
     k="${r%%$'\t'*}"
     # Already judged on the plan text and let through (accepted or waived).
-    if [ -n "$acc" ] && printf '%s\n' "$acc" | grep -qxF -- "$k"; then continue; fi
+    if [ -n "$acc" ] && printf '%s\n' "$acc" | grep -xF -- "$k" >/dev/null; then continue; fi
     case " $LANE_WAIVED " in *" $k "*) continue ;; esac
     # Waivable under a trusted pre-launch declaration, as on the plan text.
     if [ "$LANE_TRUST" = active ] && ! never_waived "$k"; then continue; fi
@@ -631,7 +631,7 @@ verdict() {
   LANE_ACCEPTED=$(printf '%s' "$acc" | paste -sd' ' -)
   for r in ${REASONS[@]+"${REASONS[@]}"}; do
     k="${r%%$'\t'*}"
-    if [ -n "$acc" ] && printf '%s\n' "$acc" | grep -qxF -- "$k"; then continue; fi
+    if [ -n "$acc" ] && printf '%s\n' "$acc" | grep -xF -- "$k" >/dev/null; then continue; fi
     LANE_OPEN+=("$r")
   done
   if $DECL_TRUSTED; then

@@ -73,7 +73,7 @@ fi
 # progress" — over three runs that were each right (WFI-035). Same subject list
 # as skills/lv-release/SKILL.md step 3; keep the two in step.
 if ! git log release..develop --format=%s 2>/dev/null \
-     | grep -qvE '^(release: promote to main$|release: complete |sync: bring completed plans back to develop$|registry\(|bug\()'; then
+     | grep -vE '^(release: promote to main$|release: complete |sync: bring completed plans back to develop$|registry\(|bug\()' >/dev/null; then
   exit 1
 fi
 
@@ -85,7 +85,7 @@ CHANGED="$(git diff --name-only release..develop 2>/dev/null)" || exit 1
 # --allow-empty, which is how the promote marker is written) produces exactly
 # that range — the other half of WFI-035.
 [ -n "$CHANGED" ] || exit 1
-if ! printf '%s\n' "$CHANGED" | grep -qvE '^(plans|bugs)/'; then
+if ! printf '%s\n' "$CHANGED" | grep -vE '^(plans|bugs)/' >/dev/null; then
   exit 1
 fi
 

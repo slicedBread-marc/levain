@@ -136,7 +136,7 @@ r=$(printf '%s\n' "$out" | sed -n 's/^Total reclaimed space: *//p' | tail -1)
 # the floor --reserved-space; older Docker, --keep-storage.
 keep=$(wf_operator_cfg docker.buildCacheKeepGB 5)
 case "$keep" in ''|*[!0-9]*) keep=5 ;; esac
-if docker builder prune --help 2>/dev/null | grep -q -- '--reserved-space'; then
+if docker builder prune --help 2>/dev/null | grep -- '--reserved-space' >/dev/null; then
   out=$(docker builder prune -f --reserved-space "${keep}gb" 2>/dev/null || true)
 else
   out=$(docker builder prune -f --keep-storage "${keep}gb" 2>/dev/null || true)

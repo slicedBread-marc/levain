@@ -248,7 +248,7 @@ for pass in matching any; do
   # shellcheck disable=SC2086
   for ref in $reflog_refs main origin/main release origin/release; do
     git rev-parse --verify --quiet "$ref" >/dev/null 2>&1 || continue
-    git ls-tree -r --name-only "$ref" -- scripts/lv-exec.sh scripts/wf-exec.sh 2>/dev/null | grep -q . || continue
+    git ls-tree -r --name-only "$ref" -- scripts/lv-exec.sh scripts/wf-exec.sh 2>/dev/null | grep . >/dev/null || continue
     v=$(ref_version "$ref")
     if [ "$pass" = "matching" ]; then
       [ -n "$want_version" ] && [ "$v" = "$want_version" ] || continue

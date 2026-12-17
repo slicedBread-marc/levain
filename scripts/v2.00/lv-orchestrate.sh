@@ -497,7 +497,7 @@ checkout_available() {
 auth_login_ok() {
   local out exp now_s exp_s
   out=$(${LV_AUTH_STATUS_CMD:-claude auth status} 2>/dev/null) || return 1
-  printf '%s' "$out" | grep -qE '"loggedIn"[[:space:]]*:[[:space:]]*true' || return 1
+  printf '%s' "$out" | grep -E '"loggedIn"[[:space:]]*:[[:space:]]*true' >/dev/null || return 1
   exp=$(printf '%s' "$out" | sed -nE 's/.*"loginExpiresAt"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -1)
   [ -n "$exp" ] || return 0
   exp_s=$(date -j -u -f '%Y-%m-%dT%H:%M:%S' "${exp%%.*}" +%s 2>/dev/null \

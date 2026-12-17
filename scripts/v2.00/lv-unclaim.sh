@@ -30,7 +30,7 @@ source "$SELF_DIR/lv-orch-lib.sh"
 case "$plan_name" in
   RELEASE|DEPLOY) : ;;
   *)
-    if ! printf '%s' "$plan_name" | grep -qE "^($LV_WORK_RE)-[0-9]+"; then
+    if ! printf '%s' "$plan_name" | grep -E "^($LV_WORK_RE)-[0-9]+" >/dev/null; then
       echo "Usage: lv-unclaim.sh <plan-name>" >&2
       echo "Error: '$plan_name' is not an artifact ID — expected $LV_PLN-NNN, $LV_BUG-NNN or $LV_BRF-NNN, optionally followed by -<slug>, or RELEASE/DEPLOY." >&2
       exit 2

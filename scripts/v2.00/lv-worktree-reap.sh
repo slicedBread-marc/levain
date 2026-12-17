@@ -155,7 +155,7 @@ while IFS=$'\t' read -r path branch; do
   if [ -n "$untracked" ]; then
     say_kept "$rel" "untracked files that are not gitignored: $(printf '%s' "$untracked" | head -3 | paste -sd ' ' -)"; continue
   fi
-  if printf '%s' "$id" | grep -qE "^($LV_PLN_RE)-"; then
+  if printf '%s' "$id" | grep -E "^($LV_PLN_RE)-" >/dev/null; then
     srcs=$("$SELF_DIR/lv-ignored-sources.sh" "$id" --worktree "$path" 2>/dev/null); rc=$?
     if [ "$rc" -eq 1 ]; then
       say_kept "$rel" "git-ignored source files: $(printf '%s' "$srcs" | cut -f1 | head -3 | paste -sd ' ' -)"; continue

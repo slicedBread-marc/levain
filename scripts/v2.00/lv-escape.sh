@@ -73,7 +73,10 @@ case "$mode" in
       [ -f "$e" ] || continue
       d=$(sed -n 's/^> \*\*Filed:\*\*[[:space:]]*//p' "$(dirname "$e")/bug.md" 2>/dev/null | head -1 | cut -c1-10)
       [ -n "$d" ] || continue
+      # ISO dates: string order is date order (SC2071 misreads them as numbers).
+      # shellcheck disable=SC2071
       [[ "$d" < "${from:0:10}" ]] && continue
+      # shellcheck disable=SC2071
       [ "$to" = 9999 ] || [[ "$d" < "${to:0:10}" ]] || continue
       field "$e" "Missed by" | awk '{ print $1 }'
     done | sort | uniq -c | awk '{ printf "%s\t%d\n", $2, $1 }'

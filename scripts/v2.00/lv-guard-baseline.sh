@@ -619,7 +619,7 @@ why=$(printf '%s' "$verdict" | cut -f3-)
 # blocking path, so the allow path never pays for a config parse.
 cfg="$(dirname "$0")/lv-config-get.sh"
 if [ "$rule" != "payload" ] && [ -x "$cfg" ]; then
-  if "$cfg" permissionBaseline.allow --list 2>/dev/null | grep -qx "$rule"; then
+  if "$cfg" permissionBaseline.allow --list 2>/dev/null | grep -x "$rule" >/dev/null; then
     reason=$("$cfg" permissionBaseline.reason "" 2>/dev/null)
     set_by=$("$cfg" permissionBaseline.set_by "" 2>/dev/null)
     set_on=$("$cfg" permissionBaseline.set_on "" 2>/dev/null)

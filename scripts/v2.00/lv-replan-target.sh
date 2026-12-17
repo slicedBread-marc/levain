@@ -161,7 +161,7 @@ target="ready"
 if [ -n "$branch" ] && [ "$branch" != "—" ]; then
   if git worktree list --porcelain 2>/dev/null \
      | awk '/^branch /{ sub(/^branch refs\/heads\//, ""); print }' \
-     | grep -qx "$branch"; then
+     | grep -x "$branch" >/dev/null; then
     target="active"
   fi
 fi
@@ -278,7 +278,7 @@ if $apply; then
     hit=""
     if [ -n "$gating" ] && [ -n "$tags" ] && [ "$tags" != "—" ]; then
       for t in $(printf '%s' "$tags" | tr ',' ' '); do
-        printf '%s\n' "$gating" | grep -qx "$t" && { hit="$t"; break; }
+        printf '%s\n' "$gating" | grep -x "$t" >/dev/null && { hit="$t"; break; }
       done
     fi
     why_gated="carries the gating tag '$hit'"

@@ -572,7 +572,7 @@ if [ "${LV_UNATTENDED:-0}" = "1" ] && ! $withdraw; then
     config)
       # The setting is the answer, so the resolution has to say which one. A
       # bare "config" is the same unfalsifiable prose this guard exists to stop.
-      printf '%s' "$resolution" | grep -q '[A-Za-z]' || \
+      printf '%s' "$resolution" | grep '[A-Za-z]' >/dev/null || \
         refuse_basis "--basis config with an empty resolution — name the levain.yml key that decides this"
       ;;
 
@@ -682,7 +682,7 @@ if $express; then
   [ "$gate_name" = "spec-approval" ] || express_refuse "it answers spec-approval, and the gate here is '$gate_name'"
   [ "$decision" = "approve" ] || express_refuse "it is an approval, and needs --decision approve"
   lane_out=$("$SELF_DIR/lv-lane.sh" status "$id" 2>/dev/null || true)
-  printf '%s\n' "$lane_out" | grep -q "^LANE_DECLARED='.\+'" \
+  printf '%s\n' "$lane_out" | grep "^LANE_DECLARED='.\+'" >/dev/null \
     || express_refuse "$id carries no declared express lane"
   if ! "$SELF_DIR/lv-lane.sh" check "$id" --accept-warnings \
          --by "$(git config user.name 2>/dev/null || whoami) (at spec-approval, approve express)" >&2; then

@@ -79,7 +79,7 @@ if $record; then
   mkdir -p "$ST"
   for f in "$ST"/*; do
     [ -f "$f" ] || continue
-    printf '%s\n' "$items" | grep -qxF -- "$(basename "$f")" || rm -f "$f"
+    printf '%s\n' "$items" | grep -xF -- "$(basename "$f")" >/dev/null || rm -f "$f"
   done
 fi
 while IFS= read -r it; do

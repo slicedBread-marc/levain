@@ -377,9 +377,9 @@ case "$MODE" in
     if [ -z "$STATE" ]; then
       echo "workflow state: nothing in flight"
     else
-      summary=$(printf '%s' "$STATE" | grep -m1 -E '^(PLAN|PIPELINE)' || true)
+      summary=$(grep -m1 -E '^(PLAN|PIPELINE)' <<< "$STATE" || true)
       count=$(printf '%s' "$STATE" | grep -cE "^  ($LV_WORK_RE)-" || true)
-      if printf '%s' "$summary" | grep -q '^PLAN'; then
+      if printf '%s' "$summary" | grep '^PLAN' >/dev/null; then
         echo "workflow state re-read from REGISTRY.md — ${summary#PLAN:}" | tr -s ' '
       else
         echo "workflow state re-read from REGISTRY.md — ${count} plan(s) in flight"

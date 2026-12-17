@@ -134,7 +134,7 @@ print("BELOW\t%d" % below)
 PY
 )
 
-if printf '%s\n' "$verdict" | grep -q '^WROTE'; then
+if printf '%s\n' "$verdict" | grep '^WROTE' >/dev/null; then
   n=$(printf '%s\n' "$verdict" | sed -n 's/^WROTE\t//p')
   if $refresh; then echo "A11y baseline refreshed: $n known violation(s)"; else
     echo "A11y: no baseline yet — report only; $n violation(s) recorded as the baseline"; fi

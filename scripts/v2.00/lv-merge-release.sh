@@ -26,7 +26,7 @@ branch=$(git branch --show-current)
 # ── Reset release-owned plan content for non-sparse worktrees ───────────────
 # The generated harness is gitignored as of v5.0.0 — invisible to git, so it
 # cannot conflict here and needs no reconciliation. Only plan content does.
-if ! git config core.sparseCheckout 2>/dev/null | grep -q true; then
+if ! git config core.sparseCheckout 2>/dev/null | grep true >/dev/null; then
   needs_sync=false
   # Do NOT sync .claude/workflow-version — it's the plan's immovable WF stamp.
   git checkout origin/release -- plans/ 2>/dev/null && needs_sync=true || true

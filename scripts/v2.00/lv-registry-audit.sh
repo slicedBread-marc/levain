@@ -259,7 +259,7 @@ while IFS=' ' read -r id slug state reg_branch; do
   # prose "BUG-234-235 shipped alongside" in its Branch column, and the audit
   # printed "clean" (WFI-242). The prefix is the identity; the slug is a label.
   conv_branch="feature/${id}-${slug}"
-  live_branch=$(printf '%s\n' "$live_worktree_branches" | grep -m1 -E "^feature/${id}(-|$)" || true)
+  live_branch=$(grep -m1 -E "^feature/${id}(-|$)" <<< "$live_worktree_branches" || true)
   if [ -n "$live_branch" ]; then
     live_path=$(printf '%s\n' "$live_worktrees" | awk -F'\t' -v b="$live_branch" '$1 == b { print $2; exit }')
     case "$state" in

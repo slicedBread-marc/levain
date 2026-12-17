@@ -110,7 +110,7 @@ check_hdr() {   # check_hdr '<N>: <ERE>'
   local n="${1%%:*}" re="${1#*:}"; re="${re# }"
   local v; v=$(hdr_val "$n")
   if [ -z "$v" ]; then fails+=("no $n header")
-  elif printf '%s\n' "$v" | grep -qE -- "$re"; then held+=("$n present")
+  elif printf '%s\n' "$v" | grep -E -- "$re" >/dev/null; then held+=("$n present")
   else fails+=("$n does not match /$re/"); fi
 }
 for spec in ${expect_hdr[@]+"${expect_hdr[@]}"}; do check_hdr "$spec"; done
@@ -129,8 +129,8 @@ done
 loc=$(hdr_val Location | head -1)
 if $local_redirect; then
   if [ -z "$loc" ]; then held+=("no redirect")
-  elif printf '%s' "$loc" | LC_ALL=C grep -q '[[:cntrl:]]' \
-       || printf '%s' "$loc" | grep -qiE '^([a-z][a-z0-9+.-]*:|//|/\\|\\)'; then
+  elif printf '%s' "$loc" | LC_ALL=C grep '[[:cntrl:]]' >/dev/null \
+       || printf '%s' "$loc" | grep -iE '^([a-z][a-z0-9+.-]*:|//|/\\|\\)' >/dev/null; then
     fails+=("redirects off-site: $(printf '%s' "$loc" | cut -c1-80)")
   else held+=("redirect stays local"); fi
 fi
@@ -141,9 +141,9 @@ if $cookie_flags; then
     [ -n "$c" ] || continue
     name="${c%%=*}"
     miss=()
-    printf '%s' "$c" | grep -qi 'httponly' || miss+=(HttpOnly)
-    printf '%s' "$c" | grep -qi 'samesite=' || miss+=(SameSite)
-    case "$url" in https://*) printf '%s' "$c" | grep -qi '; *secure' || miss+=(Secure) ;; esac
+    printf '%s' "$c" | grep -i 'httponly' >/dev/null || miss+=(HttpOnly)
+    printf '%s' "$c" | grep -i 'samesite=' >/dev/null || miss+=(SameSite)
+    case "$url" in https://*) printf '%s' "$c" | grep -i '; *secure' >/dev/null || miss+=(Secure) ;; esac
     if [ "${#miss[@]}" -gt 0 ]; then fails+=("cookie $name lacks ${miss[*]}"); bad_c=1; fi
   done < <(hdr_val Set-Cookie)
   [ "$bad_c" -eq 0 ] && held+=("cookie flags")

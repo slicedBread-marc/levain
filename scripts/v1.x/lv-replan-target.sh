@@ -54,7 +54,7 @@ target="ready"
 if [ -n "$branch" ] && [ "$branch" != "—" ]; then
   if git worktree list --porcelain 2>/dev/null \
      | awk '/^branch /{ sub(/^branch refs\/heads\//, ""); print }' \
-     | grep -qx "$branch"; then
+     | grep -x "$branch" >/dev/null; then
     target="active"
   fi
 fi

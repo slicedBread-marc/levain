@@ -125,7 +125,7 @@ findings="$flat"
 # still a trailing tag; anything else after it is not.
 BUG_SUFFIX="([[:space:]]+($LV_BUG_RE)-[0-9]+)?"
 wf_tagged() {   # wf_tagged <file> <TAG> → 0 if any UNCHECKED finding carries it
-  grep -qE "^- \[ \].*(←|<-)[[:space:]]*$2$BUG_SUFFIX[[:space:]]*$" "$1" 2>/dev/null
+  grep -qE "^- \[ \].*(←|<-)[[:space:]]*$2${BUG_SUFFIX}[[:space:]]*$" "$1" 2>/dev/null
 }
 
 # Check for ESCALATED items or PLAN-SCOPED security findings (unchecked).
@@ -137,7 +137,7 @@ wf_tagged() {   # wf_tagged <file> <TAG> → 0 if any UNCHECKED finding carries 
 # (a mechanical axe violation, LVI-084).
 plan_scoped_design() {
   local tagged
-  tagged=$(grep -E "^- \[ \].*(←|<-)[[:space:]]*PLAN-SCOPED$BUG_SUFFIX[[:space:]]*$" "$1" 2>/dev/null || true)
+  tagged=$(grep -E "^- \[ \].*(←|<-)[[:space:]]*PLAN-SCOPED${BUG_SUFFIX}[[:space:]]*$" "$1" 2>/dev/null || true)
   [ -n "$tagged" ] || return 1
   [ -n "$(printf '%s\n' "$tagged" | grep -vE '^- \[ \][[:space:]]*\*\*(Docs|A11y)\*\*:' || true)" ]
 }
@@ -173,7 +173,7 @@ while IFS= read -r line; do
     echo "BROAD-SCOPE finding without a filed bug: $line" >&2
     unfiled=1
   fi
-done < <(grep -E "^- \[ \].*(←|<-)[[:space:]]*BROAD-SCOPE$BUG_SUFFIX[[:space:]]*$" "$findings" 2>/dev/null || true)
+done < <(grep -E "^- \[ \].*(←|<-)[[:space:]]*BROAD-SCOPE${BUG_SUFFIX}[[:space:]]*$" "$findings" 2>/dev/null || true)
 if [ "$unfiled" = 1 ]; then
   echo "active"
   exit 0
@@ -211,7 +211,7 @@ fi
 # is what it was always characterised as doing. It stays unchecked and visible;
 # it just stops deciding the route.
 remaining=$(grep '^\- \[ \]' "$findings" 2>/dev/null \
-            | grep -cvE "(←|<-)[[:space:]]*(BROAD-SCOPE|MANUAL-TEST)$BUG_SUFFIX[[:space:]]*$" || true)
+            | grep -cvE "(←|<-)[[:space:]]*(BROAD-SCOPE|MANUAL-TEST)${BUG_SUFFIX}[[:space:]]*$" || true)
 if [ "${remaining:-0}" -gt 0 ]; then
   echo "active"
   exit 0

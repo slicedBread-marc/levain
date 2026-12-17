@@ -59,7 +59,7 @@ TAG_RE="[[:space:]]*(←|<-)[[:space:]]*(PLAN-SCOPED|BROAD-SCOPE)([[:space:]]+($
 # or the newest commit changing its occurrence count is a verify( commit.
 introduced_by_verify() {
   local line="$1" subj
-  printf '%s\n' "$committed" | grep -qxF -- "$line" || return 0
+  printf '%s\n' "$committed" | grep -xF -- "$line" >/dev/null || return 0
   subj=$(git -C "$repo" log -1 -S"$line" --format=%s -- "$rel" 2>/dev/null || true)
   case "$subj" in verify\(*) return 0 ;; esac
   return 1
@@ -89,8 +89,8 @@ while read -r s e; do
   first=$(sed -n "${s}p" "$findings")
   lastl=$(sed -n "${e}p" "$findings")
   checked=""; tagged=""
-  printf '%s' "$first" | grep -qE '^[[:space:]]*- \[[xX]\]' && checked=1
-  printf '%s' "$lastl" | grep -qE -- "$TAG_RE" && tagged=1
+  printf '%s' "$first" | grep -E '^[[:space:]]*- \[[xX]\]' >/dev/null && checked=1
+  printf '%s' "$lastl" | grep -E -- "$TAG_RE" >/dev/null && tagged=1
   [ -n "$checked$tagged" ] || continue
   if introduced_by_verify "$first" && { [ "$s" = "$e" ] || introduced_by_verify "$lastl"; }; then
     continue

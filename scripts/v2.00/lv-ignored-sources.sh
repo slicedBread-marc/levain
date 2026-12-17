@@ -137,7 +137,7 @@ found=$(
     local h
     [ -n "$held_blobs" ] || return 1
     h=$(git hash-object -- "$1" 2>/dev/null) || return 1
-    printf '%s\n' "$held_blobs" | grep -qxF -- "$h"
+    printf '%s\n' "$held_blobs" | grep -xF -- "$h" >/dev/null
   }
   ignored() { ! git ls-files --error-unmatch -- "$1" >/dev/null 2>&1 && git check-ignore -q -- "$1" 2>/dev/null; }
   # What the harness itself installs into a worktree is ignored by design and
@@ -163,7 +163,7 @@ found=$(
           harness "$f" && continue
           is_derived "$f" && continue
           held "$f" && continue
-          [ "${f##*.}" != "$f" ] && printf '%s\n' "$exts" | grep -qxF ".${f##*.}" && printf '%s\n' "$f"
+          [ "${f##*.}" != "$f" ] && printf '%s\n' "$exts" | grep -xF ".${f##*.}" >/dev/null && printf '%s\n' "$f"
         done
   done | sort -u
 )

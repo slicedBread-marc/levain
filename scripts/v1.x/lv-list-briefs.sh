@@ -16,13 +16,13 @@ last_printed_section=""
 
 while IFS= read -r line; do
   # Detect section headers (## Decided, ## Exploring, etc.)
-  if echo "$line" | grep -qE '^## '; then
+  if echo "$line" | grep -E '^## ' >/dev/null; then
     current_section=$(echo "$line" | sed 's/^## //' | sed 's/[[:space:]]*$//')
     continue
   fi
 
   # Parse brief entries: "- [Name](file.md) — Description"
-  if [ -n "$current_section" ] && echo "$line" | grep -qE '^\- \['; then
+  if [ -n "$current_section" ] && echo "$line" | grep -E '^\- \[' >/dev/null; then
     name=$(echo "$line" | sed 's/^\- \[//' | sed 's/\].*//')
     desc=$(echo "$line" | sed 's/^[^—]*— //')
     if [ "$current_section" != "$last_printed_section" ]; then

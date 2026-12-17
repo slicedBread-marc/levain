@@ -58,7 +58,7 @@ set -euo pipefail
 source "$(dirname "$0")/lv-orch-lib.sh"
 
 plan_id="${1:-}"
-if ! printf '%s' "$plan_id" | grep -qE "^($LV_PLN_RE)-[0-9]+"; then
+if ! printf '%s' "$plan_id" | grep -E "^($LV_PLN_RE)-[0-9]+" >/dev/null; then
   echo "Usage: $0 <$LV_PLN-NNN>" >&2
   exit 1
 fi
@@ -146,7 +146,7 @@ else
   #    review that exists, and lets the caller say where it actually is.
   for heading in "Spec Review" "Review"; do
     body=$(section_body "$findings_file" "$heading")
-    if printf '%s\n' "$body" | grep -qiE 'result:'; then
+    if printf '%s\n' "$body" | grep -iE 'result:' >/dev/null; then
       review_location=findings
       review_body="$body"
       break

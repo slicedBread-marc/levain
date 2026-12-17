@@ -82,7 +82,7 @@ git diff --name-status -M "$mb" HEAD 2>/dev/null | awk -F'\t' '$1 == "D" { print
   printf '%s\n' "$p"
   b=$(basename "$p")
   # A basename some other tracked file still carries is not gone.
-  git ls-files | grep -qE "(^|/)$(printf '%s' "$b" | sed 's/[.[\*^$]/\\&/g')$" || printf '%s\n' "$b"
+  git ls-files | grep -E "(^|/)$(printf '%s' "$b" | sed 's/[.[\*^$]/\\&/g')$" >/dev/null || printf '%s\n' "$b"
 done >> "$ids"
 
 # Config keys removed: appsettings*.json (A:B:C), levain.yml (a.b.c), .env.example (NAME).

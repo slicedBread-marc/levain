@@ -113,7 +113,7 @@ fi
 # from a health timeout.
 export STAGE_PORT="$port" FEATURE_PORT="$port"
 resolved=$(docker compose -f "$compose_file" -p "$project" config 2>/dev/null || true)
-if ! printf '%s\n' "$resolved" | grep -qE "^[[:space:]]*published:[[:space:]]*\"?$port\"?[[:space:]]*$"; then
+if ! printf '%s\n' "$resolved" | grep -E "^[[:space:]]*published:[[:space:]]*\"?$port\"?[[:space:]]*$" >/dev/null; then
   echo "lv-stage-start: $compose_file does not publish port $port — nothing started." >&2
   echo "      Map the app's port from \${FEATURE_PORT} (or \${STAGE_PORT}), e.g. \"\${FEATURE_PORT:-8080}:8080\"," >&2
   echo "      or set staging.port in levain.yml to the port it does publish." >&2

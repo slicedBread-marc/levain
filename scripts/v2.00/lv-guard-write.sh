@@ -59,7 +59,7 @@ payload=$(cat 2>/dev/null || true)
 # forks this line exists to avoid, and a project may rename its prefixes (the
 # map in lv-ids.sh), so an artifact folder is simply an ID-shaped name under an
 # artifact directory. The claim lookup below is what knows which ID it is.
-printf '%s' "$payload" | grep -qE '[A-Z]{1,5}-[0-9]+' || exit 0
+printf '%s' "$payload" | grep -E '[A-Z]{1,5}-[0-9]+' >/dev/null || exit 0
 
 # The path the tool is about to write. python3 rather than a regex over JSON:
 # it is already a deploy dependency (templates/hooks/settings-merge.py), and a

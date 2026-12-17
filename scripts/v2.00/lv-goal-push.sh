@@ -86,7 +86,7 @@ goal_span_start=${goal_span% *}
 goal_span_end=${goal_span#* }
 
 if [ "$goal_span_end" -gt "$goal_span_start" ] \
-   && sed -n "$((goal_span_start + 1)),${goal_span_end}p" "$plan_file" | grep -q '^#'; then
+   && sed -n "$((goal_span_start + 1)),${goal_span_end}p" "$plan_file" | grep '^#' >/dev/null; then
   echo "Error: '## Goal' in $plan_file spans lines $goal_span_start-$goal_span_end and one of the" >&2
   echo "       extra lines starts with '#', so it may be a real section heading:" >&2
   sed -n "$((goal_span_start + 1)),${goal_span_end}p" "$plan_file" | sed 's/^/         /' >&2

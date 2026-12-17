@@ -106,7 +106,7 @@ case "$mode" in
         if [ "$tier" = "governed" ]; then
           echo "DRIFT projectProfile.testMode: relaxed under a governed tier — strict is in force; set testMode: strict or remove it"
           drift=1
-        elif printf '%s' "$live_from" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' && ! [ "$live_from" \> "$today" ]; then
+        elif printf '%s' "$live_from" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' >/dev/null && ! [ "$live_from" \> "$today" ]; then
           echo "DRIFT projectProfile.testMode: relaxed, but live_from $live_from has passed — strict is in force; set testMode: strict or remove it"
           drift=1
         elif [ -n "$live_from" ] && ! why=$("$(dirname "$0")/lv-end-state.sh" --ready); then
@@ -133,7 +133,7 @@ case "$mode" in
       *) echo "DRIFT lane.default: '$lane_default' — expected trusted or express"; drift=1 ;;
     esac
 
-    if [ "$tier" = "governed" ] && printf '%s' "$standing_for" | grep -q "production-push"; then
+    if [ "$tier" = "governed" ] && printf '%s' "$standing_for" | grep "production-push" >/dev/null; then
       echo "DRIFT orchestrator.autonomy.standing_for includes production-push under a governed tier — review whether that grant should still stand"
       drift=1
     fi
@@ -144,7 +144,7 @@ case "$mode" in
     # live_from has passed is a live project still described as having no
     # users. The push is already attended (lv-autonomy.sh stops the default on
     # live_from), but every other knob the tier recommends is still loose.
-    if [ -n "$live_from" ] && ! printf '%s' "$live_from" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+    if [ -n "$live_from" ] && ! printf '%s' "$live_from" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' >/dev/null; then
       echo "DRIFT projectProfile.live_from: '$live_from' is not YYYY-MM-DD — lv-autonomy.sh refuses every action until it is"
       drift=1
     elif [ "$tier" = "pre-launch" ] && [ -n "$live_from" ] && ! [ "$live_from" \> "$today" ]; then

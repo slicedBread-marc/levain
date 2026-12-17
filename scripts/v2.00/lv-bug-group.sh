@@ -433,7 +433,7 @@ case "$cmd" in
       loc=$(wf_bug_md "$bug"); md="${loc#*$'\t'}"
       set_field "$md" Group "$slug"
       paths+=("${md#"$root"/}")
-      wf_group_members "$slug" | grep -qx "$bug" || printf -- '- %s\n' "$bug" >> "$file"
+      wf_group_members "$slug" | grep -x "$bug" >/dev/null || printf -- '- %s\n' "$bug" >> "$file"
       if [ "$pid" != "-" ]; then
         if wf_plan_held "$pid" >/dev/null 2>&1; then
           echo "$bug: $pid ($(wf_state_of "$pid")) is already held — left as is" >&2
@@ -458,7 +458,7 @@ case "$cmd" in
     [ "${#pos[@]}" -ge 2 ] || { echo "Usage: lv-bug-group.sh remove <slug> <BUG-ID>..." >&2; exit 1; }
     paths=("$rel") rel_plans=()
     for bug in "${pos[@]:1}"; do
-      wf_group_members "$slug" | grep -qx "$bug" || { echo "lv-bug-group: $bug is not in group '$slug'" >&2; exit 1; }
+      wf_group_members "$slug" | grep -x "$bug" >/dev/null || { echo "lv-bug-group: $bug is not in group '$slug'" >&2; exit 1; }
       tmp=$(mktemp); awk -v b="- $bug" '$0 != b' "$file" > "$tmp" && mv "$tmp" "$file"
       loc=$(wf_bug_md "$bug")
       if [ -n "$loc" ]; then
@@ -478,13 +478,13 @@ case "$cmd" in
     [ "$st" = "Open" ] || { echo "lv-bug-group: group '$slug' is $st, not Open — nothing to seal" >&2; exit 1; }
     opens=$(open_members "$slug")
     lead_plan=""
-    if [ -n "$lead" ] && ! printf '%s\n' "$opens" | grep -qx "$lead"; then
+    if [ -n "$lead" ] && ! printf '%s\n' "$opens" | grep -x "$lead" >/dev/null; then
       # A member the operator means as the lead may already be a plan: specced
       # by a run dispatched before it was grouped (LVI-026). While that plan is
       # still in spec (draft or ready) it can lead — the rest are carried to it
       # as amendments, and its hold stays until the group is consumed. Built
       # (active or later), it cannot: a built plan changes by a new plan.
-      wf_group_members "$slug" | grep -qx "$lead" \
+      wf_group_members "$slug" | grep -x "$lead" >/dev/null \
         || { echo "lv-bug-group: --lead $lead is not a member of '$slug'" >&2; exit 1; }
       loc=$(wf_bug_md "$lead")
       [ "${loc%%$'\t'*}" = "triaged" ] \
@@ -570,7 +570,7 @@ case "$cmd" in
     [ "$st" = "Sealed" ] || { echo "lv-bug-group: group '$slug' is $st — only a Sealed group is consumed" >&2; exit 1; }
     left=$(wf_group_left "$slug" | cut -f1)
     still=$(open_members "$slug" | while IFS= read -r m; do
-              printf '%s\n' "$left" | grep -qxF "$m" || printf '%s\n' "$m"; done)
+              printf '%s\n' "$left" | grep -xF "$m" >/dev/null || printf '%s\n' "$m"; done)
     if [ -n "$still" ]; then
       echo "lv-bug-group: refused — still in bugs/open: $(printf '%s\n' "$still" | join_csv)." >&2
       echo "  Every member leaves bugs/open in the pass that consumes the group: folded into the lead's" >&2
@@ -596,7 +596,7 @@ case "$cmd" in
     fi
     st=$(wf_group_field "$slug" Status)
     [ "$st" = "Sealed" ] || { echo "lv-bug-group: refused — group '$slug' is $st; only a Sealed group's member is left for its own plan" >&2; exit 2; }
-    wf_group_members "$slug" | grep -qxF "$bug" || { echo "lv-bug-group: refused — $bug is not a member of '$slug'" >&2; exit 2; }
+    wf_group_members "$slug" | grep -xF "$bug" >/dev/null || { echo "lv-bug-group: refused — $bug is not a member of '$slug'" >&2; exit 2; }
     [ "$bug" != "$(wf_group_field "$slug" Lead)" ] || { echo "lv-bug-group: refused — $bug is the lead; the lead becomes the plan, it is not left" >&2; exit 2; }
     loc=$(wf_bug_md "$bug")
     [ "${loc%%$'\t'*}" = "open" ] || { echo "lv-bug-group: refused — $bug is not in bugs/open (${loc%%$'\t'*}); it has already left" >&2; exit 2; }
@@ -604,7 +604,7 @@ case "$cmd" in
     if [ -z "$after_id" ] || { [ -z "$(wf_registry_field "$after_id" state)" ] && ! compgen -G "$root/plans/$after_id-*/plan.md" >/dev/null; }; then
       echo "lv-bug-group: refused — --after $after names no plan here (no REGISTRY row, no plans/$after_id-*/plan.md)" >&2; exit 2
     fi
-    if wf_group_left "$slug" | cut -f1 | grep -qxF "$bug"; then
+    if wf_group_left "$slug" | cut -f1 | grep -xF "$bug" >/dev/null; then
       echo "$bug already left for its own plan in $slug — nothing to do"; exit 0
     fi
     grep -q '^## Left for their own plans' "$file" || printf '\n## Left for their own plans\n' >> "$file"

@@ -162,7 +162,7 @@ slug() {
 
 svc() { wf_cfg "services.$1.$2" "${3:-}"; }
 svc_ids() { wf_cfg_keys services; }
-has_svc() { svc_ids | grep -qxF -- "$1"; }
+has_svc() { svc_ids | grep -xF -- "$1" >/dev/null; }
 
 # sdocker <id> <args>... — docker for this service: on its host: context when it names one. A
 # DOCKER_HOST in the operator's environment would override the context, so it is dropped there.
@@ -358,7 +358,7 @@ status_of() {
   done <<< "$recs"
 }
 
-is_up() { status_of "$1" | cut -f2 | grep -qx up; }
+is_up() { status_of "$1" | cut -f2 | grep -x up >/dev/null; }
 
 # ── Progress and throttle ───────────────────────────────────────────────────
 #
@@ -522,7 +522,7 @@ if "updatedAt" in c: print("updatedAt\t%s\tcontrol" % c["updatedAt"])
       refuse_agent "set"
       [ -n "$key" ] && [ -n "$val" ] || usage 1
       [ "$key" != state ] && [ "$key" != updatedAt ] || die 1 "use pause, resume or stop-for-day for state"
-      wf_cfg_keys "services.$id.throttle" | grep -qxF -- "$key" \
+      wf_cfg_keys "services.$id.throttle" | grep -xF -- "$key" >/dev/null \
         || die 1 "$id's throttle: declares no '$key' (declared: $(wf_cfg_keys "services.$id.throttle" | tr '\n' ' '))"
       throttle_valid "$key" "$val" || die 1 "'$val' is not a valid $key (docs/services.md § Throttle)"
       control_write "$cf" "$key=$val"

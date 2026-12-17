@@ -102,7 +102,7 @@ while IFS= read -r t; do
 done < <("$SELF_DIR/lv-config-get.sh" tags --list 2>/dev/null || true)
 
 for t in $declared $gate_tags; do
-  cut -f1 "$counts_file" | grep -qx "$t" || printf '%s\t0\n' "$t" >> "$counts_file"
+  cut -f1 "$counts_file" | grep -x "$t" >/dev/null || printf '%s\t0\n' "$t" >> "$counts_file"
 done
 
 # ── Emit ──────────────────────────────────────────────────────────────────

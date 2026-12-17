@@ -75,8 +75,8 @@ esac
 # new kind of refusal surfaces at once instead of being retried into a gate
 # three minutes late.
 is_transient() {
-  printf '%s' "$1" | grep -qiE \
-    'timed out|timeout|operation too slow|could not resolve host|couldn'\''t resolve|temporary failure in name resolution|connection (reset|refused|timed out)|connection was reset|unexpected EOF|early EOF|TLS handshake|SSL_ERROR|HTTP 5[0-9][0-9]|502 Bad Gateway|503 Service|504 Gateway|Internal Server Error|server error|rate limit|secondary rate|try again later|temporarily unavailable|remote end hung up|RPC failed|network is unreachable|no route to host'
+  printf '%s' "$1" | grep -iE \
+    'timed out|timeout|operation too slow|could not resolve host|couldn'\''t resolve|temporary failure in name resolution|connection (reset|refused|timed out)|connection was reset|unexpected EOF|early EOF|TLS handshake|SSL_ERROR|HTTP 5[0-9][0-9]|502 Bad Gateway|503 Service|504 Gateway|Internal Server Error|server error|rate limit|secondary rate|try again later|temporarily unavailable|remote end hung up|RPC failed|network is unreachable|no route to host' >/dev/null
 }
 
 # Backoff, in seconds, indexed by the attempt that just failed. GitHub's

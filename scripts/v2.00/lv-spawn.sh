@@ -393,7 +393,7 @@ case "$id_kind" in
   source)
     if [ -x "$SELF_DIR/lv-plan-id.sh" ]; then
       peek=$("$SELF_DIR/lv-plan-id.sh" "$id" --peek 2>/dev/null || true)
-      if printf '%s' "$peek" | grep -q "PLAN_ID_RESUME='true'"; then
+      if printf '%s' "$peek" | grep "PLAN_ID_RESUME='true'" >/dev/null; then
         state_id=$(printf '%s' "$peek" | grep '^PLAN_ID=' | cut -d"'" -f2)
       else
         # A plan that names this artifact and has left `draft` is not offered
@@ -425,7 +425,7 @@ if [ -n "$cur_state" ]; then
     # `draft` only at spec-approval — checked with the gate guard below.
     consistency) allowed="ready draft" ;;
   esac
-  if ! printf '%s\n' $allowed | grep -qx "$cur_state"; then
+  if ! printf '%s\n' $allowed | grep -x "$cur_state" >/dev/null; then
     # Name the plan that answered, which is not always the artifact asked
     # about: a brief is judged by the state of the plan it became.
     if [ "$state_id" = "$id" ]; then

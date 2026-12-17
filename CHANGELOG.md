@@ -6,6 +6,17 @@ commits.
 
 ## Unreleased
 
+## 16.101.1 — 2026-12-17
+
+- Scripts no longer misread a match as a miss under `set -o pipefail` (the coordinator's LVI-099).
+  A `producer | grep -q` pipeline could fail although the text matched: `grep -q` exits at the
+  first match, the producer takes SIGPIPE, and pipefail reports the producer's 141. Every such
+  site in `scripts/` and `install.sh` now drops `-q` and sends grep's output to `/dev/null`, so
+  grep reads to the end; the three `grep -m1` sites read a here-string. Also: unguarded
+  `rm -rf "$var/..."` in `install.sh`, `lv-prune-versions.sh` and `lv-lock.sh` now refuses an
+  empty root, `lv-test-scope-test.sh` states its stderr-only capture as `{ cmd >/dev/null; } 2>&1`,
+  `lv-headless-common.sh` declares its shell, and `$VAR[` inside regexes is braced.
+
 ## 16.101.0 — 2026-12-17
 
 - Public Levain shows its supply-chain hygiene (the coordinator's LVI-102): an OpenSSF Scorecard

@@ -88,7 +88,7 @@ install_referenced_docs() {
     # as current. This directory holds generated content and nothing else.
     for existing in "$docs_dest"/*.md; do
         [ -f "$existing" ] || continue
-        if ! printf '%s\n' "$wanted" | grep -qxF "$(basename "$existing")"; then
+        if ! printf '%s\n' "$wanted" | grep -xF "$(basename "$existing")" >/dev/null; then
             rm -f "$existing"
         fi
     done
@@ -136,7 +136,7 @@ gen_publish() {
     # install paths — see docs/atomic-deploy.md, "Flip order". Reversing it
     # pairs a new dispatcher with a pointer that still names the outgoing
     # build, which is the one combination that does not resolve.
-    [ -e "$GEN_ROOT/$BUILD_ID" ] && rm -rf "$GEN_ROOT/$BUILD_ID"
+    [ -e "$GEN_ROOT/$BUILD_ID" ] && rm -rf "${GEN_ROOT:?}/${BUILD_ID:?}"
     mv "$GEN_STAGE" "$GEN_ROOT/$BUILD_ID"
     trap - EXIT
 
@@ -900,7 +900,7 @@ configured_model() {
             gsub(/^["'\'']|["'\'']$/, "", v); print v; exit
         }' "$CONFIG_FILE" 2>/dev/null)
     [ -z "$v" ] && return 0
-    if ! printf '%s' "$v" | grep -qE '^[A-Za-z0-9][A-Za-z0-9._:-]*$'; then
+    if ! printf '%s' "$v" | grep -E '^[A-Za-z0-9][A-Za-z0-9._:-]*$' >/dev/null; then
         echo -e "${YELLOW}  orchestrator.models.$1: '$v' is not a model name — the skill keeps its default${NC}" >&2
         return 0
     fi

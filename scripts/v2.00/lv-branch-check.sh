@@ -70,7 +70,7 @@ current=$(git branch --show-current)
 
 # Special case: "feature" matches any feature/* branch
 if [ "$expected" = "feature" ]; then
-  if echo "$current" | grep -q "^feature/"; then
+  if echo "$current" | grep "^feature/" >/dev/null; then
     echo "CURRENT_BRANCH=$current"
     exit 0
   else

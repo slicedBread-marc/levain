@@ -162,7 +162,7 @@ if [ "$verdict" = red ]; then
       slug=$(wf_registry_field "$p" slug 2>/dev/null || true)
       pm="plans/$p-$slug/plan.md"
       printf '\n## %s%s\n\n' "$p" "${slug:+ — $slug}"
-      if [ -f "$pm" ] && wf_section_body "$pm" "Rollback" | grep -q .; then
+      if [ -f "$pm" ] && wf_section_body "$pm" "Rollback" | grep . >/dev/null; then
         wf_section_body "$pm" "Rollback"
       else
         printf '_(no Rollback section found)_\n'

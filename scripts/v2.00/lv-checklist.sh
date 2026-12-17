@@ -129,9 +129,9 @@ case "$cmd" in
     [ "$n" -eq 1 ] || die "'$text' matches $n items in $plan — name it by its whole text" 2
     [ "${LV_UNATTENDED:-0}" = "1" ] && refuse "a pipeline worker does not tick a person's check (LV_UNATTENDED=1)"
     [ -n "$evidence" ] && [ -n "$by" ] || die "tick needs --evidence <url> and --by <who>"
-    printf '%s' "$evidence" | grep -qE '^https?://[^[:space:]]+$' || die "--evidence must be an http(s) url"
-    printf '%s' "$by" | grep -qE '^[A-Za-z0-9._-]{1,40}$' || die "--by must be a contributor id"
-    [ -z "$task" ] || printf '%s' "$task" | grep -qE "^($LV_TSK_RE)-[0-9]+$" || die "--task must be a task id"
+    printf '%s' "$evidence" | grep -E '^https?://[^[:space:]]+$' >/dev/null || die "--evidence must be an http(s) url"
+    printf '%s' "$by" | grep -E '^[A-Za-z0-9._-]{1,40}$' >/dev/null || die "--by must be a contributor id"
+    [ -z "$task" ] || printf '%s' "$task" | grep -E "^($LV_TSK_RE)-[0-9]+$" >/dev/null || die "--task must be a task id"
     if [ "$hits" = x ]; then echo "already ticked: $text"; exit 0; fi
     note="ticked by $by${task:+ via $task}, $(wf_today): $evidence"
     tmp=$(mktemp "$f.XXXXXX")

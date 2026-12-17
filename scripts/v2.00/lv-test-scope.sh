@@ -86,7 +86,7 @@ case "${2:-}" in
 esac
 
 # Input validation — close command-injection vector before plan name reaches eval.
-if ! echo "$PLAN_NAME" | grep -qE "^($LV_PLN_RE)-[0-9]+-[a-z0-9-]+$"; then
+if ! echo "$PLAN_NAME" | grep -E "^($LV_PLN_RE)-[0-9]+-[a-z0-9-]+$" >/dev/null; then
   echo "lv-test-scope.sh: invalid plan name '$PLAN_NAME' — must match $LV_PLN-NNN-slug (e.g. $LV_PLN-080-tiered-test-gating)" >&2
   exit 2
 fi
@@ -151,14 +151,14 @@ fi
 declared=()
 in_scope=0
 while IFS= read -r line; do
-  if echo "$line" | grep -qE '^## Test Scope'; then
+  if echo "$line" | grep -E '^## Test Scope' >/dev/null; then
     in_scope=1
     continue
   fi
-  if [ "$in_scope" -eq 1 ] && echo "$line" | grep -qE '^## '; then
+  if [ "$in_scope" -eq 1 ] && echo "$line" | grep -E '^## ' >/dev/null; then
     break
   fi
-  if [ "$in_scope" -eq 1 ] && echo "$line" | grep -qE '^- '; then
+  if [ "$in_scope" -eq 1 ] && echo "$line" | grep -E '^- ' >/dev/null; then
     # A bullet is a bare category name. Anything after it is annotation, not
     # part of the key: plans routinely justify a scope inline —
     #   - vectors <!-- A3: Step 1a edits src/Tracker.Cli/**, mapped to vectors -->

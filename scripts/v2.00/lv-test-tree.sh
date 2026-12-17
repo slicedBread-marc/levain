@@ -39,7 +39,7 @@ source "$(dirname "$0")/lv-ids.sh"   # the ID prefix map: LV_PLN_RE and kin
 
 plan_name="${1:-}"
 
-if ! printf '%s' "$plan_name" | grep -qE "^($LV_PLN_RE)-[0-9]+-[a-z0-9-]+$"; then
+if ! printf '%s' "$plan_name" | grep -E "^($LV_PLN_RE)-[0-9]+-[a-z0-9-]+$" >/dev/null; then
   echo "lv-test-tree.sh: invalid plan name '$plan_name' — must match $LV_PLN-NNN-slug" >&2
   exit 2
 fi
