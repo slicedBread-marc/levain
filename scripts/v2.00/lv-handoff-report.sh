@@ -16,10 +16,16 @@
 #   setup-failed     the environment failed: browser, app, account, timeout
 #   disputed-fail    a headless reading disagrees with a prior recorded result
 #
+# It also counts the `evidence-missing` events lv-manual-gate.sh logs, once
+# per ERROR row and build, for a row that cites no saved script, no ERROR line
+# a script printed and no needs:/eyes: tag (a client's LVI-087).
+#
 # Output, default:
 #   handoffs (30d): 12 plans — unreached-state 9, needs-human 14, setup-failed 1, disputed-fail 0
+#   ERRORs without evidence (30d): 3
 # --fields (eval-safe):
 #   HANDOFF_PLANS=12 HANDOFF_UNREACHED_STATE=9 HANDOFF_NEEDS_HUMAN=14 ...
+#   EVIDENCE_MISSING_COUNT=3
 #
 # Read-only. Exit 0 always.
 
@@ -45,6 +51,7 @@ since=$(date -u -v-"${days}"d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
 
 counts=$(awk -F'\t' -v since="$since" '
   $1 < since { next }
+  $2 == "evidence-missing" { ev++ }
   $2 == "handoff" {
     plans++
     m = $4; sub(/ \|.*/, "", m)
@@ -52,9 +59,9 @@ counts=$(awk -F'\t' -v since="$since" '
     for (i = 1; i <= n; i++) { split(kv[i], p, "="); if (p[2] ~ /^[0-9]+$/) C[p[1]] += p[2] }
   }
   END {
-    printf "%d %d %d %d %d\n", plans, C["unreached-state"], C["needs-human"], C["setup-failed"], C["disputed-fail"]
-  }' "$log" 2>/dev/null || echo "0 0 0 0 0")
-read -r plans unreached human setup disputed <<< "${counts:-0 0 0 0 0}"
+    printf "%d %d %d %d %d %d\n", plans, C["unreached-state"], C["needs-human"], C["setup-failed"], C["disputed-fail"], ev
+  }' "$log" 2>/dev/null || echo "0 0 0 0 0 0")
+read -r plans unreached human setup disputed evidence <<< "${counts:-0 0 0 0 0 0}"
 
 if $fields; then
   wf_emit HANDOFF_DAYS "$days"
@@ -63,8 +70,10 @@ if $fields; then
   wf_emit HANDOFF_NEEDS_HUMAN "${human:-0}"
   wf_emit HANDOFF_SETUP_FAILED "${setup:-0}"
   wf_emit HANDOFF_DISPUTED_FAIL "${disputed:-0}"
+  wf_emit EVIDENCE_MISSING_COUNT "${evidence:-0}"
 else
   printf 'handoffs (%sd): %s plans — unreached-state %s, needs-human %s, setup-failed %s, disputed-fail %s\n' \
     "$days" "${plans:-0}" "${unreached:-0}" "${human:-0}" "${setup:-0}" "${disputed:-0}"
+  printf 'ERRORs without evidence (%sd): %s\n' "$days" "${evidence:-0}"
 fi
 exit 0

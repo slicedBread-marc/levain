@@ -482,14 +482,35 @@ assert_contains "and is counted as such" "setup-failed=1" "$HANDOFF_REASONS"
 sed -i.bak 's/| reason: setup-failed — headless: ERROR browserType.launch: no network |/| Disagreement: a FAIL was recorded on 1f76729, headless now reads the grid reordered |/' plans/PLN-007-ui/test-progress.md && rm -f plans/PLN-007-ui/test-progress.md.bak
 eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
 assert_eq "a disagreement reads as disputed-fail" "Chrome-Assisted 2=disputed-fail" "$HANDOFF_LIST"
+# A client's LVI-087, step 1: an ERROR row is checked for evidence, and a row
+# with none is reported — once per build — and never sent back.
+cp "$TEST_DIR/tp058" plans/PLN-007-ui/test-progress.md
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_eq "a bare prose ERROR cites no evidence" "#6" "$EVIDENCE_MISSING"
+assert_contains "and says so on one report-only line" "report only (LVI-087)" "$EVIDENCE_NOTE"
+assert_eq "but the gate is unchanged: still a reason, still a human" "0 true" "$CHROME_UNRECORDED $GATE"
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_eq "logged once per build, however often the gate is asked" "1" \
+  "$(awk -F'\t' '$2 == "evidence-missing" && $3 == "PLN-007"' .claude/orchestrator/events.log | grep -c .)"
+for note in \
+  "reason: unreached-state — headless/c6.json: ERROR waitForSelector #photo-2 timed out" \
+  "lv-headless-eval.sh: ERROR waitForSelector #photo-2 timed out" \
+  "reason: needs-human — needs: device — the camera prompt on a real phone; ERROR on the capture" \
+  "reason: needs-human — eyes: the tile animation; headless ERROR on the capture"; do
+  awk -v n="$note" '/headless: ERROR waitForSelector #photo-2 timed out/ { sub(/headless: ERROR waitForSelector #photo-2 timed out/, n) } { print }' "$TEST_DIR/tp058" > plans/PLN-007-ui/test-progress.md
+  eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+  assert_eq "evidence: $(printf '%s' "$note" | cut -c1-50)" "" "$EVIDENCE_MISSING"
+done
 cp "$TEST_DIR/tp058" plans/PLN-007-ui/test-progress.md
 mkdir -p .claude/orchestrator
 printf '%s\thandoff\tPLN-001\tunreached-state=2 needs-human=1 setup-failed=0 disputed-fail=0 | Chrome-Assisted 1=unreached-state\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> .claude/orchestrator/events.log
 printf '%s\thandoff\tPLN-002\tunreached-state=0 needs-human=1 setup-failed=1 disputed-fail=0\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> .claude/orchestrator/events.log
 printf '2020-01-01T00:00:00Z\thandoff\tPLN-003\tunreached-state=9 needs-human=0 setup-failed=0 disputed-fail=0\n' >> .claude/orchestrator/events.log
+assert_eq "lv-handoff-report.sh counts ERRORs without evidence" "ERRORs without evidence (30d): 1" \
+  "$("$SCRIPT_DIR/lv-handoff-report.sh" | tail -1)"
 assert_eq "lv-handoff-report.sh counts the last 30 days by category" \
   "handoffs (30d): 2 plans — unreached-state 2, needs-human 2, setup-failed 1, disputed-fail 0" \
-  "$("$SCRIPT_DIR/lv-handoff-report.sh")"
+  "$("$SCRIPT_DIR/lv-handoff-report.sh" | head -1)"
 
 sed -i.bak '/dragging a photo/s/| — | — | headless.*|$/| Aug 01 09:15 ('"$ui_sha"') | PASS | |/' plans/PLN-007-ui/test-progress.md && rm -f plans/PLN-007-ui/test-progress.md.bak
 eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"

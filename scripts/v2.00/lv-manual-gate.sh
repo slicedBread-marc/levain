@@ -83,6 +83,12 @@
 #     read from its other words when the row has none; open Manual eyes
 #     criteria count as needs-human
 #   HANDOFF_LIST='Chrome-Assisted N=<category>; ...' — the same, per criterion
+#   EVIDENCE_MISSING='#N; #M' — ERROR rows (by test-progress.md's # column)
+#     that cite no evidence: no headless/c<N>.json, no lv-headless-*.sh with
+#     the ERROR line it printed, no needs: oauth|device|extension|profile, no
+#     eyes: tag. Each is logged once per build as an `evidence-missing` event
+#   EVIDENCE_NOTE — one report-only line saying so; it never changes GATE
+#     (a client's LVI-087, step 1)
 #   LANE='express|normal|none' — lv-lane.sh's verdict. Under `express`, open
 #     `#### Manual` eyes criteria do not gate: /lv-test moves them to the plan's
 #     post-ship checklist with `lv-lane.sh answer <PLN> manual-test` (LVI-025).
@@ -417,6 +423,18 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
     if (l ~ /install|no network|could not start|app (is )?down|connection refused|econnrefused|sign-in failed|429/) return "setup-failed"
     return "unreached-state"
   }
+  # Evidence behind an ERROR row (a client LVI-087, step 1, report only): a
+  # saved script cited as headless/c<N>.json, an lv-headless-*.sh named with
+  # the ERROR line it printed, or a needs: oauth|device|extension|profile or
+  # eyes: tag. A row with none of them is reported, never sent back, yet.
+  function evidenced(n,   l) {
+    l = tolower(n)
+    if (l ~ /headless\/c[0-9]+\.(json|mjs)/) return 1
+    if (l ~ /lv-headless-[a-z]+(\.sh)?/ && n ~ /ERROR[^A-Za-z]*[A-Za-z]/) return 1
+    if (l ~ /needs: *(oauth|device|extension|profile)/) return 1
+    if (l ~ /eyes:/) return 1
+    return 0
+  }
   # The Build cell names the build in hand: any hex run of 7+ characters that
   # is a prefix of it, the same rule as wf_test_progress_passes_of.
   function current(b,   n, i, parts) {
@@ -463,7 +481,7 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
       n = split(row, f, "|")
       if (n < 6) continue
       c = norm(trim(f[3])); if (c == "" || c == "criterion") continue
-      RES[c] = toupper(trim(f[5])); NOTE[c] = trim(f[6]); BUILD[c] = trim(f[4])
+      RES[c] = toupper(trim(f[5])); NOTE[c] = trim(f[6]); BUILD[c] = trim(f[4]); ROWN[c] = trim(f[2])
     }
     if (carried != "")
       while ((getline row < carried) > 0) CARRIED[norm(row)] = 1
@@ -514,6 +532,7 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
     else if (k != "" && reasoned(NOTE[k])) {
       print (erroronly(NOTE[k]) ? "X" : "R") "\t" label text
       print "T\t" ci "\t" category(NOTE[k])
+      if (NOTE[k] ~ /ERROR/ && !evidenced(NOTE[k])) print "V\t" (ROWN[k] ~ /^[0-9]+$/ ? ROWN[k] : ci)
     }
     else if (k != "" && NOTE[k] != "") print "E\t" label text
     else print "U\t" label text
@@ -535,6 +554,21 @@ chrome_ticks=$(printf '%s\n' "$chrome_out" | sed -n 's/^K	//p' | cut -c1-80 | pa
 # every criterion handed on with a reason, and the Manual eyes criteria still
 # open, which go to a person as needs-human by definition.
 handoff_list=$(printf '%s\n' "$chrome_out" | awk -F'\t' '$1 == "T" { printf "%sChrome-Assisted %s=%s", sep, $2, $3; sep = "; " }')
+# ERROR rows that cite no evidence (LVI-087 step 1): report only. Each is
+# logged once per build as `evidence-missing PLN-NNN #N`, for the 30-day count
+# in lv-handoff-report.sh and /lv-tray; nothing here changes GATE.
+evidence_missing=$(printf '%s\n' "$chrome_out" | awk -F'\t' '$1 == "V" { printf "%s#%s", sep, $2; sep = "; " }')
+evidence_note=""
+if [ -n "$evidence_missing" ]; then
+  evidence_note="report only (LVI-087): ERROR rows cite no evidence — $evidence_missing; cite headless/c<N>.json, the lv-headless-*.sh ERROR line, or a needs:/eyes: tag"
+  ev_log="$(wf_orch_dir 2>/dev/null)/events.log"
+  for ev_n in $(printf '%s' "$evidence_missing" | tr -d '#;'); do
+    ev_msg="#$ev_n build ${build_sha:0:7}"
+    if ! awk -F'\t' -v id="$plan_id" -v m="$ev_msg" '$2 == "evidence-missing" && $3 == id && $4 == m { f = 1 } END { exit !f }' "$ev_log" 2>/dev/null; then
+      wf_event evidence-missing "$plan_id" "$ev_msg" 2>/dev/null || true
+    fi
+  done
+fi
 handoff_counts() {
   local c out="" n
   for c in unreached-state needs-human setup-failed disputed-fail; do
@@ -743,6 +777,8 @@ wf_emit LANE                 "$LANE"
 wf_emit PRELAUNCH            "$PRELAUNCH"
 wf_emit HANDOFF_REASONS      "$(handoff_counts)"
 wf_emit HANDOFF_LIST         "$handoff_list"
+wf_emit EVIDENCE_MISSING     "$evidence_missing"
+wf_emit EVIDENCE_NOTE        "$evidence_note"
 
 if $explain; then
   {
@@ -756,5 +792,6 @@ if $explain; then
     echo "  chrome-assisted open: $chrome_open (unrecorded: $chrome_unrecorded, untested with reason: $chrome_untested)"
     echo "  lane: $LANE${LANE_REASONS:+ — $LANE_REASONS}"
     echo "  handoff reasons: $(handoff_counts)${handoff_list:+ ($handoff_list)}"
+    [ -n "$evidence_note" ] && echo "  $evidence_note"
   } >&2
 fi

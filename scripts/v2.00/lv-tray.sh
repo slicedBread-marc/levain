@@ -1020,10 +1020,15 @@ render() {
     # Why plans went to a person, last 30 days (a client's LVI-058).
     local handoffs
     handoffs=$("$SELF_DIR/lv-handoff-report.sh" 2>/dev/null || true)
-    case "$handoffs" in
-      *": 0 plans"*|"") ;;
-      *) printf '  %s%s%s\n' "$DIM" "$handoffs" "$R" ;;
-    esac
+    # And ERROR rows that cited no evidence (a client's LVI-087).
+    local hline
+    while IFS= read -r hline; do
+      case "$hline" in
+        *": 0 plans"*|*"(30d): 0"|"") ;;
+        "ERRORs without"*) printf '  %s%s%s\n' "$YEL" "$hline" "$R" ;;
+        *) printf '  %s%s%s\n' "$DIM" "$hline" "$R" ;;
+      esac
+    done <<< "$handoffs"
   else
     printf '  %sno REGISTRY.md%s\n' "$DIM" "$R"
   fi

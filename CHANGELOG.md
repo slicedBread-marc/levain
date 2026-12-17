@@ -6,6 +6,17 @@ commits.
 
 ## Unreleased
 
+## 16.68.0 — 2026-12-17
+
+- `lv-test` now stamps every `test-progress.md` row it writes with `levain: <version>`, and cites
+  the evidence behind an `ERROR` row. `lv-manual-gate.sh` checks every `ERROR` row for a saved
+  script (`headless/c<N>.json`), an `lv-headless-*.sh` named with the `ERROR` line it printed, or a
+  `needs: oauth|device|extension|profile` or `eyes:` tag. A row with none is reported as
+  `EVIDENCE_MISSING` / `EVIDENCE_NOTE` and logged once per build as an `evidence-missing` event.
+  This release only reports it: nothing is sent back, and `untried()`'s phrase check is unchanged.
+  `/lv-tray` and `lv-handoff-report.sh` show `ERRORs without evidence (30d): N` (a client's
+  LVI-087, step 1).
+
 ## 16.67.0 — 2026-12-17
 
 - Every criterion that reaches a person now carries a typed reason: `unreached-state`,
