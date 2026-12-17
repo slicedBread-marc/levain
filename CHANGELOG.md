@@ -6,10 +6,21 @@ commits.
 
 ## Unreleased
 
+## 16.102.0 — 2026-12-17
+
+- `./check-shellcheck.sh` runs shellcheck `-S warning` over every tracked shell script and fails
+  only on findings not in the committed `shellcheck-baseline.txt` (the coordinator's LVI-099).
+  The baseline keys each accepted finding by file, code and the flagged line's text, so moving a
+  line does not make it new; it records the shellcheck version it was built with (0.12.0) and
+  warns, without failing, when the local one differs. `--update` rewrites it. 333 findings are
+  baselined, 244 of them unused variables; the 611 real faults it started from are fixed in
+  16.101.1 and 16.101.2. Public CI runs it as a `shellcheck` job with the v0.12.0 release binary,
+  checked against its SHA-256.
+
 ## 16.101.2 — 2026-12-17
 
 - The library's tests no longer fail at random under `set -o pipefail` (the coordinator's LVI-099):
-  their ~420 `printf "$out" | grep -q` checks drop `-q` and send grep's output to `/dev/null`, so
+  their 454 `producer | grep -q` checks drop `-q` and send grep's output to `/dev/null`, so
   a matching check can no longer report a miss because the producer took SIGPIPE.
   `tests/rack/collector.test.sh` tests for a reader record with `compgen -G` instead of `-f` on a
   glob, and the stderr-only captures in `intake-groups.sh` and `brief-folds.sh` say so.

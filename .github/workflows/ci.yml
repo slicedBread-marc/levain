@@ -1,4 +1,5 @@
-# Public Levain's own checks: the suite (suite.yml), and an install smoke test
+# Public Levain's own checks: the suite (suite.yml), shellcheck against its
+# committed baseline (check-shellcheck.sh), and an install smoke test
 # that clones Levain into a fresh project the way a new user would, installs
 # it and runs its doctor, on Ubuntu, macOS and Windows (Git Bash and WSL).
 # The Windows legs do not block yet, and also run the orchestrator against a
@@ -28,6 +29,36 @@ jobs:
   suite:
     if: github.repository == 'slicedBread-marc/levain'
     uses: ./.github/workflows/suite.yml
+
+  # shellcheck -S warning over every tracked shell script, failing only on
+  # findings that are not in shellcheck-baseline.txt. The release binary of
+  # the version the baseline was built with, checked against its digest, so a
+  # newer shellcheck never shows up here as somebody's new finding.
+  shellcheck:
+    if: github.repository == 'slicedBread-marc/levain'
+    name: shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      SHELLCHECK_VERSION: v0.12.0
+      SHELLCHECK_SHA256: 28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install shellcheck ${{ env.SHELLCHECK_VERSION }}
+        run: |
+          tarball="shellcheck-$SHELLCHECK_VERSION.linux.x86_64.tar.xz"
+          curl -fsSL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/koalaman/shellcheck/releases/download/$SHELLCHECK_VERSION/$tarball"
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/shellcheck-$SHELLCHECK_VERSION" >> "$GITHUB_PATH"
+      - name: shellcheck -S warning against the baseline
+        run: |
+          shellcheck --version
+          ./check-shellcheck.sh
 
   smoke:
     if: github.repository == 'slicedBread-marc/levain'

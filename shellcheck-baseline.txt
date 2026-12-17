@@ -1,0 +1,336 @@
+# shellcheck 0.12.0
+# Accepted shellcheck -S warning findings: file<TAB>code<TAB>flagged line, trimmed.
+# Rebuild with ./check-shellcheck.sh --update; never add a real fault here.
+.logs-utils.sh	SC2155	export SESSION_ID="$(date +%Y-%m-%d-%s)"
+.logs-utils.sh	SC2155	export SESSION_ID=$(cat "$session_file")
+.logs-utils.sh	SC2155	local active=$(grep -c "| active |" "$reg" 2>/dev/null || echo 0)
+.logs-utils.sh	SC2155	local open=$(ls -1d bugs/open/* 2>/dev/null | wc -l)
+.logs-utils.sh	SC2155	local q=$(queue_state)
+.logs-utils.sh	SC2155	local ready=$(grep -c "| ready |" "$reg" 2>/dev/null || echo 0)
+.logs-utils.sh	SC2155	local testing=$(grep -c "| testing |" "$reg" 2>/dev/null || echo 0)
+.logs-utils.sh	SC2155	local timestamp=$(date +%H:%M:%S)
+.logs-utils.sh	SC2155	local triaged=$(ls -1d bugs/triaged/* 2>/dev/null | wc -l)
+.logs-utils.sh	SC2155	local verify=$(grep -c "| verify |" "$reg" 2>/dev/null || echo 0)
+check-profiles.sh	SC2034	[ -t 1 ] || { GREEN=''; YELLOW=''; RED=''; BOLD=''; DIM=''; NC=''; }
+install.sh	SC2043	for pattern in ".wf-claim"; do
+scripts/lv-prune-versions.sh	SC2034	while IFS='|' read -r _ id slug state priority branch updated wf _rest; do
+scripts/lv-prune-versions.sh	SC2034	while IFS='|' read -r _ id slug state priority branch updated wf _rest; do
+scripts/lv-prune-versions.sh	SC2034	while IFS='|' read -r _ id slug state priority branch updated wf _rest; do
+scripts/lv-prune-versions.sh	SC2034	while IFS='|' read -r _ id slug state priority branch updated wf _rest; do
+scripts/v1.x/lv-test-scope.sh	SC2254	$pattern) matched=1; break ;;
+scripts/v1.x/lv-wait-healthy.sh	SC2034	for i in $(seq 1 20); do
+scripts/v2.00/hooks.default/secrets-deny-patterns	SC2088	printf 'path\t%s\n' "~/.config/levain/secrets/keys"
+scripts/v2.00/lv-autonomy.sh	SC2048	for item in $*; do [ "$item" = "$needle" ] && return 0; done
+scripts/v2.00/lv-counter-next.sh	SC2010	ls -d plans/*/ bugs/*/*/ plans/briefs/* 2>/dev/null \
+scripts/v2.00/lv-docker-up.sh	SC2097	FEATURE_PORT=$FEATURE_PORT PORT=$FEATURE_PORT FEATURE_ALLOWED_HOSTS=$FEATURE_ALLOWED_HOSTS \
+scripts/v2.00/lv-docker-up.sh	SC2098	FEATURE_PORT=$FEATURE_PORT PORT=$FEATURE_PORT FEATURE_ALLOWED_HOSTS=$FEATURE_ALLOWED_HOSTS \
+scripts/v2.00/lv-docker-up.sh	SC2154	trap 'rc=$?; [ "$rc" -eq 0 ] || echo "(exit $rc)"; exit "$rc"' EXIT
+scripts/v2.00/lv-doctor.sh	SC2034	SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+scripts/v2.00/lv-gate-status.sh	SC2034	ORCH="$(wf_orch_dir)"
+scripts/v2.00/lv-goal-delta.sh	SC2034	SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+scripts/v2.00/lv-hook.sh	SC2088	expand() { case "$1" in "~/"*) printf '%s\n' "$HOME/${1#\~/}" ;; *) printf '%s\n' "$1" ;; esac; }
+scripts/v2.00/lv-housekeep.sh	SC2034	done_nums=" " keep_bases=" " newest=" " cited=" " row st p
+scripts/v2.00/lv-ids.sh	SC2034	LV_WORK_ALL="$LV_PLN_ALL $LV_BUG_ALL $LV_BRF_ALL"
+scripts/v2.00/lv-ids.sh	SC2034	LV_WORK_RE="$LV_PLN_RE|$LV_BUG_RE|$LV_BRF_RE"
+scripts/v2.00/lv-list-consistency.sh	SC1010	local id="$1" file="$2" line="$3" at moved="" cid cslug cfile then now
+scripts/v2.00/lv-list-gates.sh	SC2034	while IFS=$'\037' read -r pid _s state _p _b updated _w _t deps; do
+scripts/v2.00/lv-orch-lib.sh	SC2034	LV_CLAIM_HELD_DIR="$d"
+scripts/v2.00/lv-orch-lib.sh	SC2034	LV_CLAIM_OVERDUE=1
+scripts/v2.00/lv-orch-lib.sh	SC2034	LV_COSMETIC_SKIP_NOTE="SKIPPED (bulk review) — projectProfile.cosmeticCheck: end-state"
+scripts/v2.00/lv-orch-lib.sh	SC2034	LV_PROMOTE_SIBLING="$sib"
+scripts/v2.00/lv-orch-lib.sh	SC2034	LV_SELF_ANSWER_MARK="self-answered (pre-launch)"
+scripts/v2.00/lv-orch-lib.sh	SC2034	LV_SURGE_AUTO_FILINGS=5
+scripts/v2.00/lv-orch-lib.sh	SC2034	LV_SURGE_AUTO_HOURS=12
+scripts/v2.00/lv-orch-lib.sh	SC2034	LV_SURGE_DEFAULT_HOURS=24
+scripts/v2.00/lv-orch-lib.sh	SC2155	local d="$(wf_develop_root)/.claude/orchestrator"
+scripts/v2.00/lv-orch-lib.sh	SC2155	local d="/tmp/lv-apps-$(id -u)"
+scripts/v2.00/lv-orch-lib.sh	SC2155	local log="$(wf_orch_dir)/events.log"
+scripts/v2.00/lv-orchestrate.sh	SC2034	cfg_cap_consistency=$(wf_cfg orchestrator.max_concurrent.consistency 1)
+scripts/v2.00/lv-orchestrate.sh	SC2034	cfg_cap_deploy=1
+scripts/v2.00/lv-orchestrate.sh	SC2034	cfg_cap_escape_review=1
+scripts/v2.00/lv-orchestrate.sh	SC2034	cfg_cap_implement=$(wf_cfg orchestrator.max_concurrent.implement 2)
+scripts/v2.00/lv-orchestrate.sh	SC2034	cfg_cap_release=1
+scripts/v2.00/lv-orchestrate.sh	SC2034	cfg_cap_security_audit=1
+scripts/v2.00/lv-orchestrate.sh	SC2034	cfg_cap_spec=$(wf_cfg orchestrator.max_concurrent.spec 1)
+scripts/v2.00/lv-orchestrate.sh	SC2034	cfg_cap_test=$(wf_cfg orchestrator.max_concurrent.test 1)
+scripts/v2.00/lv-orchestrate.sh	SC2034	cfg_cap_verify=$(wf_cfg orchestrator.max_concurrent.verify 2)
+scripts/v2.00/lv-plan-context.sh	SC2034	while IFS=$'\037' read -r d k st au dt sp tx; do
+scripts/v2.00/lv-promote-approval.sh	SC2155	local root="$(wf_develop_root)"
+scripts/v2.00/lv-rack.sh	SC2010	ls -1t "$DEPLOY_LOGS"/*.log 2>/dev/null | grep -v '/latest\.log$' | tail -n +21 | while IFS= read -r old; do
+scripts/v2.00/lv-rack.sh	SC2034	node_argv="$2"
+scripts/v2.00/lv-rack.sh	SC2034	printf '%s\n' "$gates" | while IFS=$'\t' read -r gid gname gage gq gctx gblk gstate gfit gqfit; do
+scripts/v2.00/lv-rack.sh	SC2034	printf '%s\n' "$gates" | while IFS=$'\t' read -r gid gname gage gq gctx gblk gstate gfit gqfit; do
+scripts/v2.00/lv-registry-audit.sh	SC2154	case "$reg_ids" in
+scripts/v2.00/lv-registry-audit.sh	SC2154	done <<< "$reg_rows"
+scripts/v2.00/lv-registry-audit.sh	SC2154	{ printf '%s' "$art_ids"
+scripts/v2.00/lv-regress.sh	SC2034	[ -f "$ST/green" ] && IFS=$'\t' read -r G_TIP G_AT G_LOG < "$ST/green"
+scripts/v2.00/lv-regress.sh	SC2034	[ -f "$ST/last" ] && IFS=$'\t' read -r L_TIP L_RESULT L_AT L_LOG < "$ST/last"
+scripts/v2.00/lv-rehydrate.sh	SC2034	local found=0 id slug state priority plan_dir total done_count prog goal
+scripts/v2.00/lv-rehydrate.sh	SC2034	local found=0 id slug state priority plan_dir total done_count prog goal
+scripts/v2.00/lv-security-catalogue.sh	SC2034	while IFS=$'\t' read -r eid title re start route crit check; do
+scripts/v2.00/lv-security-scan.sh	SC2209	--diff)     mode=diff; base="${2:?--diff requires a base revision}"; shift 2 ;;
+scripts/v2.00/lv-services.sh	SC2034	local id="${1:-}" action="${2:-show}" key="${3:-}" val="${4:-}" cf k v src
+scripts/v2.00/lv-services.sh	SC2034	local id="${1:-}" action="${2:-show}" key="${3:-}" val="${4:-}" cf k v src
+scripts/v2.00/lv-services.sh	SC2043	for f in "$(pdir)/$id".0.rec; do rm -f "$f"; done
+scripts/v2.00/lv-services.sh	SC2088	case "$p" in /*) ;; "~/"*) p="$HOME/${p#\~/}" ;; *) p="$(pdir)/$p" ;; esac
+scripts/v2.00/lv-suite-run.sh	SC2045	for st in $(ls -t "$LOG_DIR"/*.status 2>/dev/null); do
+scripts/v2.00/lv-suite-run.sh	SC2045	for st in $(ls -t "$LOG_DIR"/suite-release-*.status 2>/dev/null); do
+scripts/v2.00/lv-task.sh	SC1007	( cd "$p" && LV_CFG_ROOT= scripts/lv-exec.sh "$@" )
+scripts/v2.00/lv-task.sh	SC1010	set_status "$f" "$n" done; log_event "$f" "item $n done ($p $i)"; changed=true
+scripts/v2.00/lv-task.sh	SC2034	project_prelaunch() { ( LV_CFG_ROOT="$1"; wf_prelaunch ); }
+scripts/v2.00/lv-test-escalate.sh	SC2034	read -r kind num third _ <<< "$line"
+scripts/v2.00/lv-test-scope.sh	SC2254	$pattern)
+scripts/v2.00/lv-test-scope.sh	SC2254	$pattern) matched=1; break ;;
+scripts/v2.00/lv-tray-drill.sh	SC2034	while IFS="$US" read -r id slug state prio branch updated wf tags deps; do
+scripts/v2.00/lv-tray-drill.sh	SC2034	while IFS="$US" read -r id slug state prio branch updated wf tags deps; do
+scripts/v2.00/lv-tray-drill.sh	SC2034	while IFS="$US" read -r id slug state prio branch updated wf tags deps; do
+scripts/v2.00/lv-tray-drill.sh	SC2034	while IFS="$US" read -r id slug state prio branch updated wf tags deps; do
+scripts/v2.00/lv-tray-drill.sh	SC2034	while IFS=$'\t' read -r gid gname gage gq gctx gblk gstate gfit; do
+scripts/v2.00/lv-tray-drill.sh	SC2034	while IFS=$'\t' read -r gid gname gage gq gctx gblk gstate gfit; do
+scripts/v2.00/lv-tray.sh	SC2034	for depth in 1 2 3 4 5 6; do
+scripts/v2.00/lv-tray.sh	SC2034	local type name goal prio extra f5 f6 unchecked esc detail
+scripts/v2.00/lv-tray.sh	SC2034	printf '%s\n' "$gates" | while IFS=$'\t' read -r gid gname gopened gq _gctx gblk _gst _gfit gqfit; do
+scripts/v2.00/lv-tray.sh	SC2034	while IFS=$'\037' read -r name _wt _br goal prio shape; do
+scripts/v2.00/lv-wait-healthy.sh	SC2034	for i in $(seq 1 20); do
+tests/ci/smoke.sh	SC1007	LV_PACKS= bash "$ROOT/install.sh" --no-commit "$P"
+tests/ci/smoke.sh	SC1007	LV_PACKS= bash "$ROOT/install.sh" --no-commit "$P" || true
+tests/client-reports.sh	SC2034	dep_refused_feature_out=$(cd "$DEPA" && scripts/lv-exec.sh lv-dep-bug.sh --host dep-host 'should not land either' 2>/dev/null)
+tests/client-reports.sh	SC2034	dep_refused_out=$(cd "$DEPA" && scripts/lv-exec.sh lv-dep-bug.sh --host dep-host 'should not land' 2>/dev/null)
+tests/client-reports.sh	SC2034	pin_out=$(cd "$PINSYNC" && ./scripts/lv-release-sync.sh 2>&1 || true)
+tests/client-reports.sh	SC2164	( cd "$UT"
+tests/client-reports.sh	SC2164	cd "$MD"
+tests/client-reports.sh	SC2164	cd "$PR"
+tests/client-reports.sh	SC2164	cd "$REL"
+tests/client-reports.sh	SC2164	cd "$SUP"
+tests/derived-refresh.sh	SC2164	cd "$C"
+tests/doctor.sh	SC1007	export LV_PACKS= GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+tests/e2e-pipeline.sh	SC2034	TEMPLATE_DIR="$LIB_ROOT/templates"
+tests/hooks.sh	SC1007	(cd "$REPO_ROOT" && LV_PACKS= bash install.sh "$C" >"$TEST_DIR/install-$role.log" 2>&1) || true
+tests/hooks.sh	SC1007	(cd "$REPO_ROOT" && LV_PACKS= bash install.sh "$K" >/dev/null 2>&1)
+tests/hooks.sh	SC1007	(cd "$REPO_ROOT" && LV_PACKS= bash install.sh "$K" >/dev/null 2>&1)
+tests/hooks.sh	SC1007	(cd "$REPO_ROOT" && LV_PACKS= bash install.sh "$S12" --no-commit >"$TEST_DIR/install-sec.log" 2>&1) || true
+tests/hooks.sh	SC1007	(cd "$REPO_ROOT" && LV_PACKS= bash install.sh "$S12" --no-commit >/dev/null 2>&1) || true
+tests/hooks.sh	SC1007	assert_eq "LV_PACKS empty means no user pack" "$(LV_PACKS= LV_DEPLOYMENTS=/nonexistent "$HOOK" project-registry </dev/null)" ""
+tests/hooks.sh	SC1007	mkdir -p "$P/.claude/skills/lv-vision"; (cd "$REPO_ROOT" && LV_PACKS= bash install.sh "$P" >/dev/null 2>&1)
+tests/hooks.sh	SC1007	out=$(LV_PACKS= "$HOOK" secrets-deploy k1 app:X </dev/null 2>&1); rc=$?
+tests/hooks.sh	SC1007	out=$(LV_PACKS= "$HOOK" secrets-provider check app:X </dev/null 2>&1); rc=$?
+tests/hooks.sh	SC1007	out=$(LV_PACKS= LV_LIBRARY="$LIBC" "$HOOK" project-registry </dev/null | tr '\n' ' ')
+tests/hooks.sh	SC1007	out=$(cd "$K" && CLAUDE_PROJECT_DIR="$K" LV_PACKS= scripts/lv-exec.sh lv-hook.sh overseer-vision </dev/null 2>&1)
+tests/hooks.sh	SC1007	out=$(cd "$K" && CLAUDE_PROJECT_DIR="$K" LV_PACKS= scripts/lv-exec.sh lv-hook.sh overseer-vision </dev/null 2>/dev/null); rc=$?
+tests/hooks.sh	SC1007	out=$(cd "$K" && CLAUDE_PROJECT_DIR="$K" LV_PACKS= scripts/lv-exec.sh lv-hook.sh overseer-vision </dev/null)
+tests/hooks.sh	SC2088	assert_eq "every layer's rules, local first" "$out" "~/local-secrets r-a r-b "
+tests/hooks.sh	SC2088	assert_eq "~/.config/levain/packs when LV_PACKS is unset" "$(env -u LV_PACKS "$HOOK" project-registry </dev/null)" "from-B"
+tests/hooks.sh	SC2088	printf '%s\n' "~/tilde-pack" > "$HOME/.config/levain/packs"; mkhook "$HOME/tilde-pack/hooks" project-registry 'echo tilde'
+tests/orchestrator.sh	SC1010	"$SCRIPT_DIR/lv-gate-close.sh" PLN-012 done >/dev/null 2>&1
+tests/orchestrator.sh	SC1010	"$SCRIPT_DIR/lv-gate-close.sh" PLN-022 done >/dev/null 2>&1
+tests/orchestrator.sh	SC1010	"$SCRIPT_DIR/lv-gate-close.sh" PLN-032 done >/dev/null 2>&1
+tests/orchestrator.sh	SC2034	SELF_DIR="$SCRIPT_DIR"; progress_sig PLN-002 )
+tests/production-deploy.sh	SC2120	post() { (cd "$P" && "$SCRIPTS/lv-post-deploy.sh" --base "$BASE" "$@") 2>&1; }
+tests/rack.sh	SC2088	if grep -nE '~/dev|/Users/|\bops\b' "$RACK" >/dev/null; then bad "names no owner's paths or coordinator" "$(grep -nE '~/dev|/Users/|\bops\b' "$RACK" | head -3)"
+tests/rack.sh	SC2088	if grep -nE '~/dev|/Users/|\bops\b' "$RACK" >/dev/null; then bad "names no owner's paths or coordinator" "$(grep -nE '~/dev|/Users/|\bops\b' "$RACK" | head -3)"
+tests/rack/actions.test.sh	SC2034	f_complete=("7"); f_abandoned=("0")
+tests/rack/actions.test.sh	SC2034	f_complete=("7"); f_abandoned=("0")
+tests/rack/actions.test.sh	SC2034	f_daemon=("${1:-off}"); f_running=("1")
+tests/rack/actions.test.sh	SC2034	f_daemon=("${1:-off}"); f_running=("1")
+tests/rack/actions.test.sh	SC2034	f_draft=("0"); f_ready=("0"); f_active=("1"); f_verify=("0"); f_testing=("0")
+tests/rack/actions.test.sh	SC2034	f_draft=("0"); f_ready=("0"); f_active=("1"); f_verify=("0"); f_testing=("0")
+tests/rack/actions.test.sh	SC2034	f_draft=("0"); f_ready=("0"); f_active=("1"); f_verify=("0"); f_testing=("0")
+tests/rack/actions.test.sh	SC2034	f_draft=("0"); f_ready=("0"); f_active=("1"); f_verify=("0"); f_testing=("0")
+tests/rack/actions.test.sh	SC2034	f_draft=("0"); f_ready=("0"); f_active=("1"); f_verify=("0"); f_testing=("0")
+tests/rack/actions.test.sh	SC2034	f_gates=("0"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/actions.test.sh	SC2034	f_gates=("0"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/actions.test.sh	SC2034	f_gates=("0"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/actions.test.sh	SC2034	f_ideas=("0"); f_ideas_drift=("0"); f_ts=("$(date +%s)")
+tests/rack/actions.test.sh	SC2034	f_ideas=("0"); f_ideas_drift=("0"); f_ts=("$(date +%s)")
+tests/rack/actions.test.sh	SC2034	f_ideas=("0"); f_ideas_drift=("0"); f_ts=("$(date +%s)")
+tests/rack/actions.test.sh	SC2034	f_registry=("clean"); f_attn=(""); f_release=("-"); f_deploy=("-")
+tests/rack/actions.test.sh	SC2034	f_registry=("clean"); f_attn=(""); f_release=("-"); f_deploy=("-")
+tests/rack/actions.test.sh	SC2034	f_registry=("clean"); f_attn=(""); f_release=("-"); f_deploy=("-")
+tests/rack/actions.test.sh	SC2034	f_registry=("clean"); f_attn=(""); f_release=("-"); f_deploy=("-")
+tests/rack/actions.test.sh	SC2034	names=("alpha"); paths=("$CLIENT"); statuses=("ok")
+tests/rack/actions.test.sh	SC2034	names=("alpha"); paths=("$CLIENT"); statuses=("ok")
+tests/rack/actions.test.sh	SC2034	names=("alpha"); paths=("$CLIENT"); statuses=("ok")
+tests/rack/attend.test.sh	SC2034	f_complete=("0"); f_abandoned=("0")
+tests/rack/attend.test.sh	SC2034	f_complete=("0"); f_abandoned=("0")
+tests/rack/attend.test.sh	SC2034	f_daemon=("off"); f_running=("0")
+tests/rack/attend.test.sh	SC2034	f_daemon=("off"); f_running=("0")
+tests/rack/attend.test.sh	SC2034	f_draft=("1"); f_ready=("0"); f_active=("0"); f_verify=("0"); f_testing=("0")
+tests/rack/attend.test.sh	SC2034	f_draft=("1"); f_ready=("0"); f_active=("0"); f_verify=("0"); f_testing=("0")
+tests/rack/attend.test.sh	SC2034	f_draft=("1"); f_ready=("0"); f_active=("0"); f_verify=("0"); f_testing=("0")
+tests/rack/attend.test.sh	SC2034	f_draft=("1"); f_ready=("0"); f_active=("0"); f_verify=("0"); f_testing=("0")
+tests/rack/attend.test.sh	SC2034	f_draft=("1"); f_ready=("0"); f_active=("0"); f_verify=("0"); f_testing=("0")
+tests/rack/attend.test.sh	SC2034	f_gates=("1"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/attend.test.sh	SC2034	f_gates=("1"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/attend.test.sh	SC2034	f_gates=("1"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/attend.test.sh	SC2034	f_ideas=("0"); f_ideas_drift=("0"); f_ts=("$(date +%s)")
+tests/rack/attend.test.sh	SC2034	f_ideas=("0"); f_ideas_drift=("0"); f_ts=("$(date +%s)")
+tests/rack/attend.test.sh	SC2034	f_ideas=("0"); f_ideas_drift=("0"); f_ts=("$(date +%s)")
+tests/rack/attend.test.sh	SC2034	f_registry=("clean"); f_attn=(""); f_release=("-"); f_deploy=("-")
+tests/rack/attend.test.sh	SC2034	f_registry=("clean"); f_attn=(""); f_release=("-"); f_deploy=("-")
+tests/rack/attend.test.sh	SC2034	f_registry=("clean"); f_attn=(""); f_release=("-"); f_deploy=("-")
+tests/rack/attend.test.sh	SC2034	f_registry=("clean"); f_attn=(""); f_release=("-"); f_deploy=("-")
+tests/rack/attend.test.sh	SC2034	names=("alpha"); paths=("$CLIENT"); statuses=("ok")
+tests/rack/attend.test.sh	SC2034	names=("alpha"); paths=("$CLIENT"); statuses=("ok")
+tests/rack/attend.test.sh	SC2034	names=("alpha"); paths=("$CLIENT"); statuses=("ok")
+tests/rack/attend.test.sh	SC2034	to_main=false
+tests/rack/claims.test.sh	SC2034	MAX_COLS=2; fit_cols() { MAX_COLS=2; }
+tests/rack/claims.test.sh	SC2034	f_claims[0]="RELEASE"; f_attn[0]="RELEASE>173"
+tests/rack/claims.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/claims.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/claims.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/claims.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/claims.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/claims.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/claims.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/claims.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/claims.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/claims.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/claims.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/claims.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/claims.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/claims.test.sh	SC2034	names=(gt); paths=("$FIX/gt")
+tests/rack/claims.test.sh	SC2034	names=(gt); paths=("$FIX/gt")
+tests/rack/claims.test.sh	SC2034	statuses=(); f_daemon=(); f_running=(); f_gates=(); f_gates_stuck=(); f_gates_blocked=()
+tests/rack/claims.test.sh	SC2034	statuses=(); f_daemon=(); f_running=(); f_gates=(); f_gates_stuck=(); f_gates_blocked=()
+tests/rack/claims.test.sh	SC2034	statuses=(); f_daemon=(); f_running=(); f_gates=(); f_gates_stuck=(); f_gates_blocked=()
+tests/rack/claims.test.sh	SC2034	statuses=(); f_daemon=(); f_running=(); f_gates=(); f_gates_stuck=(); f_gates_blocked=()
+tests/rack/claims.test.sh	SC2034	statuses=(); f_daemon=(); f_running=(); f_gates=(); f_gates_stuck=(); f_gates_blocked=()
+tests/rack/claims.test.sh	SC2034	statuses=(); f_daemon=(); f_running=(); f_gates=(); f_gates_stuck=(); f_gates_blocked=()
+tests/rack/claims.test.sh	SC2034	win_start=0; compute_shown
+tests/rack/deps.test.sh	SC1007	out=$(LV_RACK_LIB= bash "$BOARD" --deps --plain); rc=$?
+tests/rack/deps.test.sh	SC2034	plain=true; B=""; DIM=""; R=""; GRN=""; YEL=""
+tests/rack/deps.test.sh	SC2034	plain=true; B=""; DIM=""; R=""; GRN=""; YEL=""
+tests/rack/deps.test.sh	SC2034	plain=true; B=""; DIM=""; R=""; GRN=""; YEL=""
+tests/rack/deps.test.sh	SC2034	plain=true; B=""; DIM=""; R=""; GRN=""; YEL=""
+tests/rack/deps.test.sh	SC2034	plain=true; B=""; DIM=""; R=""; GRN=""; YEL=""
+tests/rack/deps.test.sh	SC2034	plain=true; B=""; DIM=""; R=""; GRN=""; YEL=""
+tests/rack/dormant.test.sh	SC2034	LIB_DIR=""
+tests/rack/dormant.test.sh	SC2034	include_dormant=false
+tests/rack/dormant.test.sh	SC2034	names=(alpha beta); paths=("$FIX/alpha" "$FIX/beta"); statuses=(ok ok)
+tests/rack/dormant.test.sh	SC2034	names=(alpha beta); paths=("$FIX/alpha" "$FIX/beta"); statuses=(ok ok)
+tests/rack/dormant.test.sh	SC2034	show_all=false; include_dormant=true
+tests/rack/drill.test.sh	SC2034	f_complete=("7"); f_abandoned=("0"); f_registry=("clean"); f_attn=("")
+tests/rack/drill.test.sh	SC2034	f_complete=("7"); f_abandoned=("0"); f_registry=("clean"); f_attn=("")
+tests/rack/drill.test.sh	SC2034	f_complete=("7"); f_abandoned=("0"); f_registry=("clean"); f_attn=("")
+tests/rack/drill.test.sh	SC2034	f_daemon=("off"); f_running=("1"); f_gates=("0"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/drill.test.sh	SC2034	f_daemon=("off"); f_running=("1"); f_gates=("0"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/drill.test.sh	SC2034	f_daemon=("off"); f_running=("1"); f_gates=("0"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/drill.test.sh	SC2034	f_daemon=("off"); f_running=("1"); f_gates=("0"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/drill.test.sh	SC2034	f_daemon=("off"); f_running=("1"); f_gates=("0"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/drill.test.sh	SC2034	f_draft=("0"); f_ready=("0"); f_active=("1"); f_verify=("0"); f_testing=("0")
+tests/rack/drill.test.sh	SC2034	f_draft=("0"); f_ready=("0"); f_active=("1"); f_verify=("0"); f_testing=("0")
+tests/rack/drill.test.sh	SC2034	f_draft=("0"); f_ready=("0"); f_active=("1"); f_verify=("0"); f_testing=("0")
+tests/rack/drill.test.sh	SC2034	f_draft=("0"); f_ready=("0"); f_active=("1"); f_verify=("0"); f_testing=("0")
+tests/rack/drill.test.sh	SC2034	f_draft=("0"); f_ready=("0"); f_active=("1"); f_verify=("0"); f_testing=("0")
+tests/rack/drill.test.sh	SC2034	f_release=("-"); f_deploy=("-"); f_ideas=("2"); f_ideas_drift=("0"); f_ts=("$NOW")
+tests/rack/drill.test.sh	SC2034	f_release=("-"); f_deploy=("-"); f_ideas=("2"); f_ideas_drift=("0"); f_ts=("$NOW")
+tests/rack/drill.test.sh	SC2034	f_release=("-"); f_deploy=("-"); f_ideas=("2"); f_ideas_drift=("0"); f_ts=("$NOW")
+tests/rack/drill.test.sh	SC2034	f_release=("-"); f_deploy=("-"); f_ideas=("2"); f_ideas_drift=("0"); f_ts=("$NOW")
+tests/rack/drill.test.sh	SC2034	names=("alpha"); paths=("$CLIENT"); statuses=("ok")
+tests/rack/drill.test.sh	SC2034	names=("alpha"); paths=("$CLIENT"); statuses=("ok")
+tests/rack/drill.test.sh	SC2034	sel_idx=""; sel_row=""
+tests/rack/drill.test.sh	SC2034	sel_idx=""; sel_row=""
+tests/rack/drill.test.sh	SC2154	$key_eof && quiet_eof=yes
+tests/rack/drill.test.sh	SC2154	[ "$key_rc" -eq 0 ] && continue          # a stray byte: not what's under test
+tests/rack/intake.test.sh	SC2034	MAX_COLS=2; fit_cols() { MAX_COLS=2; }
+tests/rack/intake.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/intake.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/intake.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/intake.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/intake.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/intake.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/intake.test.sh	SC2034	f_draft=(); f_ready=(); f_active=(); f_verify=(); f_testing=(); f_complete=(); f_abandoned=()
+tests/rack/intake.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/intake.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/intake.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/intake.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/intake.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/intake.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/intake.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/intake.test.sh	SC2034	f_registry=(); f_attn=(); f_release=(); f_deploy=(); f_ideas=(); f_ideas_drift=(); f_accept=(); f_ts=(); f_claims=()
+tests/rack/intake.test.sh	SC2034	f_running[0]=4; f_running_ids[0]="PLN-121,BUG-122,PLN-130,PLN-131"; f_claims[0]=""
+tests/rack/intake.test.sh	SC2034	f_running[0]=4; f_running_ids[0]="PLN-121,BUG-122,PLN-130,PLN-131"; f_claims[0]=""
+tests/rack/intake.test.sh	SC2034	names=(); paths=()
+tests/rack/intake.test.sh	SC2034	names=(); paths=()
+tests/rack/intake.test.sh	SC2034	statuses=(); f_daemon=(); f_running=(); f_gates=(); f_gates_stuck=(); f_gates_blocked=()
+tests/rack/intake.test.sh	SC2034	statuses=(); f_daemon=(); f_running=(); f_gates=(); f_gates_stuck=(); f_gates_blocked=()
+tests/rack/intake.test.sh	SC2034	statuses=(); f_daemon=(); f_running=(); f_gates=(); f_gates_stuck=(); f_gates_blocked=()
+tests/rack/intake.test.sh	SC2034	statuses=(); f_daemon=(); f_running=(); f_gates=(); f_gates_stuck=(); f_gates_blocked=()
+tests/rack/intake.test.sh	SC2034	statuses=(); f_daemon=(); f_running=(); f_gates=(); f_gates_stuck=(); f_gates_blocked=()
+tests/rack/intake.test.sh	SC2034	win_start=0; compute_shown
+tests/rack/main.test.sh	SC2034	f_complete=("0"); f_abandoned=("0")
+tests/rack/main.test.sh	SC2034	f_complete=("0"); f_abandoned=("0")
+tests/rack/main.test.sh	SC2034	f_daemon=("off"); f_running=("0")
+tests/rack/main.test.sh	SC2034	f_daemon=("off"); f_running=("0")
+tests/rack/main.test.sh	SC2034	f_draft=("1"); f_ready=("0"); f_active=("0"); f_verify=("0"); f_testing=("0")
+tests/rack/main.test.sh	SC2034	f_draft=("1"); f_ready=("0"); f_active=("0"); f_verify=("0"); f_testing=("0")
+tests/rack/main.test.sh	SC2034	f_draft=("1"); f_ready=("0"); f_active=("0"); f_verify=("0"); f_testing=("0")
+tests/rack/main.test.sh	SC2034	f_draft=("1"); f_ready=("0"); f_active=("0"); f_verify=("0"); f_testing=("0")
+tests/rack/main.test.sh	SC2034	f_draft=("1"); f_ready=("0"); f_active=("0"); f_verify=("0"); f_testing=("0")
+tests/rack/main.test.sh	SC2034	f_gates=("1"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/main.test.sh	SC2034	f_gates=("1"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/main.test.sh	SC2034	f_gates=("1"); f_gates_stuck=("0"); f_gates_blocked=("0")
+tests/rack/main.test.sh	SC2034	f_ideas=("0"); f_ideas_drift=("0"); f_ts=("$(date +%s)")
+tests/rack/main.test.sh	SC2034	f_ideas=("0"); f_ideas_drift=("0"); f_ts=("$(date +%s)")
+tests/rack/main.test.sh	SC2034	f_ideas=("0"); f_ideas_drift=("0"); f_ts=("$(date +%s)")
+tests/rack/main.test.sh	SC2034	f_registry=("clean"); f_attn=(""); f_release=("-"); f_deploy=("-")
+tests/rack/main.test.sh	SC2034	f_registry=("clean"); f_attn=(""); f_release=("-"); f_deploy=("-")
+tests/rack/main.test.sh	SC2034	f_registry=("clean"); f_attn=(""); f_release=("-"); f_deploy=("-")
+tests/rack/main.test.sh	SC2034	f_registry=("clean"); f_attn=(""); f_release=("-"); f_deploy=("-")
+tests/rack/main.test.sh	SC2034	names=("alpha"); paths=("$CLIENT"); statuses=("ok")
+tests/rack/main.test.sh	SC2034	names=("alpha"); paths=("$CLIENT"); statuses=("ok")
+tests/rack/main.test.sh	SC2034	names=("alpha"); paths=("$CLIENT"); statuses=("ok")
+tests/rack/main.test.sh	SC2034	to_main=false; back_to_board=false
+tests/rack/main.test.sh	SC2034	watch_mode=false
+tests/rack/menu.test.sh	SC2034	f_daemon=("${1:-off}"); f_running=(0); f_gates=(0)
+tests/rack/menu.test.sh	SC2034	f_daemon=("${1:-off}"); f_running=(0); f_gates=(0)
+tests/rack/menu.test.sh	SC2034	f_daemon=("${1:-off}"); f_running=(0); f_gates=(0)
+tests/rack/menu.test.sh	SC2034	names=(alpha); paths=("$CLIENT"); statuses=(ok)
+tests/rack/menu.test.sh	SC2034	names=(alpha); paths=("$CLIENT"); statuses=(ok)
+tests/rack/menu.test.sh	SC2034	names=(alpha); paths=("$CLIENT"); statuses=(ok)
+tests/rack/progress.test.sh	SC1007	out=$(LV_RACK_LIB= bash "$BOARD" --services --plain </dev/null 2>&1)
+tests/rack/progress.test.sh	SC2034	DIM="" R=""
+tests/rack/progress.test.sh	SC2034	DIM="" R=""
+tests/rack/progress.test.sh	SC2034	SV_PW=30; sv_width() { :; }
+tests/rack/progress.test.sh	SC2034	plain=false; LV_RACK_COLS=130
+tests/rack/redeploy.test.sh	SC2034	COLLECTOR_LOG="$FIX/collector.log"
+tests/rack/redeploy.test.sh	SC2034	paths=("$P" "$FIX/no-such-project")
+tests/rack/services.test.sh	SC1007	out=$(LV_RACK_LIB= bash "$BOARD" --services --plain </dev/null 2>&1)
+tests/rack/services.test.sh	SC2010	ck "a dead pid's record is removed by status" "$(ls "$LV_SERVICES_DIR/alpha" | grep -c "worker.$D.rec")" "0"
+tests/rack/services.test.sh	SC2010	ck "a detached record goes once its probe says down" "$(svc "$P" status | awk -F'\t' '$1=="web"{print $2 $4}'; ls "$LV_SERVICES_DIR/alpha" | grep -c '^web\.0')" "down-
+tests/rack/services.test.sh	SC2010	ck "and its record is gone" "$(ls "$LV_SERVICES_DIR/alpha" | grep -c '^worker\.' )" "0"
+tests/rack/services.test.sh	SC2010	ck "and the launch record is gone" "$(ls "$LV_SERVICES_DIR/alpha" | grep -c '^worker\.launch')" "0"
+tests/rack/services.test.sh	SC2034	SVC_KEY=(); SVC_VAL=()
+tests/rack/services.test.sh	SC2034	SVC_KEY=(); SVC_VAL=()
+tests/rack/sweep.test.sh	SC1007	LV_PACKS= out=$("$SCRIPTS/lv-hook.sh" library-publish "$LIB" 2>&1); rc=$?
+tests/rack/sweep.test.sh	SC1007	out=$(LV_RACK_SUITE= STUB_TOUCH=scripts/v2.00/lv-foo.sh "$SWEEP" run "$LIB" "$STATE" 2>&1)
+tests/rack/sweep.test.sh	SC1007	out=$(LV_SWEEP_STATE="$STATE" LV_LIBRARY_DIR="$LIB" LV_RACK_LIB= bash "$BOARD" --decide 2>&1)
+tests/rack/sweep.test.sh	SC1007	out=$(LV_UNATTENDED=1 LV_SESSION_PID=$$ WF_UNATTENDED=1 WF_SESSION_PID=$$ LV_RACK_SUITE= STUB_TOUCH=scripts/v2.00/lv-foo.sh "$SWEEP" run "$LIB" "$STATE" 2>&1)
+tests/rack/sweep.test.sh	SC2034	BOARD_V=1.0.1
+tests/rack/sweep.test.sh	SC2034	paths=()
+tests/rack/sweep.test.sh	SC2034	rm -f "$STATE/pid"; heart_i=0
+tests/rack/throttle.test.sh	SC2010	ls "$LV_SERVICES_DIR/delta" | grep '\.control\.json\.' >/dev/null && bad "no temp file is left behind" || ok "no temp file is left behind"
+tests/rack/window.test.sh	SC2034	MAX_COLS=2; fit_cols() { MAX_COLS=2; }
+tests/rack/window.test.sh	SC2034	f_daemon=(off running off running); f_running=(0 0 0 2)
+tests/rack/window.test.sh	SC2034	f_daemon=(off running off running); f_running=(0 0 0 2)
+tests/rack/window.test.sh	SC2034	f_draft=(10 11 12 13)
+tests/rack/window.test.sh	SC2034	f_registry=(clean clean clean clean); f_attn=(- - - -); f_release=(- - - -); f_deploy=(- - - -)
+tests/rack/window.test.sh	SC2034	f_registry=(clean clean clean clean); f_attn=(- - - -); f_release=(- - - -); f_deploy=(- - - -)
+tests/rack/window.test.sh	SC2034	f_registry=(clean clean clean clean); f_attn=(- - - -); f_release=(- - - -); f_deploy=(- - - -)
+tests/rack/window.test.sh	SC2034	f_registry=(clean clean clean clean); f_attn=(- - - -); f_release=(- - - -); f_deploy=(- - - -)
+tests/rack/window.test.sh	SC2034	f_ts=(0 0 0 0)
+tests/rack/window.test.sh	SC2034	names=(p0 p1 p2 p3); paths=("$FIX/p0" "$FIX/p1" "$FIX/p2" "$FIX/p3")
+tests/rack/window.test.sh	SC2034	names=(p0 p1 p2 p3); paths=("$FIX/p0" "$FIX/p1" "$FIX/p2" "$FIX/p3")
+tests/rack/window.test.sh	SC2034	statuses=(ok ok ok ok)
+tests/rack/window.test.sh	SC2034	win_start=2; compute_shown
+tests/rehydrate.sh	SC2164	cd "$REPO_ROOT"
+tests/rehydrate.sh	SC2164	cd "$REPO_ROOT"
+tests/release-workflow.sh	SC2011	assert_eq "one Release, for the current minor" "v1.2.0" "$(ls "$T/releases" | xargs)"
+tests/release-workflow.sh	SC2011	has "opens its Release" "$(ls "$T/releases" | xargs)" "v1.3.0"
+tests/release-workflow.sh	SC2011	has "v1.4.0 is opened" "$(ls "$T/releases" | xargs)" "v1.4.0"
+tests/secrets.sh	SC1007	(cd "$REPO_ROOT" && LV_PACKS= bash install.sh "$C") >"$T/install.log" 2>&1
+tests/secrets.sh	SC1007	OUT=$(LV_PACKS= "$SCRIPTS/lv-secrets.sh" deploy "$A" shop:ONE 2>&1); has "with no pack it says what is missing" "$OUT" "no provider is configured"
+tests/suite-slots.sh	SC2034	for i in $(seq 1 50); do ls "$SLOTS"/slot-*/info >/dev/null 2>&1 && return 0; sleep 0.1; done
+tests/surge.sh	SC2034	"$(source "$S/lv-orch-lib.sh"; cfg_cap_release=1; cfg_cap_deploy=1
+tests/surge.sh	SC2034	"$(source "$S/lv-orch-lib.sh"; cfg_cap_release=1; cfg_cap_deploy=1
+tests/surge.sh	SC2034	G="$ORCH/gates"

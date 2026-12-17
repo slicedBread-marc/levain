@@ -43,7 +43,9 @@ against your home path, your login name and every project in your registry. Clea
 ## A pull request
 
 - **One fault per pull request**, with a test under `tests/` that fails without the fix. Run
-  the suite: `for t in tests/*.sh; do bash "$t" || echo "FAILED: $t"; done`.
+  the suite: `for t in tests/*.sh; do bash "$t" || echo "FAILED: $t"; done`. If you have
+  shellcheck, `./check-shellcheck.sh` fails on any finding not already in
+  `shellcheck-baseline.txt`; fix a new one rather than adding it to the baseline.
 - **Skills are prompts that run unattended.** A change to a `skills/*/SKILL.md` is reviewed
   against [`docs/prompt-contract.md`](docs/prompt-contract.md). Read it first.
 - **Leave `VERSION` and `CHANGELOG.md` alone.** The maintainer stamps both when the patch is

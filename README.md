@@ -208,8 +208,9 @@ in a project checks that the tools Levain calls are there and that the install r
 
 [`CLAUDE.md`](CLAUDE.md) covers the library's own conventions: the lock two sessions take before
 editing, tests (`tests/*.sh`), and version bumps. On the public repository, every push to `main`
-runs the suite on macOS (also under the stock `/bin/bash` 3.2) and Ubuntu, and installs Levain
-into a fresh project on Ubuntu, macOS and Windows (`.github/workflows/ci.yml`).
+runs the suite on macOS (also under the stock `/bin/bash` 3.2) and Ubuntu, runs shellcheck against
+its committed baseline (`./check-shellcheck.sh`), and installs Levain into a fresh project on
+Ubuntu, macOS and Windows (`.github/workflows/ci.yml`).
 
 ## License
 
