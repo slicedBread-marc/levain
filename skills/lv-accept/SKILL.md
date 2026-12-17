@@ -31,10 +31,10 @@ If `LV_UNATTENDED=1` is set, print `lv-accept is attended only — accept:manual
 
 | You write | Through |
 |-|-|
-| The human's verdicts | `test-progress.md` rows, per [Saving test progress](../lv-test/SKILL.md#saving-test-progress) |
+| The human's verdicts | `test-progress.md` rows, per [Saving test progress](../lv-test/reference/progress.md#saving-test-progress) |
 | Findings | `plans/PLN-NNN-<slug>/findings.md` |
-| Deferrals | `lv-defer-criterion.sh` only, per [Deferring a criterion](../lv-test/SKILL.md#deferring-a-criterion) |
-| A cosmetic failure, or a criterion the human scoped out | `lv-bug-new.sh` and the plan.md checkbox, per [Manual criterion dispositions](../lv-test/SKILL.md#manual-criterion-dispositions) |
+| Deferrals | `lv-defer-criterion.sh` only, per [Deferring a criterion](../lv-test/reference/dispositions.md#deferring-a-criterion) |
+| A cosmetic failure, or a criterion the human scoped out | `lv-bug-new.sh` and the plan.md checkbox, per [Manual criterion dispositions](../lv-test/reference/dispositions.md#manual-criterion-dispositions) |
 | The state transition | `lv-registry-update.sh`: `accept → testing`, `accept → draft`, nothing else |
 | The gate | `lv-gate-close.sh PLN-NNN "<the human's outcome>" --only manual-test` |
 
@@ -130,11 +130,11 @@ If `LV_UNATTENDED=1` is set, print `lv-accept is attended only — accept:manual
 
 7. **For each criterion, in order:**
    1. Show its text, and **open** a deeplink to the route it names or implies with `lv-open-url.sh --as <account>`, the account this criterion needs. Print the URL and the account too, in case the window went somewhere else. Fall back to the base URL only when no route can be inferred. If the human seems lost, offer to show the two or three criteria before it.
-   2. **Offer auto-test first when it fits.** If `autoTestGrowth.enabled: true` in `levain.yml` and the criterion matches a recurring shape in `plans/auto-test-log.md`'s Realized section, offer `[a]` as the default. It runs [Auto-test mode](../lv-test/SKILL.md#auto-test-mode) exactly as written there: a subagent that writes test code only, and a 4-column Candidates row on FAIL.
+   2. **Offer auto-test first when it fits.** If `autoTestGrowth.enabled: true` in `levain.yml` and the criterion matches a recurring shape in `plans/auto-test-log.md`'s Realized section, offer `[a]` as the default. It runs [Auto-test mode](../lv-test/reference/auto-test.md#auto-test-mode) exactly as written there: a subagent that writes test code only, and a 4-column Candidates row on FAIL.
    3. **Let the human describe what they see,** in their own words, and classify it:
       - **Pass** → note it, with Notes `human (/lv-accept)`.
-      - **Fail** → read the criterion's tag first. `(eyes:cosmetic)` files a bug and ticks the box instead of blocking, per [Manual criterion dispositions](../lv-test/SKILL.md#manual-criterion-dispositions). Anything else is a finding: **Behavior** (specified behavior is broken) or **ESCALATED** (new behavior, scope, a UX change). If you can't tell which, ask: "Is this something you want added, or something that should work but doesn't?" Then ask whether to add detail, continue, or stop. **Do not stop the walk on a failure.**
-      - **Skip because the prerequisite doesn't exist yet** → offer to defer it as `unbuilt`, per [Deferring a criterion](../lv-test/SKILL.md#deferring-a-criterion). Pass the criterion on stdin, never in double quotes (WFI-194).
+      - **Fail** → read the criterion's tag first. `(eyes:cosmetic)` files a bug and ticks the box instead of blocking, per [Manual criterion dispositions](../lv-test/reference/dispositions.md#manual-criterion-dispositions). Anything else is a finding: **Behavior** (specified behavior is broken) or **ESCALATED** (new behavior, scope, a UX change). If you can't tell which, ask: "Is this something you want added, or something that should work but doesn't?" Then ask whether to add detail, continue, or stop. **Do not stop the walk on a failure.**
+      - **Skip because the prerequisite doesn't exist yet** → offer to defer it as `unbuilt`, per [Deferring a criterion](../lv-test/reference/dispositions.md#deferring-a-criterion). Pass the criterion on stdin, never in double quotes (WFI-194).
       - **"Pass the rest" / "can't test beyond this"** → [Scope reduction](#scope-reduction). Write no findings.
    4. On a disagreement row, the human's reading settles it. Record theirs, and keep the headless reading in Notes.
 
@@ -162,7 +162,7 @@ The tick is load-bearing, the same as a cosmetic failure's. `lv-manual-gate.sh` 
 ```
 Each `lv-open-url.sh` started a browser for its account's profile, and nothing else ever closes one. A client found three still running hours after an acceptance ended (a client's LVI-059). It closes only this project's test profiles, never the human's own browser.
 
-**Save first, every time.** Write `test-progress.md` per [Saving test progress](../lv-test/SKILL.md#saving-test-progress): start from the file that is there, keep every row you did not walk, and write each walked row against this build (`$BUILD`). Copy the criterion text from `plan.md`. A paraphrase matches nothing in the gate script, which then counts the criterion as open.
+**Save first, every time.** Write `test-progress.md` per [Saving test progress](../lv-test/reference/progress.md#saving-test-progress): start from the file that is there, keep every row you did not walk, and write each walked row against this build (`$BUILD`). Copy the criterion text from `plan.md`. A paraphrase matches nothing in the gate script, which then counts the criterion as open.
 
 ### All walked criteria passed (or were settled by a tick)
 

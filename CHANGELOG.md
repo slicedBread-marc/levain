@@ -6,6 +6,19 @@ commits.
 
 ## Unreleased
 
+## 16.74.1 — 2026-12-17
+
+- `lv-test`'s skill is split, with no change in behaviour. `SKILL.md` keeps the core procedure in
+  400 lines (it was 1,320, about 35k tokens): role, modes, the order of work, decision tables, the
+  steps and every rule's short form with its incident tag. Detail moved verbatim to
+  `skills/lv-test/reference/`: `verbs.md` (headless tools and verbs), `exits.md` (every exit path),
+  `incidents.md` (the stories behind the tags), plus `environment.md`, `progress.md`,
+  `dispositions.md` and `auto-test.md`, each linked from the step that needs it. All 119 sentences
+  carrying MUST/NEVER/never/always/Do not are in the core or a linked reference. `install.sh` now
+  installs a skill's `reference/` files beside its `SKILL.md`, templatized the same way, and removes
+  ones the library no longer ships. A haiku tester broke a rule the 1,320-line skill stated plainly
+  (a client's LVI-067).
+
 ## 16.74.0 — 2026-12-17
 
 - Opt-in `regression.headlessReplay: true` makes each `lv-regress.sh` run bring the app up on the

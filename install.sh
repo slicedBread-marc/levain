@@ -905,6 +905,24 @@ configured_model() {
     printf '%s' "$v"
 }
 
+# templatize_skill_file <file> — a skill file with this project's values
+# substituted, on stdout. SKILL.md and every file under a skill's reference/
+# go through the same substitutions (a client's LVI-067).
+templatize_skill_file() {
+    sed -e "s|{{build_command}}|$(sed_lit "$BUILD_CMD")|g" \
+        -e "s|{{test_command}}|$(sed_lit "$TEST_CMD")|g" \
+        -e "s|{{test_filter_flag}}|$(sed_lit "$TEST_FILTER")|g" \
+        -e "s|{{test_exclude_e2e}}|$(sed_lit "$TEST_EXCLUDE_E2E")|g" \
+        -e "s|{{test_only_e2e}}|$(sed_lit "$TEST_ONLY_E2E")|g" \
+        -e "s|{{namespace_convention}}|$(sed_lit "$NAMESPACE_CONV")|g" \
+        -e "s|{{conventions_note}}|$(sed_lit "$CONVENTIONS_NOTE")|g" \
+        -e "s|{{source_dirs}}|$(sed_lit "$SOURCE_DIRS")|g" \
+        -e "s|{{project_slug}}|$(sed_lit "$PROJECT_SLUG")|g" \
+        -e "s|{{production_logs_url}}|$(sed_lit "$PRODUCTION_LOGS_URL")|g" \
+        -e "s|{{production_url}}|$(sed_lit "$PRODUCTION_URL")|g" \
+        "$1"
+}
+
 # Copy and templatize skills
 echo "Installing skills..."
 mkdir -p "$TARGET_DIR/.claude/skills"
@@ -922,24 +940,29 @@ for skill_dir in "$SCRIPT_DIR/skills"/*/; do
     SKILL_MODEL=""
     [ -n "$SKILL_ROLE" ] && SKILL_MODEL=$(configured_model "$SKILL_ROLE")
 
-    sed -e "s|{{build_command}}|$(sed_lit "$BUILD_CMD")|g" \
-        -e "s|{{test_command}}|$(sed_lit "$TEST_CMD")|g" \
-        -e "s|{{test_filter_flag}}|$(sed_lit "$TEST_FILTER")|g" \
-        -e "s|{{test_exclude_e2e}}|$(sed_lit "$TEST_EXCLUDE_E2E")|g" \
-        -e "s|{{test_only_e2e}}|$(sed_lit "$TEST_ONLY_E2E")|g" \
-        -e "s|{{namespace_convention}}|$(sed_lit "$NAMESPACE_CONV")|g" \
-        -e "s|{{conventions_note}}|$(sed_lit "$CONVENTIONS_NOTE")|g" \
-        -e "s|{{source_dirs}}|$(sed_lit "$SOURCE_DIRS")|g" \
-        -e "s|{{project_slug}}|$(sed_lit "$PROJECT_SLUG")|g" \
-        -e "s|{{production_logs_url}}|$(sed_lit "$PRODUCTION_LOGS_URL")|g" \
-        -e "s|{{production_url}}|$(sed_lit "$PRODUCTION_URL")|g" \
-        "$skill_dir/SKILL.md" \
+    templatize_skill_file "$skill_dir/SKILL.md" \
       | awk -v model="$SKILL_MODEL" '
             NR == 1 && /^---/ { fm = 1; print; next }
             fm && /^---/ { fm = 0 }
             fm && model != "" && /^model:/ { print "model: " model; next }
             { print }' \
       | render_ids | atomic_write "$DEST_DIR/SKILL.md"
+
+    # Reference files the skill reads on demand (skills/<name>/reference/*.md,
+    # a client's LVI-067). Installed beside SKILL.md, which links them
+    # relatively. Subtractive: a reference the library no longer ships goes.
+    if [ -d "$skill_dir/reference" ]; then
+        mkdir -p "$DEST_DIR/reference"
+        for ref in "$skill_dir/reference"/*.md; do
+            [ -f "$ref" ] || continue
+            templatize_skill_file "$ref" | render_ids | atomic_write "$DEST_DIR/reference/$(basename "$ref")"
+        done
+    fi
+    for ref in "$DEST_DIR/reference"/*.md; do
+        [ -f "$ref" ] || continue
+        [ -f "$skill_dir/reference/$(basename "$ref")" ] || rm -f "$ref"
+    done
+    rmdir "$DEST_DIR/reference" 2>/dev/null || true
 
     echo -e "${GREEN}  Installed /$(basename "$skill_dir")${NC}${SKILL_MODEL:+ (model: $SKILL_MODEL)}"
 done

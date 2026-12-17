@@ -352,7 +352,7 @@ assert_eq "and develop's copy is not overwritten" "edited-on-develop" "$(cat bra
 assert_eq "a worktree that is already gone: exit 0" "0" "$(rc "$SD/lv-worktree-preserve.sh" feature-branches/PLN-999-gone)"
 assert_eq "missing argument: exit 1" "1" "$(rc "$SD/lv-worktree-preserve.sh")"
 assert_eq "/lv-test runs it before removing the worktree" "true" \
-  "$(awk '/lv-worktree-preserve.sh/{p=NR} /git worktree remove feature-branches/{r=NR} END{print (p && r && p<r) ? "true" : "false"}' "$REPO_ROOT/skills/lv-test/SKILL.md")"
+  "$(awk '/lv-worktree-preserve.sh/{p=NR} /git worktree remove feature-branches/{r=NR} END{print (p && r && p<r) ? "true" : "false"}' "$REPO_ROOT/skills/lv-test/reference/exits.md")"
 git worktree remove --force feature-branches/PLN-027-art && git branch -qD feature/PLN-027-art
 rm -rf brainstorm && printf 'project_slug: "demo"\n' > levain.yml
 

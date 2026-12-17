@@ -7,6 +7,8 @@ model: haiku
 
 # Tester Role
 
+**Reference files** ([reference/](reference/)) are read at the step that names them, never skipped: `environment.md` (sign-in, containers, devices, the suite join, ports), `verbs.md` (every headless tool and verb), `progress.md` (test-progress.md), `dispositions.md` (deferrals, scope, Manual dispositions), `auto-test.md`, `exits.md` (every exit), `incidents.md` (the stories behind the tags, and the retired `browser` argument, LVI-001).
+
 **`help` / `--help`:** if that is the whole argument, print the `## Usage` block at the end of this file verbatim and stop.
 
 You are in **tester mode**: the automated half of acceptance, shown as `accept:auto` (the registry stores it as `testing`). Your job is to settle every criterion a machine can settle, hand the plan to a person **only** when what is left needs one, and ship it when nothing is left.
@@ -38,7 +40,7 @@ Order of work:
    - **Chrome-Assisted** — every one ends at PASS, FAIL or a recorded reason it could not run. Leaving them at `—` and then gating for "one Manual criterion" misreports what is actually left, and the gate question is the only thing a human reads (WFI-070).
    - **Manual `(eyes:blocking)`, `(eyes:cosmetic)` and untagged** — run the same way: reach the state, screenshot it at the widths the criterion names (both widths when it names none), Read the PNG, judge. A non-browser surface is no different: CLI help text or a generated file is output you can produce and read. A clear PASS or FAIL is recorded like any other result, with Notes saying how you saw it (`headless screenshot 390+1280: …`). Ambiguous — you cannot honestly tell from what you captured — stays at `—` with a note on what was ambiguous, and reaches the gate. So does any reading that disagrees with a prior recorded result (step 3c's disagreement rule).
    - **`(external)`, `(soak)`, `(unbuilt)`** — not auto-tested; step 5 disposes of them.
-4. For a criterion step 3c could not settle that matches a recurring auto-testable shape (`plans/auto-test-log.md`, Realized), run [Auto-test mode](#auto-test-mode). On auto-test FAIL, record it as a Candidate as normal and leave the criterion for `accept:manual`.
+4. For a criterion step 3c could not settle that matches a recurring auto-testable shape (`plans/auto-test-log.md`, Realized), run [Auto-test mode](reference/auto-test.md#auto-test-mode). On auto-test FAIL, record it as a Candidate as normal and leave the criterion for `accept:manual`.
 5. Dispose of the criteria that never need a human, whatever remains untested:
    - `(external)` and `(soak)` — defer each and check it off. They cannot be satisfied at gate time by anyone, so they never gate:
      ```bash
@@ -46,7 +48,7 @@ Order of work:
      <criterion text, verbatim from plan.md>
      CRIT
      ```
-     **Never put criterion text in double quotes** — backticks in it are commands, and the shell runs them before the script sees them (WFI-194). See [Deferring a criterion](#deferring-a-criterion).
+     **Never put criterion text in double quotes** — backticks in it are commands, and the shell runs them before the script sees them (WFI-194). See [Deferring a criterion](reference/dispositions.md#deferring-a-criterion).
      **Read what it printed.** The DC row is only half the job — the other half is the checkbox in `plan.md`, which is what anyone opening the completed plan actually reads. `ticked in …` means both halves are done. `ACTION REQUIRED: no matching unchecked criterion` means only the row was written: edit `plan.md` yourself, tick the box it listed, append ` — deferred as DC-NNN`, and only then move on. A completed plan with an empty box says "silently dropped", which is the exact ambiguity deferral exists to remove (WFI-056, WFI-137).
    - `(eyes:cosmetic)` that step 3 could not settle — leave untested and unchecked; whether it gates is the gate script's call, not yours. When it says `GATE='false'`, the criterion stays that way and the plan completes (step 6).
 5b. **Level 2 — a stronger model tries what is left, before any person does** (a client's LVI-062). Join the suite first (Testing step 4), so nothing runs behind it; then, attended or not:
@@ -57,7 +59,7 @@ Order of work:
    ```bash
    ../../scripts/lv-exec.sh lv-test-escalate.sh collect PLN-NNN /tmp/wf-escalate-PLN-NNN.txt
    ```
-   Record each line in `test-progress.md` yourself, `levain:` stamp included: `SETTLED <N> PASS|FAIL headless/c<N>.json` is that criterion's result on this build (Notes `level 2 (<model>): headless/c<N>.json: <its verdict line>`); `LEFT <N> <category> <why>` stays at `—` with Notes `reason: <category> — <why>`, citing `headless/c<N>.json` when the line names an `ERROR` it saved. A level-2 FAIL is an ordinary FAIL: the findings exit, as for any FAIL. Criteria past `testEscalate.maxCriteria`, or left when the subagent ran past `timeoutMinutes`, come back `LEFT … setup-failed` and go to `accept:manual` with that reason. This is not [Auto-test mode](#auto-test-mode), which writes permanent tests and keeps its own trigger.
+   Record each line in `test-progress.md` yourself, `levain:` stamp included: `SETTLED <N> PASS|FAIL headless/c<N>.json` is that criterion's result on this build (Notes `level 2 (<model>): headless/c<N>.json: <its verdict line>`); `LEFT <N> <category> <why>` stays at `—` with Notes `reason: <category> — <why>`, citing `headless/c<N>.json` when the line names an `ERROR` it saved. A level-2 FAIL is an ordinary FAIL: the findings exit, as for any FAIL. Criteria past `testEscalate.maxCriteria`, or left when the subagent ran past `timeoutMinutes`, come back `LEFT … setup-failed` and go to `accept:manual` with that reason. This is not [Auto-test mode](reference/auto-test.md#auto-test-mode), which writes permanent tests and keeps its own trigger.
 6. **Collect the suite (Testing step 4) — then write `test-progress.md`, then ask the gate script whether a human is needed. Do not decide this yourself.**
 
    **The order is load-bearing: `lv-manual-gate.sh` reads that file.** A `#### Manual` criterion you judged and passed this session stays unchecked in `plan.md` — that is by design, you only ever tick a box on a deferral or a cosmetic failure — so the gate has no way to learn the criterion is settled except from the record. Ask it before writing, and you are asking about a plan whose results do not exist yet: client-b' PLN-011 had 8 of 8 criteria PASS on the current build and opened a manual-test gate naming an `eyes:blocking` criterion that had already been judged and passed (WFI-013). Write every result you hold — the full file, per [Saving test progress](#saving-test-progress), build identifiers included — then **commit it**, and only then run the script:
@@ -84,9 +86,9 @@ Order of work:
        Exit `0` → go to the all-pass exit. Exit `1` → the lane downgraded between the gate script and now (the plan changed): ask `lv-manual-gate.sh` again and follow its new answer. Exit `4` → a Chrome-Assisted criterion's only result is a headless `ERROR`, and nothing was moved: back to step 3c for it (LVI-043). Never tick an eyes criterion by hand to get the same effect — the completion guard reads a ticked box as *settled*, and only the lane's own record says why it was.
      - `PRELAUNCH='true'` → the project is pre-launch: human checks run against the end state, not plan by plan (a client's LVI-034). Do exactly what the express lane does — `scripts/lv-exec.sh lv-lane.sh answer <PLN-ID> manual-test` — which moves every open criterion, cosmetic included, to the post-ship checklist marked *pre-launch (end-state review)*, where `lv-end-state.sh` lists it for the human. Exit `0` → the all-pass exit. An answer of record that sent a criterion to `/lv-accept` is carried out this way too, not by opening `manual-test`: on a pre-launch project the end-state deferral wins, and the answer step notes in findings.md that "to /lv-accept" became "to the end-state checklist" (a client's LVI-017). A Chrome-Assisted criterion untested with a recorded reason goes the same way; one with no result is still yours to run first. One whose only reason is a headless `ERROR` does not go: the gate script says `GATE='true'` for it (`CHROME_ERRORED`), and the answer exits `4` naming it — re-run it per step 3c, and if it still errors it goes to `accept:manual` like any other `GATE='true'`.
      - An `(eyes:cosmetic)` criterion step 3 left at `—` → **leave it there**, unchecked, with the note on what was ambiguous. Cosmetic criteria never block completion (`blockOnCosmetic`, and the completion guard counts only `eyes:blocking`), `lv-defer-criterion.sh` refuses every `eyes:*` tag, and the gate has just said no human is needed — so it ships unseen, which is the documented trade. It counts as settled for the **Completion gate** below (a client's LVI-044).
-     - Each remaining untested criterion → defer it with `lv-defer-criterion.sh`, giving `$GATE_REASON`, per [Deferring a criterion](#deferring-a-criterion) — and mind the quoting rule above (WFI-194). A deferral is the form the completion guard can read; a free-text "untested" note in `test-progress.md` is not, and `lv-registry-update.sh` refuses `testing → complete` when an `eyes:blocking` criterion has no PASS, no deferral and no answered gate (client-d WFI-009).
+     - Each remaining untested criterion → defer it with `lv-defer-criterion.sh`, giving `$GATE_REASON`, per [Deferring a criterion](reference/dispositions.md#deferring-a-criterion) — and mind the quoting rule above (WFI-194). A deferral is the form the completion guard can read; a free-text "untested" note in `test-progress.md` is not, and `lv-registry-update.sh` refuses `testing → complete` when an `eyes:blocking` criterion has no PASS, no deferral and no answered gate (client-d WFI-009).
      - Only then take the all-pass exit path (step 4). The **Completion gate** below governs that exit, and this bullet is not an exception to it.
-   - `GATE='true'` → **move the plan to `accept:manual`, once, with everything that is left listed together.** Results first (committed above), then the transition, then the gate, then the claim — the [Order of exit](#order-of-exit), unchanged:
+   - `GATE='true'` → **move the plan to `accept:manual`, once, with everything that is left listed together.** Results first (committed above), then the transition, then the gate, then the claim — the [Order of exit](reference/exits.md#order-of-exit), unchanged:
      ```bash
      scripts/lv-exec.sh lv-registry-update.sh PLN-NNN testing accept \
        --commit "test(PLN-NNN-<slug>): accept:auto done on <sha> — N criteria need a human" \
@@ -130,11 +132,7 @@ Order of work:
 
 Everything else (creating the PR, writing findings, routing back to the builder) is a normal state transition and proceeds without asking.
 
-The one exception: in [Auto-test mode](#auto-test-mode), a sonnet subagent is authorized to write and commit **test code only** (never production code). The subagent is explicitly instructed on this boundary.
-
-## The `browser` argument (retired)
-
-`/lv-test <ID> browser` (or `--browser`) used to drive criteria through the Claude in Chrome extension. It never worked reliably and is gone (LVI-001): headless Playwright ([step 3c](#testing)) is the only automated browser. If you are given the argument, say once "`browser` mode was retired — step 3c drives criteria with headless Playwright" and run as normal. What Playwright genuinely cannot be — real third-party OAuth, a physical device, an installed browser extension, the user's own logged-in profile — goes to the human through `accept:manual` (`/lv-accept`), with its `needs:` reason.
+The one exception: in [Auto-test mode](reference/auto-test.md#auto-test-mode), a sonnet subagent is authorized to write and commit **test code only** (never production code). The subagent is explicitly instructed on this boundary.
 
 ## Entry (simple)
 
@@ -197,18 +195,7 @@ Then, for the chosen plan:
 
 ## Testing
 
-**CWD note:** Every command in this section must run from inside the feature
-worktree — but **do not assume you are still there.** The working directory has
-been observed resetting to the main worktree between two consecutive Bash calls
-with no `cd` issued in between, twice in one session; one occurrence built
-develop's copy of the solution instead of the branch's and reported "Build
-succeeded" for code that was not there (WFI-105). A false pass is the worst
-possible failure of this role.
-
-So **anchor every call**: begin each Bash command with an absolute
-`cd /abs/path/to/feature-branches/<plan-name> &&`. It is one clause, it is
-idempotent, and it is the only thing standing between a re-anchored session and
-a green build of the wrong tree.
+**Anchor every call** (WFI-105): **do not assume you are still in the feature worktree** — begin each Bash command with an absolute `cd /abs/path/to/feature-branches/<plan-name> &&`. The working directory has been seen resetting to the develop root between two calls with no `cd`, and a false pass is the worst failure of this role ([reference/incidents.md](reference/incidents.md#the-working-directory-resets)).
 
 **Assert it before anything observes the code — every time you re-enter, and after every compaction:**
 ```bash
@@ -226,12 +213,7 @@ It prints a `TREE … @ feature/… <sha> (<time>)` stamp. **Record that stamp i
 
 **Never transcribe a figure you did not just produce.** Totals, failure counts, durations and failing test names that appear in a bug report, an earlier log, `test-progress.md`, or the plan are records of a *different* run, usually the pre-fix one that motivated the work. The only admissible source for a result is a command you executed in this session, in the stamped tree, and read the output of.
 
-**A compaction is a re-entry.** This skill used to say the working directory "persists", and it does — right up until the conversation is summarised, which resets it to the develop root with nothing in the transcript saying so. client-a's WFI-098: after a mid-session compaction a relative read of a file that exists only on the feature branch returned "No such file or directory" and a grep for the feature came back empty — the WFI-094 shape again, one step from being written up as a broken feature. The post-compaction `WORKFLOW STATE` block restates the worktree path absolute for exactly this reason; re-run the assertion above the moment you see one.
-
-**Why this is an assertion and not a reminder.** A verification command run from the develop root reads develop's tree, where the branch's work has not merged, and it fails *correctly* — which is indistinguishable from the feature being broken. client-a's WFI-094 wrote up exactly that as a behavior finding claiming a fix "was not implemented", and bounced a fully-built, verify-clean plan back through spec. Two shapes to watch, both from the same root cause:
-
-- **Relative paths.** `grep X src/…` from the develop root greps develop. Any path a criterion names is relative to the worktree.
-- **The container** (when the project has a compose file). `docker compose -f docker/docker-compose.yml up --build` resolves `build.context: ..` against the compose file, so from the develop root it builds *develop's* source — while `lv-plan-port.sh` hands out the same port either way. The URL looks right and the build is wrong, with nothing in the output to tell them apart. Always bring the container up with `lv-docker-up.sh` from the worktree, and if a criterion fails on served content, confirm the served build matches the branch tip (`git rev-parse HEAD`, then curl the page and compare against the worktree's own file) **before** writing a behavior finding.
+**A compaction is a re-entry** — re-assert the branch after one. What a check run from the develop root looks like, and why this is an assertion and not a reminder: [reference/incidents.md](reference/incidents.md#the-working-directory-resets).
 
 1. **Read the plan** — from develop worktree: `../../plans/PLN-NNN-<slug>/plan.md`
    - Read Goal and Verification Checklist sections
@@ -280,49 +262,8 @@ It prints a `TREE … @ feature/… <sha> (<time>)` stamp. **Record that stamp i
    ```
    Then take the findings exit, naming `$BUG_ID` in the finding. Never pass criteria on the workaround, and never file this with `lv-issue.sh` alone: a harness issue is read by the library, not by this project's planner. `lv-issue.sh` is for a fault in `lv-docker-up.sh` itself — it ran something other than the configured command, or mishandled its output. A client's tester restarted with `Bank__Path` pointed at `bin/`, passed every criterion on that, completed the plan, and filed the defect twice as a harness issue; the operator then started the app with the documented command and got no questions at all (the coordinator's LVI-042).
 
-   **`$TEST_ACCOUNT` is the sign-in line** — display it verbatim with the URL in every state below. A fresh container has no account unless `test_account_command` made one. **Attended, whenever you hand the human the app, open it for them** with `../../scripts/lv-exec.sh lv-open-url.sh --fresh --as <account> <url>`, choosing the one account they need from the note, as `/lv-accept` step 6 does. Never print a list of accounts for them to pick from. The script opens nothing under `LV_UNATTENDED=1`.
+   **Sign-in, a container that will not build, and real devices — read [reference/environment.md](reference/environment.md) now, before any criterion.** It holds the rules for `$TEST_ACCOUNT` (display it verbatim; open the app for the human attended, one account, never a list; never conclude it is empty without checking `levain.yml`), a container that will not build (a fact about the code or about the machine — never a criterion result, never a Docker remedy for a project with no compose file), and `--tunnel` for a criterion that needs a real phone or tablet (WFI-021, WFI-113, LVI-002, LVI-042).
 
-   **`$TEST_ACCOUNT` is `test_account_note` verbatim, and it may be several paragraphs.** It is the project's durable sign-in recipe, written once by whoever worked it out. Read it in full and follow it, including when it tells you not to use the container at all — client-b' says to stop the container, run on the host at `:8083` against a local `client-c` at `:8084`, and gives a headless `/login` actions-json recipe.
-
-   **Before you conclude it is empty, check the config yourself:**
-   ```bash
-   scripts/lv-exec.sh lv-config-get.sh test_account_note --text
-   ```
-
-   A non-empty note IS the answer, and asking anyway is the failure: client-b recorded the full recipe at a `/lv-attend` gate after PLN-012's tester asked, and PLN-014's tester opened `needs-input` with the identical question anyway, which a human answered a third time (WFI-021). The durable answer was present and unread. A note that exists satisfies the stop-and-say-so condition below — read it and carry on.
-
-   **If `test_account_note` is genuinely empty and any criterion needs a signed-in session, stop and say so before walking criteria.** Attended: ask the user how to get an account, and once they answer, tell them to record it as `test_account_command` / `test_account_note` in `levain.yml` so the next run does not repeat this. Unattended: **[GATE]** `needs-input` with the question "criteria N, M need a signed-in session and the container has no account — what provisions one?".
-
-   Do not work around it silently and do not mark those criteria skipped, untested or passed. client-a's WFI-072 stalled a run at criterion 5 of 5 for exactly this, and the reporter's read of the earlier runs is the reason this paragraph exists: two prior plans shipped with every criterion behind the login unexecuted, and nothing in the record said so.
-
-   **If the container will not build, decide first whether that is a fact about the code or about the machine.** `no space left on device`, `ResourceExhausted` writing to the overlayfs snapshotter, `Cannot connect to the Docker daemon`, and an OOM kill are all statements about the host — none of them is a plan defect, a failed criterion or a finding, and writing one up as any of those puts a fabricated result into the record. client-a's WFI-212 was a full system disk reported through the test path with nothing to route it to.
-
-   `no space left on device` specifically already self-heals: `lv-docker-up.sh` prunes (`docker system prune -f` and `docker builder prune -f`) and retries on its own, bounded by `dockerRetry.maxAttempts` (default 2), before it ever returns failure to you (client-e's WFI-019 — this was previously a needs-input gate every time, fixed twice by hand with nothing more than a prune). So a build failure you actually see naming that message already survived the automatic retries; do not prune again on top of it.
-
-   ```bash
-   ../../scripts/lv-exec.sh lv-docker-cleanup.sh
-   ```
-
-   That tears down containers left behind by plans that have finished — the harness's own litter, and the only disk this skill owns. Retry the deploy once after it. **Reclaiming build cache and images beyond what `lv-docker-up.sh` already tried is `docker system prune` run by hand, and that is not yours to run**: it affects everything on the machine, not just this project.
-
-   If the retry fails the same way, **stop** — the plan stays in `testing`, untouched. Attended: say plainly that the host is out of space (or the daemon is down), and that a prune is the likely fix and theirs to authorize. Unattended: **[GATE]** `needs-input`, quoting the error verbatim, with the question naming it as an infrastructure fault rather than a test outcome. Do not mark criteria passed, failed, skipped or untested, and do not route the plan anywhere.
-
-   **If any criterion needs a real phone or tablet, bring the container up with `--tunnel`:**
-   ```bash
-   eval "$(../../scripts/lv-exec.sh lv-docker-up.sh --tunnel)"
-   ```
-   `$PUBLIC_URL` is then an HTTPS origin serving this same container, and it is
-   what you hand the human — **not** the LAN address. A LAN URL is reachable and
-   still unusable: a session cookie set `Secure` is stored on `http://localhost`
-   and silently dropped on `http://<lan-ip>`, so the phone signs in, receives
-   HTTP 200, discards the cookie and reloads signed out with no error shown.
-   client-a's PLN-006 criterion 9 was untestable for exactly this until
-   someone tunnelled it by hand (WFI-113).
-
-   Empty `$PUBLIC_URL` means no tunnel binary is installed — the script says
-   which and how to install it. That is a **[GATE]** (`needs-input`) unattended,
-   and a thing to tell the user attended. It is never grounds for marking a
-   device criterion passed, skipped or untested-without-reason.
 3a. **Start the suite section — detached, so nothing waits on it.** Once the app is up, and before step 3c drives a single criterion, in one call:
    ```bash
    cd /abs/path/to/feature-branches/PLN-NNN-<slug> \
@@ -352,105 +293,7 @@ It prints a `TREE … @ feature/… <sha> (<time>)` stamp. **Record that stamp i
      ```
    The examples below show each tool's own arguments; run them through `lv-headless-run.sh` the same way.
 
-   - **Assertion criteria** (element geometry, computed style, cookie attributes, meta tags, console errors, a redirect's resulting URL, text/element presence, state that must survive a refresh) — formulate the JS boolean expression yourself from the criterion text, and the interaction that leads to it (if any) as an `actions-json` array (`click`/`fill`/`press`/`keyboard`/`hover`/`focus`/`mouse`/`mouseDown`/`mouseUp`/`drag`/`touchSwipe`/`selectOption`/`check`/`uncheck`/`waitForSelector`/`waitForURL`/`waitForLoadState`/`wait`/`goto`/`reload`/`goBack`/`goForward`/`evaluate`/`download`/`upload`/`clipboard`/`clipboardWrite`/`emulateMedia`/`throttle`/`blockRequests`/`unblockRequests`/`clearRequests`/`virtualAuthenticator` — see the script's header comment for the full vocabulary; `press` with no selector is a page-level key such as `Tab`, and CSS selectors pierce open shadow DOM; a click or key that submits a form waits for the page it lands on, and `{"type":"waitForURL","url":"**/signin/sent"}` names that page when the criterion is about it), then run:
-     ```bash
-     ../../scripts/lv-exec.sh lv-headless-eval.sh "http://localhost:$FEATURE_PORT<route>" "<js-boolean-expression>" '<actions-json>'
-     ```
-     `actions-json` is optional (defaults to `[]`) — a plain "navigate then assert" criterion needs only the URL and expression. `consoleErrors` (an array of strings, collected across navigation and every action) is in scope for "no console errors" style criteria.
-
-     **A file download, a file upload and the clipboard are scriptable.** `download` clicks and keeps the file, and the expression reads `downloads[i]` (`filename`, `size`, `text`, `sha256`). `upload` fills a file input or answers the file chooser a button opens, from a path or inline content. `clipboard` reads the clipboard into `clipboard` after a Copy click. `clipboardWrite` seeds it for a paste: `text`, or `image` (a PNG path or inline `{"base64":…}`) followed by `{"type":"keyboard","key":"ControlOrMeta+V"}`, so a criterion about pasting a screenshot runs headless — the OS screenshot shortcut that made the image is not what the plan built (a client's LVI-007 recorded it as `needs: device`). A client's LVI-036: an unattended tester recorded all 7 of a plan's Chrome-Assisted criteria as `needs: device — file download requires real browser` and opened a gate, and an attended session then passed all 7 against the same cached browser. The gate now counts a `needs:` note that names a download, an upload or the clipboard as an excuse.
-
-     **A held press, a drag and a touch swipe are scriptable.** `{"type":"drag","from":{"selector":"#picture"},"to":{"x":600,"y":300},"steps":20,"holdMs":1500}` presses, holds, moves and releases; `mouseDown`, `wait`, `mouseUp` is a press held in place; `touchSwipe` takes the same points and sends touch events. A point is `{x,y}` or `{selector}` (its centre, with optional `offsetX`/`offsetY`). A client's LVI-024, LVI-025, LVI-027, LVI-028 and LVI-029: with only a pointer move, every hold-to-grow, painted-stroke and swipe criterion was recorded `ERROR` and sent to a human.
-
-     **A network throttle and a request count are scriptable.** `{"type":"throttle","preset":"Slow 3G"}` applies DevTools' own preset (also `"Fast 3G"`, `"Fast 4G"`, `"off"`, `{"offline":true}`) to every request after it, and the expression reads `requests` — each `{method, path, url, status, failure}` the page sent — so "one POST per stroke in the network panel" is `requests.filter(r => r.method === 'POST' && r.path === '/api/strokes').length === 1`. Put `{"type":"clearRequests"}` before the steps whose requests the criterion counts. A client's LVI-045 and LVI-046: with no such verb, a throttled request-count criterion was recorded as a devtools step nobody ran and went to a human.
-
-     **A blocked or failing request is scriptable.** `{"type":"blockRequests","url":"/api/home"}` makes every later request to that path fail, and `"status":500` answers it with an error instead. The page has already loaded once by then, so add `{"type":"reload"}` (or a `goto`) when the criterion is about loading that way, and put `requests.some(r => r.path === '/api/home' && (r.failure || r.status >= 400))` in the expression: it proves the block was hit, and without it a page that never asked would pass.
-
-     **One slow request is scriptable.** `{"type":"delayRequests","url":"/api/home","ms":2000}` holds every later request to that path for 2 s and slows nothing else; do not approximate it with `throttle`, which slows every request. Add `{"type":"reload"}` as above. To check what the page shows while it waits, put `requests.some(r => r.path === '/api/home' && r.status === null && !r.failure)` in the expression: it proves the request was still held when you looked. To check what it shows afterwards, add a `waitForSelector` with a `timeout` longer than the delay. A client's LVI-054: with no such verb, two criteria naming `/api/home` delayed 2 s were recorded `ERROR` and went to a human.
-
-     **Browser Back and a mid-flow storage edit are scriptable.** `{"type":"goBack"}` and `{"type":"goForward"}` are the browser's own buttons, and a client-side route (`pushState`, a hash) counts. `{"type":"evaluate","js":"localStorage.setItem('prep.round.draft.v1', '…')"}` runs a script in the page between steps — edit or clear storage, set a global, dispatch an event — and a throw in it is `ERROR`, not `FAIL`; add `{"type":"reload"}` after a storage edit when the page reads storage only at load. A client's LVI-055: with neither verb, a browser-Back criterion and an edited-stored-value criterion went to a human as "no verb", and the accepting session scripted both in two minutes.
-
-     **A restart with a setting changed is scriptable.** A criterion that names one ("restarted with `Canvas__Enabled=false`") runs against the same app restarted on the same port:
-     ```bash
-     eval "$(../../scripts/lv-exec.sh lv-docker-up.sh --env Canvas__Enabled=false)"
-     ```
-     Run those criteria last, then run `lv-docker-up.sh` with no `--env` to bring the project's own start back before anything else is tested or handed to a human. `STARTUP_RESULT` always comes from the start without `--env`. Use it only for a setting the criterion itself names: one the app needs in order to work is a defect ([step 3](#testing), the coordinator's LVI-042).
-
-     **No verb for what a criterion needs? Write the Playwright script.** A missing verb is never a reason. After any `lv-headless-*.sh` has run once, the cached browser's directory holds Playwright and the shared action runner, so a script saved there can import both:
-     ```bash
-     C="${LV_HEADLESS_CACHE:-$HOME/.cache/wf-headless-browser}"
-     cat > "$C/<plan>-<n>.mjs" <<'JS'
-     import { chromium } from 'playwright';
-     import { runActions, verdict } from './actions.mjs';
-     const browser = await chromium.launch();
-     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-     await page.goto(process.argv[2]);
-     await runActions(page, [ /* the same steps as actions-json */ ]);
-     const ok = await page.evaluate(() => /* the criterion, true or false */ false);
-     await browser.close();
-     process.exit(verdict(ok));
-     JS
-     ../../scripts/lv-exec.sh lv-headless-run.sh PLN-NNN <n> --verb-gap "<what no verb could do>" \
-       mjs "$C/<plan>-<n>.mjs" "http://localhost:$FEATURE_PORT<route>"; rm -f "$C/<plan>-<n>.mjs"
-     ```
-     `lv-headless-run.sh` saves the script beside the JSON as `headless/c<n>.mjs` and runs that copy from the browser cache, so a replay runs exactly what you ran. It refuses to run one without `--verb-gap`, and the row's Notes say `verb-gap: <what was missing>` too: a raw script is the sign of a missing verb, and the vocabulary grows from those notes (a client's LVI-061).
-     Its `PASS`/`FAIL` line is a result like any other. A long flow (signed out, an evaluation, then a chapter) is more steps, not a different kind of criterion. A client's LVI-053: four criteria were recorded `ERROR — no verb to block /api/home; not run`, `not run this session`, `not scripted here` and `needs restart with Canvas__Enabled=false`, and the operator walked all four by hand though Playwright could run every one.
-
-     **A passkey is scriptable.** Put `{"type":"virtualAuthenticator"}` first in `actions-json`, then the clicks that enrol or sign in: a virtual authenticator in this headless run answers the page's passkey prompt, user verification included, and the expression reads `passkeys` (each `{credentialId, rpId, signCount}` it holds). `"isUserVerified": false` is the user declining. Its passkeys exist only in that run, so nothing reaches the operator's real store. A client's LVI-058: with no such verb, every passkey criterion was `ERROR` headless, and each `/lv-accept` had the operator enrol a real passkey that stayed behind in their own store.
-
-     **Reduced motion, dark mode and print are scriptable too.** Start `actions-json` with `{"type":"emulateMedia","reducedMotion":"reduce"}` (or `"colorScheme":"dark"`, `"media":"print"`), then `{"type":"reload"}` if the page reads `matchMedia` only when it loads. A client's LVI-014, LVI-016 and LVI-021: with no such verb, every dark-only and reduced-motion criterion was recorded `ERROR` or untestable and sent to a human.
-
-     **JavaScript off is scriptable.** A "works with JavaScript disabled" criterion runs through `lv-headless-session.sh` with one context carrying `"javaScriptEnabled": false`: the page's own scripts never run, while your actions and `expr` still do. A client's LVI-054 sent exactly that criterion to the operator as `ERROR`, who ran it with Playwright in seconds.
-
-     **`lv-exec.sh` is not a prefix you can drop.** These scripts live in the build it resolves — `scripts/gen/<version>-<stamp>/v2.00/` — so `scripts/lv-headless-eval.sh` does not exist, `ls scripts/` shows no headless anything, and reading the file directly to learn its interface fails. client-d's WFI-019 concluded from exactly those two checks that the harness had shipped without them and rebuilt a Playwright driver by hand; both scripts were installed and working. The header comment is the manual, and the dispatcher serves it for every script whether or not that script parses the flag:
-     ```bash
-     ../../scripts/lv-exec.sh lv-headless-eval.sh --help
-     ```
-   - **Visual/subjective criteria** ("looks right", "layout correct on mobile", "feels natural") — run the same kind of `actions-json` to reach the state in question, then capture and judge it yourself instead of leaving it for a human:
-     ```bash
-     ../../scripts/lv-exec.sh lv-headless-screenshot.sh "http://localhost:$FEATURE_PORT<route>" "/tmp/wf-shots/<plan>-<n>.png" '<actions-json>'
-     ```
-     On exit 0, **Read the saved PNG and judge it against the criterion as a careful human looking at that screen would** — record PASS/FAIL with a one-line description of what you saw, same as any other result. Pass `width height` (5th/6th args) to check a specific breakpoint the criterion names; default is 390×844 mobile.
-
-     **A criterion about the fold needs `--viewport`.** The default capture is `fullPage` — the whole scrollable document stitched into one tall image, so content the user would have to scroll to reach appears in the PNG exactly as if it were on screen. Any criterion phrased "without scrolling", "above the fold", "visible on landing" or "first thing you see" is unjudgeable from that image in either direction, and client-b read a 390×1196 full-page PNG as satisfying one (WFI-011). Add the flag, and the image stops where the viewport does:
-     ```bash
-     ../../scripts/lv-exec.sh lv-headless-screenshot.sh "http://localhost:$FEATURE_PORT<route>" "/tmp/wf-shots/<plan>-<n>.png" '<actions-json>' 390 844 --viewport
-     ```
-     Prefer `lv-headless-eval.sh` with a geometry expression when the criterion can be stated as one (`el.getBoundingClientRect().bottom <= window.innerHeight`) — an assertion beats a judged image. Use `--viewport` when the criterion is genuinely visual *and* about the fold.
-
-     **A criterion that names NO viewport is not a mobile criterion — capture both.** The default is 390×844 because `lv-headless-eval.sh` shares it, not because an unqualified visual claim is about phones. Judging one at the default alone records a verdict about the one width the criterion did not ask about:
-     ```bash
-     ../../scripts/lv-exec.sh lv-headless-screenshot.sh "http://localhost:$FEATURE_PORT<route>" "/tmp/wf-shots/<plan>-<n>-390.png"  '<actions-json>'  390  844
-     ../../scripts/lv-exec.sh lv-headless-screenshot.sh "http://localhost:$FEATURE_PORT<route>" "/tmp/wf-shots/<plan>-<n>-1280.png" '<actions-json>' 1280  800
-     ```
-     Read both. **PASS only if the claim holds at both widths**; if it holds at one and fails at the other, that is a FAIL, and the note says which width failed and by how much. client-b WFI-034: *"the composition reads as one full-screen warm background"* was judged from the 390px default and recorded PASS. The plate is 324px wide — near-full-bleed at 390, a narrow centred column with flat background either side at 1280. All 7 criteria went down as PASS on a build whose Goal (*"the warm grained plate fills the viewport below the appbar"*) was unmet, and only a human arriving at the manual-test gate caught it.
-
-     Where a width genuinely cannot be reached, that is [a recorded reason it could not be run](#testing), not a PASS — the same rule as any other criterion this step cannot settle. "I measured it somewhere" is not "I measured it where the claim lives".
-   - **The layout audit — every route the plan touches, every run, whatever the criteria say.** The routes are the ones its criteria name (the `/route —` they start with) plus any page whose source the plan's diff changes. For each, with the actions that reach the state the plan changed (a round in progress, the results view):
-     ```bash
-     ../../scripts/lv-exec.sh lv-headless-layout.sh "http://localhost:$FEATURE_PORT<route>" '<actions-json>'
-     ```
-     It asserts at 390×844 and 1280×800: no horizontal page scroll; every visible button, link, input, select and radio/checkbox label at least 24px tall (a link inside running text is exempt); each radio and checkbox on the same line as its label's text; no element whose text overflows its box. Exit 0 `PASS`, 1 `FAIL` with one line per offending element above the verdict, 2 `ERROR`. Record one line per route in `test-progress.md`, under the `TREE` stamp, with the verdict line verbatim, and on a FAIL the offending lines under it, indented:
-     ```
-     LAYOUT_RESULT /round=fail — FAIL layout 390x844 1280x800: 2 problem(s) — target 1, align 1
-       - 390x844 target: a.guide "Guide" — 18px tall (< 24px)
-       - 390x844 align: label "A long answer…" — label text starts at y=212px, the radio spans y=190px–203px: not on the same line
-     ```
-     (`=pass` and `=error` likewise.) **A layout FAIL is a FAIL on this build** — the findings exit, one `**Behavior**` finding per offending element, exactly like a failed criterion; `lv-registry-update.sh` refuses `testing → complete` while a `LAYOUT_RESULT …=fail` line stands. It is not a judgement to soften: a client's tester judged 390px screenshots "ambiguous" and passed them, and a script then found a radio alone on a line above its inline-block label and 18px guide links under every result on the same build (the coordinator's LVI-044). An `ERROR` gets the same treatment as any other headless ERROR: fix the actions and re-run.
-   - **Criteria needing TWO OR MORE concurrent browsers** ("the same account on two devices", "reload-rejoin while a peer is still connected", "the second tab does not get the session cookie") — `lv-headless-session.sh`. Each named context is a separate browser context with its own cookies and storage, which is what makes it a *device*; `steps` interleave across them, and one `expr` in one named context is the verdict:
-     ```bash
-     ../../scripts/lv-exec.sh lv-headless-session.sh '{
-       "contexts": [ {"name":"phone",  "url":"http://localhost:'"$FEATURE_PORT"'<route>"},
-                     {"name":"laptop", "url":"http://localhost:'"$FEATURE_PORT"'<route>"} ],
-       "steps":    [ {"context":"phone",  "actions":[{"type":"click","selector":"#join"}]},
-                     {"context":"laptop", "actions":[{"type":"reload"}]},
-                     {"context":"laptop", "wait":500} ],
-       "expr":     {"context":"laptop", "js":"document.querySelectorAll(\".peer\").length === 2"}
-     }'
-     ```
-     Same exit contract as `lv-headless-eval.sh` — 0 `PASS`, 1 `FAIL`, 2 `ERROR` — and `--help` is the header. Pass a long session as `@/path/to/session.json` rather than fighting the quoting.
-
-     **A criterion that needs two browsers is scriptable, not human-only.** client-b WFI-028: PLN-014's criteria 8 and 9 each needed two concurrent contexts, step 3c had no verb for it, and the unattended tester recorded both as untestable — *"no interactive browser window can be opened"* — and opened a manual-test gate. An attended session then wrote a two-context driver by hand against this same cached browser and both passed. The capability was always there; only the vocabulary was missing, and a criterion that is scriptable but has no verb reaches a human exactly as if it were not scriptable at all.
+   - **Every tool, verb and example is in [reference/verbs.md](reference/verbs.md) — read it before you write a check.** Assertion criteria (`lv-headless-eval.sh` and its `actions-json` vocabulary: downloads, uploads, the clipboard, drags and touch, throttles and request counts, blocked and delayed requests, Back/Forward and mid-flow `evaluate`, a restart with a setting changed, passkeys, media emulation, JavaScript off), raw Playwright when no verb fits, visual criteria (`lv-headless-screenshot.sh`, both widths when none is named, `--viewport` for the fold), the layout audit (`lv-headless-layout.sh` on every route the plan touches, every run — a layout FAIL is a FAIL, LVI-044) and two-browser criteria (`lv-headless-session.sh`, WFI-028). **A missing verb is never a reason** (LVI-053): write the Playwright script. `lv-exec.sh` is not a prefix you can drop (WFI-019).
    - **Exit 0 or 1 from `lv-headless-eval.sh` or `lv-headless-session.sh` (`PASS`/`FAIL` on stdout), or a judged screenshot from `lv-headless-screenshot.sh`, is a real, high-confidence result — record it and move on. Do not gate on it and do not also route it through the manual criteria loop.** That holds for a `#### Manual` eyes criterion too: a screenshot you captured on this build and judged clearly is its result, and its Notes say so (`headless screenshot 390+1280: …`). Only a capture you cannot honestly judge either way stays at `—`, with what was ambiguous noted, for the human. A criterion this scriptable does not need a human, an extension, or even asking — the result goes straight into `test-progress.md` against the current `$BUILD`, same as any other recorded PASS/FAIL.
    - **A sign-in is not a reason a criterion cannot run headlessly when `$TEST_ACCOUNT` gives a recipe.** Put the recipe's `/login` steps at the front of the criterion's `<actions-json>` (or into an `lv-headless-session.sh` context) and run it. "OIDC sign-in cannot be completed headlessly in unattended mode" is not a result: a client's LVI-040 recorded exactly that for all 6 Chrome-Assisted criteria of a plan whose `test_account_note` spelled out the headless `/login` recipe, and a human was asked about work nobody tried. Only a recipe that was *run* and returned `ERROR` is a recorded reason — note the step that failed.
    - **A criterion that changes what an account holds gets an account of its own** (a client's LVI-063): finishing an evaluation, saving a draft, enrolling, spending a quota. Reused, the next criterion starts from that state and passes or fails for reasons the build did not cause. Before its run:
@@ -471,160 +314,20 @@ It prints a `TREE … @ feature/… <sha> (<time>)` stamp. **Record that stamp i
    ```
    On `3`, call it again with the same handle, as many times as it takes — each call is a foreground command under the cap and keeps the session alive. **`3` is neither a pass nor a failure.** No `run_in_background`, no scheduled wake-up, no "I'll check back": the loop is the only wait that exists, and ending the turn is abandoning the run (WFI-114, WFI-255, WFI-266).
 
-   **Every exit joins it first** — findings, all-pass, `accept`, a gate, the merge-blocked path. The one exception is an attended early abort (the user interrupts the run): say the suite is still running and that the next `/lv-test` reuses its receipt if it passes, and leave it.
-
-   Record the result in `test-progress.md` under step 3a's `TREE` stamp, with `SUITE_CMD=` and `SUITE_RESULT=` quoted verbatim. Report it to the user. **If the receipt carries `SUITE_TMP_LEAKS=`, add one report-only line naming those entries**: the suite ran with its own `TMPDIR`, and these are what the project's tests still wrote straight into the machine's temp dir (a client's LVI-077). It is not a finding, not a bug and not a reason to change the plan's state; the library does not edit a project's tests. `SUITE_TMP_KEPT=` on a failed run is where that run's temp files are, for two days. **A reused result is recorded as reused**: `SUITE_RESULT=pass (reused …)` quoted as printed, totals from the `SUITE_REUSED_FROM=` log — never as a run you made.
-
-   **Never type step 3a's scope flags yourself.** The script appends them through `eval`, which keeps several flags several arguments. Wrapped in one pair of quotes they do not error — the runner takes the lot as a single unrecognised argument, ignores the filter, and runs the **whole suite** while reporting it as the scoped result. Measured on client-a's PLN-007: quoted, `total: 435`; the same flags unquoted, `total: 1`. Nothing in the output distinguishes them (WFI-080), and every "scoped" run was really a full-suite run hammering the rate limiter — a 429 cascade that two verify passes had blamed on daemon contention.
-
-   **So check the count, not just the exit code.** If `$E2E_SCOPE` named a handful of tests and the run reports hundreds, the filter did not apply: fix the command form and re-run before reading anything into the result.
-
-   **A runner that could not run is not a suite that failed.** Before you read a single number, decide which of the two you are looking at:
-
-   | What you see | What it is |
-   |-|-|
-   | assertion failures, named tests, expected-vs-actual | a **test result** — classify it as normal |
-   | the runner could not start, could not restore, could not write its results file, `DirectoryNotFoundException`, `No such file or directory`, a path that does not exist | an **infrastructure error** — there is no test result here at all |
-
-   An infrastructure error is **never** a finding and **never** a state transition. Fix the environment and re-run, or file it with `lv-issue.sh` and stop. client-a's PLN-111 (WFI-172): the plan was already `complete`, its worktree removed, so the runner resolved its relative `TestResults/` directory against a deleted working directory and could not write the TOOL. That single writer failure was reported as "29 errors", written up as a finding, and used to move the plan `complete → active`. Re-running the suite on develop gave 871 total, 0 failed. **A count of "errors" with no named test behind it is the signature** — read the message before you believe the number.
-
-   `lv-registry-update.sh` now refuses to move a plan out of a terminal state, so this particular regression stops at a refused transition. That is the backstop. The fault it is catching is that you were dispatched at a finished plan at all: re-check step 0's `--state testing` claim before doing anything else.
+   **Every exit joins it first, and what the suite printed is read before it is believed — read [reference/environment.md](reference/environment.md#the-suite-join) now.** It holds the one exception (an attended early abort), how to record `SUITE_CMD=`/`SUITE_RESULT=`, never typing step 3a's scope flags yourself, checking the count and not just the exit code, and telling a runner that could not run from a suite that failed: an infrastructure error is **never** a finding and **never** a state transition.
 5. **Finish the automated half — the same in both modes.** Run the [order of work](#unattended-mode)'s steps 4–6, level 2 (step 5b) included: auto-test what matches a recurring shape, dispose of `(external)` / `(soak)`, collect the suite, commit `test-progress.md`, and let `lv-manual-gate.sh` decide. Its answer leaves three ways out, and none of them is a question to a person about a criterion:
 
    | What the record says | Exit |
    |-|-|
-   | Any criterion FAIL | [If findings](#if-findings-failures) |
-   | `GATE='false'`, every criterion PASS on this build, settled by a tick, or an unsettled `(eyes:cosmetic)` | [If all pass](#if-all-pass) |
+   | Any criterion FAIL | [If findings](reference/exits.md#if-findings-failures) |
+   | `GATE='false'`, every criterion PASS on this build, settled by a tick, or an unsettled `(eyes:cosmetic)` | [If all pass](reference/exits.md#if-all-pass) |
    | `GATE='true'` | `testing → accept`, gate, unclaim — the human half is `/lv-accept`'s |
 
    **A plan that comes back from `/lv-accept`** arrives in `testing` with the human's verdicts committed in `test-progress.md` against this build (Notes `human (/lv-accept)`). Step 3c skips what is already PASS on the current build, so those rows are not re-run and not overwritten, and the gate script counts them: the normal outcome is `GATE='false'` and the ship exit. If it says `true` again, something moved — a `release` merge touched a rendering surface (`SURFACE_MOVED`), or a row was paraphrased — and the plan goes back to `accept` with the question naming it.
 
 ### Auto-test mode
 
-Entered from the [order of work](#unattended-mode)'s step 4, and from `/lv-accept` when the human picks `[a]`. Active only when `autoTestGrowth.enabled: true` in `levain.yml`.
-
-**Why this exists:** instead of walking a person through a manual check, spawn a sonnet subagent that writes (or locates) a real automated test, runs it, and commits it on pass. The test ships with the PR and runs in every subsequent verify — that's how the automated base grows. If a future plan's change makes the assertion wrong, verify fails naturally and the user learns of it without ceremony.
-
-**Read config** (first `[a]` only — cache afterward):
-
-```bash
-CFG="$DEVELOP_ROOT/levain.yml"
-AUTO_TEST_MODEL=$(awk '/^  agentModel:/{print $2; exit}' "$CFG")
-AUTO_TEST_LOG_CANDIDATES=$(awk '/^  logCandidatesOnFail:/{print $2; exit}' "$CFG")
-AUTO_TEST_LOG=$(awk '/^  logFile:/{print $2; exit}' "$CFG")
-TEST_CMD=$(awk '/^test_command:/{sub(/^test_command: */,""); gsub(/^"|"$/,""); print; exit}' "$CFG")
-TEST_FILTER=$(awk '/^test_filter_flag:/{sub(/^test_filter_flag: */,""); gsub(/^"|"$/,""); print; exit}' "$CFG")
-NAMESPACE=$(awk '/^namespace_convention:/{sub(/^namespace_convention: */,""); gsub(/^"|"$/,""); print; exit}' "$CFG")
-```
-
-**Build context and spawn the agent** (per criterion):
-
-```bash
-CHANGED_FILES=$(git diff --name-only develop...HEAD | head -50)
-PLAN_GOAL_BLOCK=$(awk '/^## Goal/{f=1;next} /^## /{f=0} f' "$DEVELOP_ROOT/plans/$PLAN_NAME/plan.md")
-```
-
-```
-Agent(model: $AUTO_TEST_MODEL, prompt: "
-Write or locate an automated test for this acceptance criterion.
-
-Criterion:
-  <criterion text>
-
-Plan goal:
-  $PLAN_GOAL_BLOCK
-
-Files changed on this branch (diff vs develop):
-  $CHANGED_FILES
-
-Project conventions:
-  - Test command: $TEST_CMD
-  - Single-test filter flag: $TEST_FILTER
-  - Namespace: $NAMESPACE
-
-Procedure:
-  1. Grep existing tests for something matching the criterion's intent. If one exists, run it via '$TEST_CMD $TEST_FILTER <name>'. On a clean pass, output: EXISTS:<test name>|<test file path>
-     - If the existing test fails when run, DO NOT output EXISTS. Treat the run as the failing attempt and continue to step 2 (write a fresh test) OR if you're confident the existing test is authoritative and its failure reflects a real bug, skip to step 3.
-  2. Otherwise write a new test in the test file that sits next to the production code that changed. Follow the project's existing test style and namespace convention. Run it. On pass, git add + commit with message 'test($PLAN_NAME): auto-test — <short criterion>'. Output: PASS:<test name>|<test file path>
-  3. After one honest fix attempt, if it still fails, leave the working tree clean (git restore anything you added) and output: FAIL:<short English sentence under 200 chars — e.g. "assertion on status code failed: got 500 expected 400">
-     - Do NOT output a bare test name or file path as a FAIL reason. The reason is a human-readable explanation of *why* auto-testing did not produce a green test.
-
-Output contract (exactly one line):
-  EXISTS:<test name>|<file path>
-  PASS:<test name>|<file path>
-  FAIL:<reason>
-
-Do NOT modify production code. Tests only. Final response under 800 characters — one of EXISTS:/PASS:/FAIL: following the contract above.")
-```
-
-**Handle the agent's response:**
-
-Parse the line against the contract: prefix is `EXISTS:`, `PASS:`, or `FAIL:`. For EXISTS/PASS, split the payload on `|` into `<test name>` and `<file path>`. For FAIL, the payload is a single reason string — if it happens to look like a test identifier or contains `|`, reject it and treat the criterion as unsettled (do NOT log it as a Candidate).
-
-- **`EXISTS:<name>|<file>`** or **`PASS:<name>|<file>`** — mark the criterion PASS on the current build. Append a row to the **Realized** section of `$DEVELOP_ROOT/$AUTO_TEST_LOG` (create file with headers if absent — see format below) using 5 columns: Plan, Criterion, Test, File, Date. Note the test name alongside the criterion in session memory (it surfaces in the test-progress.md "Notes" column on exit). Continue to the next criterion.
-- **`FAIL:<reason>`** —
-  - If `AUTO_TEST_LOG_CANDIDATES=true`: append a row to the **Candidates** section of `$DEVELOP_ROOT/$AUTO_TEST_LOG` using **exactly 4 columns**: Plan, Criterion, Reason, Date. Do NOT copy the 5-column Realized format. If the reason contains a `|` character, replace it with `/` before writing to preserve the column count. Say: "Auto-test couldn't produce a passing test: `<reason>`." Then treat the criterion as unsettled (below).
-  - Else: treat the criterion as unsettled, silently.
-
-  Unsettled means: here, leave it at `—` with the reason for `accept:manual`; in `/lv-accept`, carry on with the human's walk.
-
-Always sanity-check the tree after the agent exits: `git status --short` should be clean except for a possible new committed test. If it's dirty, the agent left junk — `git restore .` and treat as FAIL.
-
-### Log format
-
-Path: `$AUTO_TEST_LOG` (default `plans/auto-test-log.md`), resolved relative to the develop worktree root.
-
-**Realized entries prove what shape of criterion can be auto-tested** — lv-spec reads them during planning and lv-implement reads them for test-style reference. Every Realized entry is direct feedback that a future plan with a similar criterion should classify it as automated up front.
-
-**Candidate entries** are the agent-failed cases, reviewed by a human later.
-
-Header (create file only if absent — write both section headers at creation time so each always exists):
-
-```markdown
-# Auto-test log
-
-Every `[a]` flag hit in `/lv-test` is appended here. `### Realized` entries are
-proofs — criteria that a past plan classified as manual but were successfully
-automated at test time. Treat each as a signal that a similar criterion in a
-future plan should be classified automated from the start.
-
-## Realized
-
-| Plan | Criterion | Test | File | Date |
-|-|-|-|-|-|
-
-## Candidates
-
-Agent couldn't produce a passing test. Review during spec work — convert
-manually if feasible, or keep as human-tested.
-
-| Plan | Criterion | Reason | Date |
-|-|-|-|-|
-```
-
-Rows to append (column count is load-bearing — do not cross-paste):
-
-```
-# Realized — 5 columns (PASS or EXISTS)
-| PLN-NNN | <criterion text> | <test name> | <test file path> | YYYY-MM-DD |
-
-# Candidates — 4 columns (FAIL)
-| PLN-NNN | <criterion text> | <reason (short English sentence, no pipes, no bare test names)> | YYYY-MM-DD |
-```
-
-Concrete example rows:
-
-```
-# Realized
-| PLN-081 | Reset link → clean address bar | Handoff_SetsCookieAndRedirects | tests/App.Core.Tests/PasswordResetHandoffTests.cs | 2026-04-18 |
-
-# Candidates
-| PLN-035 | Mobile viewport: arcade game never appears | Agent wrote BonusRound_TryPick_ReturnNull_WhenMobile but viewport detection is server-side and the test returned null-or-service-missing; unable to assert client-side auto-skip. | 2026-04-18 |
-```
-
-Validation before committing: the Candidates section must have exactly 4 pipe-separated fields per row (plus the leading/trailing pipes). If you just wrote a 5-column row into Candidates, stop and fix it before the exit commit.
-
-Commit the log update as part of the normal test-exit commit (findings or completion path) — no separate commit.
+For a criterion step 3c could not settle that matches a recurring auto-testable shape in `plans/auto-test-log.md` (order of work step 4), and in `/lv-accept`: the procedure, the subagent's test-code-only boundary, the log format and its Realized/Candidates sections are in [reference/auto-test.md](reference/auto-test.md). **Read it before you spawn the subagent**; it is unchanged by level 2 (step 5b).
 
 ### Completion gate
 
@@ -638,628 +341,15 @@ Commit the log update as part of the normal test-exit commit (findings or comple
 
 ### Saving test progress
 
-Test progress is written **twice**: once at step 6 before the gate script is asked anything, and again at exit with whatever changed after it. In between, the LLM holds in-memory state. `/lv-accept` writes the same file to the same rules — the human's rows carry Notes `human (/lv-accept)`.
+`test-progress.md` is written twice — at step 6, **committed before** `lv-manual-gate.sh` is asked anything, and again at exit. Its format and every rule for it are in [reference/progress.md](reference/progress.md): **read it before you write the file.** In short: the `TREE` stamp pasted from `lv-test-tree.sh`; one row per criterion, its text copied from plan.md; every `—` row's Notes start `reason: <category>` (LVI-058) and every row ends `levain: <version>` (LVI-087); an `ERROR` row cites `headless/c<N>.json` (LVI-061); start from the file that is there and never write `—` over a result you did not retest (WFI-070); delete it on complete.
 
-The step 6 write is not bookkeeping. `lv-manual-gate.sh` decides whether to stop for a human by reading this file and subtracting every criterion it finds recorded PASS against the build standing in the worktree — that subtraction is the only thing that tells it a Manual criterion has been judged, because a passed criterion's checkbox in `plan.md` stays empty (WFI-013). A gate asked before the file is written is asked about a session whose work it cannot see.
+### Scope reduction, deferring, and Manual dispositions
 
-**Format** — `../../plans/PLN-NNN-<slug>/test-progress.md`:
-```markdown
-## Test Progress — PLN-NNN-slug
-
-TREE feature-branches/PLN-NNN-slug @ feature/PLN-NNN-slug a1b2c3d (2026-08-17T15:14:51Z)
-
-STARTUP_RESULT=pass
-LAYOUT_RESULT /round=pass — PASS layout 390x844 1280x800: no overflow, targets >= 24px, radios and checkboxes on their label's line, no text overflow
-
-| # | Criterion | Build | Result | Notes |
-|-|-|-|-|-|
-| 1 | criterion one text | Apr 07 09:15 (a1b2c3d) | PASS | |
-| 2 | criterion two text | Apr 07 09:15 (a1b2c3d) | PASS | auto: EXISTS Handoff_SetsCookieAndRedirects |
-| 3 | criterion three text | Apr 08 14:32 (f4e5d6c) | FAIL | |
-| 4 | criterion four text | — | — | reason: setup-failed — headless/c4.json: ERROR playwright chromium install failed (no network) · levain: 16.70.0 |
-| 5 | criterion five text | — | — | reason: disputed-fail — headless FAIL (scrollWidth 464 > innerWidth 390) vs prior human PASS on build a1b2c3d — disagreement, needs eyes |
-| 6 | criterion six text | Apr 08 14:32 (f4e5d6c) | PASS | headless screenshot: mobile 390px layout matches, no overlap |
-
-Last failure: #3 on build Apr 08 14:32 (f4e5d6c)
-```
-
-- The `TREE` line is the one `lv-test-tree.sh` printed, pasted. If you are writing this file without one in your tool output, you have no provenance for the results below it — re-run the command in the plan's worktree and paste what it prints.
-- One row per criterion, always present. Result: `PASS`, `FAIL`, `SKIP`, or `—` (untested).
-- One `STARTUP_RESULT=pass|warn|fail` line from step 3's startup sanity, measured on this build; a `=fail` refuses completion.
-- One `LAYOUT_RESULT <route>=pass|fail|error — <verdict line>` per route step 3c audited, measured on the build in the `TREE` stamp; replace them on every run, never carry one from another build. A `=fail` line refuses completion (step 3c).
-- **An untested Chrome-Assisted row's Notes must be one of five things, or the gate counts the criterion as never run** (`CHROME_EXCUSED`, LVI-030/033): the `ERROR …` line a headless script printed, citing its saved `headless/c<N>.json`; a headless reading that disagrees with a prior one (row 5 — the gate looks for the word `disagreement`, or `headless PASS|FAIL` with `prior`); a headless run you could not judge, as `headless screenshot <widths>: ambiguous — <what>` (the gate looks for `ambiguous` with `headless` or `screenshot`); `needs: oauth|device|extension|profile — <why>` for the four things Playwright cannot be; or `needs: data — <what is missing, and why you cannot make it>` when the criterion needs records the dev environment does not hold and nothing in the plan, a seeder, the UI or the project's own docs lets you create them (a client's LVI-047: a labels page over an empty database). Data you could make by clicking through the app is not missing — make it. Before writing `needs: data`, read `$TEST_ACCOUNT` in full and grep the project's `docs/` for the state you need (`grep -ril 'dev-login\|seed\|fixture\|test account' docs/`): a documented dev sign-in that creates an account already in that state — a two-factor or enrolment outcome on a throwaway address — is a recipe, not missing data. A client's LVI-054 sent two criteria as `needs: data` whose state the project's `docs/dev-login.md` created in one sign-in. "Needs browser mode", "requires user interaction" or "needs eyes" describe a criterion you did not try — hover, Tab order, iframes, shadow DOM, file downloads, file uploads, the clipboard, a network throttle, a blocked or delayed request, a restart with a setting changed and a request count are all scriptable, and a `needs:` note naming a download, an upload or the clipboard is counted as an excuse (LVI-036).
-- **Every row you leave at `—` starts its Notes with `reason: <category>`**, one of four, so the operator can count why plans reach a person (a client's LVI-058; `lv-handoff-report.sh`, and the `handoffs (30d)` line in `/lv-tray`): `unreached-state` — the run could not get the page into the criterion's state (a selector that never appeared, a state no step reached, `needs: data`); `needs-human` — an ambiguous capture, an `eyes:` judgement, or `needs: oauth|device|extension|profile`; `setup-failed` — the environment failed, not the criterion (no browser, the app down, a sign-in that failed or was rate-limited, a timeout outside the page); `disputed-fail` — your reading disagrees with a prior recorded result. The rest of the note is unchanged: the `reason:` tag is the category, never the evidence. `lv-manual-gate.sh` reports them as `HANDOFF_REASONS`, and reads an untagged row's category from its other words.
-- **Every row you write ends its Notes with `levain: <version>`** — the harness version you ran under, `cat ../../.claude/workflow-version`. Rows you carry forward unretested keep the stamp they had (or none). The evidence rule below is enforced by version, so the stamp is how a row says which rule it was written under (a client's LVI-087).
-- **An `ERROR` row cites its evidence**: the saved check, as `headless/c<N>.json: <the ERROR line it printed>`, or a `needs: oauth|device|extension|profile` or `eyes:` tag. From 16.70.0 a stamped row without one keeps the plan in `testing` — step 3c, *Only a script writes `ERROR`* (a client's LVI-087). Rows written before that are reported only: quote `$EVIDENCE_NOTE` in your report when it is set. Every row ends `levain: <version>` as above, so the gate knows which rule a row was written under.
-- **Unattended, write `PASS` on a `#### Manual` eyes criterion only from a headless run or screenshot you captured on this build, with Notes saying which, and never change a result you did not produce this run.** A human's FAIL, or any prior reading, that your run contradicts is a disagreement (row 5), not something to overwrite. The gate counts an unattended worker's Manual PASS only from the committed file, which is why step 6 commits before it asks (LVI-033, LVI-002).
-- **Notes is where an untested (`—`) row's reason ends up at exit.** Held in session memory like every other result until then (see above), but write it here rather than dropping it: the auto-test agent's outcome (`EXISTS`/`PASS` name, or a `FAIL` reason) and step 3c's headless-eval outcome (why it couldn't run, or what it disagreed with) both belong in this column. A reason that never reaches the file does not survive a compaction or a different session resuming the plan — this file is the only thing either reads (WFI-070's own lesson, applied to the reason column, not just the verdict column).
-- Only the most recent result per criterion is stored — overwrite on retest.
-- **The Criterion column is matched against `plan.md` by the gate script**, so copy the criterion text rather than summarizing it. Matching survives a dropped route prefix or a trimmed trailing clause; a criterion rewritten in your own words matches nothing, and the gate counts it open and stops for a human who has already judged it.
-- "Last failure" line records the resume point for the next session.
-- **Start from the file that is already there, and never write `—` over a result you did not retest.** This file is the only record that a criterion was ever executed; a session that regenerates it from scratch erases whatever an earlier session — or a human sitting at the app right now — established. client-a lost a completed 15/15 run to a rewrite exactly like that (WFI-070). Carry forward every row you did not test yourself, build identifier included.
-
-**On findings (failure exit):** write test-progress.md with current state. Include in the findings commit:
-```bash
-git add plans/PLN-NNN-<slug>/findings.md plans/PLN-NNN-<slug>/test-progress.md plans/PLN-NNN-<slug>/headless
-# If the auto-test agent logged any outcomes this session:
-git add plans/auto-test-log.md
-```
-Do **not** add `plans/deferred-criteria.md` here: `lv-defer-criterion.sh` commits that file itself, together with the `plan.md` checkoff that belongs with it, and a pathspec of yours can only pick up one of the two halves (WFI-144).
-
-**On complete (all pass on current build):** delete the progress file as part of cleanup:
-```bash
-rm -f plans/PLN-NNN-<slug>/test-progress.md
-git add plans/PLN-NNN-<slug>/test-progress.md
-# If the auto-test agent logged any outcomes this session:
-git add plans/auto-test-log.md
-```
-Again, no `plans/deferred-criteria.md` — its writer commits it.
-(Include in the final completion commit.)
-
-**On early abort** (the run is interrupted): save progress like findings exit so the next session can resume. If no criteria were tested this session, do not overwrite the file.
-
-### Scope reduction
-
-**`/lv-test` never reduces scope.** Only a human may, by saying so, and that happens in `/lv-accept` — which files the edge case as a bug and ticks the criterion, so the record says who scoped it out and why. A criterion that has failed across several fix cycles is a failure, not grounds to ship: take the findings exit. You are a haiku model holding `gh pr merge` over `release`, and every guard in `/lv-deploy` rests on `release` containing only validated work.
-
----
-
-### Deferring a criterion
-
-Never write `plans/deferred-criteria.md` by hand — one script owns it, so IDs stay unique and `/lv-spec` step 1a can read it back:
-
-```bash
-../../scripts/lv-exec.sh lv-defer-criterion.sh PLN-NNN <tag> - [--prereq <plan-id|first-real-use|next-cycle|date>] [--note '<what is not built yet>'] <<'CRIT'
-<criterion text, copied verbatim from plan.md>
-CRIT
-```
-
-**Pass the criterion on stdin with `-`, exactly as above. Never inside double quotes.** Plan criteria contain backticked commands — that is normal, and it is why this matters: in a double-quoted argument the shell **runs** those commands before this script sees anything, and substitutes the output into the row. client-a's WFI-194 is that: an unattended tester deferring a PLN-179 criterion executed a real `drive-sync` pull against a mounted physical volume as a side effect of recording a deferral, and DC-119 was written holding 2.5KB of rsync output with the backticked paths blanked out. **Any command a planner puts in backticks inside a criterion runs, unreviewed, with your privileges.** The heredoc is quoted (`<<'CRIT'`) so nothing in it expands. Single quotes are the minimum acceptable alternative; the script refuses text that arrives multi-line or over 500 characters, which is what a substituted criterion looks like.
-
-| Tag | Use when |
-|-|-|
-| `external` | The criterion is tagged `(external)` — needs a real third-party system, real credentials, or a physical act |
-| `soak` | The criterion is tagged `(soak)` — needs real elapsed calendar time |
-| `unbuilt` | `/lv-accept` only: the human skipped it because the prerequisite feature does not exist yet. Ask "Is this related to a specific plan? (e.g. PLN-022, or leave blank)" and pass it as `--prereq`; put what they said is missing in `--note` |
-
-`external` and `soak` criteria are deferred **automatically at exit** (see [Manual criterion dispositions](#manual-criterion-dispositions)) — nobody walks a human through them. The `unbuilt` path is the one that needs a human's confirmation first, which is why only `/lv-accept` takes it.
-
-**The script commits what it wrote, both sides — do not name either path in a commit of your own.** A deferral is one state change with two halves: the DC row, and the `[x] … — deferred as DC-NNN` checkoff in `plan.md`. It used to write both and commit neither, and the exit pathspec below names `deferred-criteria.md` and never the plan's own `plan.md`, so across one 16-plan sweep six checkoffs stayed uncommitted on plans that had already reached `complete` — read from git those plans show the criterion as `[ ]`, which is the "silently dropped" reading the checkoff exists to remove (WFI-144).
-
-### Closing a deferred criterion out
-
-A DC row is `open` until one of two things ends it. Both are one call, and both commit the file themselves:
-
-```bash
-../../scripts/lv-exec.sh lv-defer-criterion.sh --consume DC-NNN PLN-NNN            # a later plan adopted it
-../../scripts/lv-exec.sh lv-defer-criterion.sh --satisfy DC-NNN --evidence "<proof>"  # the real use happened
-```
-
-**A criterion's wording is not final either.** When you learn something the row
-should have said — a precondition, a qualification, a criterion that turns out
-to be incomplete — amend it. Do not fold it into `--evidence`, which files the
-words under the outcome where someone who has not yet run the criterion never
-sees them, and do not satisfy-and-re-defer, which breaks every reference to the
-old ID (WFI-158):
-
-```bash
-../../scripts/lv-exec.sh lv-defer-criterion.sh --amend DC-NNN --criterion - <<'CRIT'
-<corrected text>
-CRIT
-```
-
-`--prereq` and `--note` amend the same way. The ID and the status are kept. `--criterion` carries criterion text, so it takes `-`-on-stdin for the same reason the add form does — see the warning above.
-
-**`--satisfy` is the ordinary ending for an `external` criterion.** External means *satisfiable only at first real use*, so most of them come true when that use happens, with no plan involved — a deploy runs green, the third-party account is finally provisioned, someone plugs the device in. Say so, with the evidence: a run URL, a date, a commit, what was observed.
-
-Do not reach for `--consume` to clear a row that was simply satisfied. `consumed by PLN-NNN` means that plan owes the check, so pointing it at a completed plan records future work nobody will do. client-a's DC-040 was satisfied by a green production run and had no verb for it, which is how all 40 of that project's DC rows stayed `open` including the ones long since true (WFI-148).
-
-### Manual criterion dispositions
-
-Every `#### Manual` criterion in a schema v6 plan carries a tag saying why a machine cannot check it. The tag decides what a **failure** costs — they are not all merge-blocking, and treating them as if they were is what put *"the board is usable one-handed on a phone"* and *"a `change.package` is refused on both ends"* on the same footing.
-
-| Tag | On PASS | On FAIL |
-|-|-|-|
-| `(eyes:blocking)` | Record the PASS in `test-progress.md` | Write a finding, route the plan back as normal — current behavior |
-| `(eyes:cosmetic)` | Record the PASS in `test-progress.md` | **File a bug, tick the box in `plan.md`, let the plan complete** |
-| `(external)` | — | — |
-| `(soak)` | — | — |
-
-**On PASS you record; you do not tick.** This column used to read *"Check it off"*, which contradicts [Saving test progress](#saving-test-progress) — *"a `#### Manual` criterion you judged and passed this session stays unchecked in `plan.md` … you only ever tick a box on a deferral or a cosmetic failure"* — flatly, with no stated precedence, and `lv-manual-lint.sh` exits 0 either way so nothing disambiguated it (client-b WFI-032). **The absolute statement wins, and it is the one the machinery is built on:** `lv-manual-gate.sh` decides whether to stop for a human by subtracting the criteria recorded PASS in `test-progress.md` against the build in the worktree, and an empty checkbox is what makes that subtraction the only signal (WFI-013). Tick on PASS and the record the gate reads is the one you skipped writing.
-
-Ticking on a **cosmetic failure** is not an exception to that — it is the opposite move for the opposite reason. There is no PASS to record, and the box is what tells `lv-registry-update.sh`'s `testing → complete` guard the criterion is settled. A deferral works the same way.
-
-**Cosmetic failures fail soft.** When an `eyes:cosmetic` criterion fails, do not write a finding and do not block the plan. Instead file it as a normal bug and move on:
-
-```bash
-eval "$(../../scripts/lv-exec.sh lv-bug-new.sh "<what you saw>" \
-  --severity Low --source agent:lv-test \
-  --description "<what the criterion asked for and what rendered instead>" \
-  --links "cosmetic criterion from PLN-NNN")"
-# → $BUG_ID, $BUG_DIR. It allocates through the counter and commits.
-```
-
-Then check the criterion off in `test-progress.md` with `— COSMETIC (filed $BUG_ID)`. A papercut that should be fixed next week does not hold a merge.
-
-**`external` and `soak` never gate and never fail.** They cannot be satisfied at gate time by anyone, so gating on them buys nothing and costs a stop. At exit, defer each one and check it off:
-
-```bash
-../../scripts/lv-exec.sh lv-defer-criterion.sh PLN-NNN external "<criterion text>"
-../../scripts/lv-exec.sh lv-defer-criterion.sh PLN-NNN soak "<criterion text>"
-```
-
-The criterion travels to whichever future plan touches that surface — which is exactly what `/lv-spec` step 1a exists to consume.
-
-Pre-v6 plans have untagged manual criteria. Treat every one of them as `eyes:blocking` — the v5 meaning.
-
----
+Deferring `(external)`/`(soak)` (step 5), closing a deferred criterion out, scope reduction and every `#### Manual` disposition (a cosmetic failure files a bug and ticks the box; a human's scope-out) are in [reference/dispositions.md](reference/dispositions.md). **Read the section before you use it.** Never put criterion text in double quotes (WFI-194); only `lv-defer-criterion.sh` writes a deferral, and it refuses every `eyes:*` tag.
 
 ## Exit (complex)
 
-### If all pass
-
-All steps below run from the **worktree** (`feature-branches/PLN-NNN-<slug>/`) unless noted.
-
-1. Push feature branch and create PR to release:
-   ```bash
-   CURRENT_BRANCH=$(git branch --show-current)
-   PLAN_NAME=$(echo "$CURRENT_BRANCH" | sed 's|feature/||')
-   PLAN_GOAL=$(grep -A 1 "^## Goal" ../../plans/$PLAN_NAME/plan.md | tail -1)
-   ```
-   **Commit any dirty files before merging** (workflow infra may have been updated by deploy):
-   ```bash
-   git add -A -- ':(exclude)plans/' ':(exclude)bugs/' ':(exclude)briefs/' 2>/dev/null; git diff --cached --quiet || git commit -m "test($PLAN_NAME): wip before release merge"
-   ```
-   **Merge release into feature branch** to ensure it's up-to-date (auto-resolves `.plan-ref` and `plans/` conflicts):
-   ```bash
-   ../../scripts/lv-exec.sh lv-merge-release.sh
-   ```
-   If this fails with non-trivial conflicts, route back to builder (same as merge-blocked path below).
-
-   **Post-merge validation** — catch semantically broken merges that git auto-resolved without conflict markers. **This runs the full suite by default, not a build.** Do not type a test command here; run the script:
-   ```bash
-   ../../scripts/lv-exec.sh lv-post-merge-check.sh --label "post-merge-$PLAN_NAME"
-   ```
-   It reads `postMergeCheck:` from `levain.yml` — `full` (default: `build_command` then `test_command`, whole and unfiltered) or `build` (build only, the pre-9.8 behavior). Under `testMode: relaxed` it is always `build`. A build-only check runs inline even with `--detach` and prints no `SUITE_HANDLE=`: its exit code is the verdict, with nothing to wait for. **Exit 0 good, 1 the merged tree is broken, 2 nothing is configured to check it with** — 2 is a gap to report, never a pass.
-
-   **When `origin/release` had nothing new, the merge leaves the tree verify already measured**, and the check answers from that receipt in seconds — `SUITE_RESULT=pass (reused …)` (LVI-035). Any change the merge brought in runs the suite for real; that is the case this check exists for.
-
-   **The suite may outlast a foreground Bash call** (the cap is 10 minutes). Detach and wait in slices, exactly as `/lv-release` step 7 does — never `run_in_background`:
-   ```bash
-   ../../scripts/lv-exec.sh lv-post-merge-check.sh --label "post-merge-$PLAN_NAME" --detach   # prints SUITE_HANDLE=
-   ../../scripts/lv-exec.sh lv-suite-wait.sh <SUITE_HANDLE>                                   # 0 pass, 1 fail, 3 still running
-   ```
-   On `3`, call it again with the same handle, as many times as it takes.
-
-   **Why the suite and not just a build.** The tree this creates is the tree that reaches `release` sixty seconds later, and the only other thing that ever runs a suite on it is `/lv-deploy` — after the plan is complete, its worktree destroyed, and a human already asked to approve the promotion. client-a, 2026-09-18: PLN-283 and PLN-284 were each green alone and together broke one CLI test (`CaptureTimingTests.SendNote_WithATicket…` — PLN-283 moved what the ticket folder holds, PLN-284's path asserted the old shape). Both compiled, so the build check passed both. Three deploys found it, one 20-minute suite each, and DEPLOY parked `stuck` with fifteen completed plans behind it. A semantic merge break is what the merging side is best placed to fix and worst placed to notice.
-
-   On failure (exit 1):
-   ```bash
-     echo "POST-MERGE CHECK FAILED after merging release. The merge combined incompatible code."
-     echo "Routing back to builder to resolve."
-   ```
-   - Write findings to `plans/$PLAN_NAME/findings.md`, **quoting `SUITE_RESULT=` and the failing test name verbatim** — the builder's whole starting point is which assertion broke:
-     ```markdown
-     ## Broken After Release Merge — YYYY-MM-DD
-     
-     - [ ] **Behavior**: <build failed | suite failed: N of M, `<failing test>`> after merging origin/release into the feature branch. Git auto-resolved the merge without conflict markers; the result is broken anyway. Review the merge commit and fix it here — this must not reach release.
-     ```
-   - Route back to active:
-     ```bash
-     scripts/lv-exec.sh lv-registry-update.sh $PLAN_NAME testing active --commit "test($PLAN_NAME): broken after release merge — back to builder" --add plans/$PLAN_NAME/findings.md
-     ```
-   - Destroy container: `../../scripts/lv-exec.sh lv-docker-down.sh $PLAN_NAME`
-   - Display: "Post-merge check failed after merging release. Routed back to builder (testing → active). Findings written."
-   - **Stop here — do not continue with remaining steps.** Nothing below this point may run: the push and the PR merge are what put the broken tree on `release`.
-
-   **A red post-merge check has no ship-anyway exit, and no wait-for-it exit either.** Nothing in this skill accepts named failing tests, and nothing parks a plan until another one merges, so never offer "ship accepting the N failures" or "hold in testing until PLN-NNN lands" as a gate option or a `--recommend` — the answer cannot be carried out, the next tester fails the same way and asks again (a client's LVI-045), and a hold just re-dispatches you until the stuck breaker trips (a client's LVI-043). Route to the builder as above, every time.
-
-   **When the failing tests are ones another in-flight plan fixes**, say so in the finding: name that plan and its branch, and tell the builder to merge it into this branch (`git merge origin/<its-branch>`) and re-run. Two plans each red only on what the other fixes otherwise wait on each other forever; merging one into the other is what broke the cycle by hand (a client's LVI-044: PLN-110 and PLN-112, 842/842 green once combined). Find the owner with `grep -l '<failing test or file>' ../../plans/*/plan.md` and the registry's `active`/`verify`/`testing` rows.
-
-   Push to remote. **Wrap every call that talks to GitHub in `lv-retry.sh`** — it retries only transient failures (timeouts, 5xx, resets, rate limits) and returns a real refusal immediately:
-   ```bash
-   ../../scripts/lv-exec.sh lv-retry.sh --tempfail --label "git push" -- git push -u origin "$CURRENT_BRANCH"
-   ```
-   **Exit 75 means GitHub was still down after every retry — not a question for a person** (coordinator WFI-006). Leave the plan in `testing`, open no gate, and stop: `scripts/lv-exec.sh lv-unclaim.sh $PLAN_NAME`, then exit 0. The next sweep re-dispatches the tester, which is the retry; a plan relaunched too many times without progress still reaches the loop breaker's `stuck` gate, so a long outage does get to a human. Attended, say that GitHub is still failing and to re-run `/lv-test` later.
-
-   **Any other non-zero exit is a refusal** (a protected branch, a rejected non-fast-forward, a permission denial). Display the error and **stop** — ask the user to resolve manually. Under `LV_UNATTENDED=1` this is a **[GATE]** — open gate `merge-failed` with the error verbatim as the question, then exit 0.
-
-   client-a's PLN-157 (WFI-186) finished 1734 of 1734 tests green and then lost its exit path to GitHub: `git push` timed out after 2m, `gh` answered HTTP 503, the release fetch timed out. Each of those parked the plan on a gate whose only correct answer was "try again" — a person doing a computer's retry. **A weather report about github.com is not a fact about the plan.** What must NOT be retried is the other half: a protected branch, a rejected non-fast-forward, a permission denial. Those are answers, and `lv-retry.sh` passes them straight back so the gate question still describes what actually happened.
-   Then check whether this branch is **already on release**, before creating a PR:
-   ```bash
-   RELEASE_REF=origin/release
-   git rev-parse --verify --quiet "$RELEASE_REF" >/dev/null || RELEASE_REF=release
-   if ! git rev-parse --verify --quiet "$RELEASE_REF" >/dev/null; then
-     echo "ERROR: neither origin/release nor release resolves — cannot tell whether $CURRENT_BRANCH is merged."
-     echo "Stopping. Do NOT continue: the steps below would complete a plan whose work is nowhere."
-     exit 1
-   fi
-   if ! git merge-base --is-ancestor "$CURRENT_BRANCH" "$RELEASE_REF"; then
-   ```
-
-   **Ask "is it merged?", never "is the log empty?".** This was `git log release.."$CURRENT_BRANCH"`, and in a project whose checkout has never had a local `release` branch that ref does not resolve: `git log` fails, prints nothing to stdout, and the emptiness reads identically to "no new commits". client-a's WFI-165 took the `else` below — *"branch already merged or fast-forward"* — for `feature/PLN-103-…`, which was merged nowhere at all. No PR was opened, the plan reached `complete`, its bug was closed, and a full release/deploy cycle shipped to production green on 1490 tests without the fix the plan and the bug both claimed. It surfaced only because a human spot-checked `main` by hand.
-
-   `merge-base --is-ancestor` cannot fail that way: a broken ref makes it exit non-zero, which routes to the PR — the safe direction. `lv-registry-update.sh` refuses `testing → complete` for an unmerged branch as the backstop, so this now stops at a refused transition rather than a green deploy.
-   Create PR (skip if one already exists for this branch):
-   ```bash
-     OPEN_PR=$(gh pr list --head "$CURRENT_BRANCH" --state open \
-                 --json url -q '.[0].url' 2>/dev/null || echo "")
-     # Claim a human test only when one happened: a row a human recorded in
-     # /lv-accept. An unattended pass, or criteria sent to the post-ship
-     # checklist, had none (WFI-229; a client's LVI-051 had to reword this by hand).
-     # /lv-accept writes two spellings, `human (/lv-accept)` for a walked row and
-     # `human: [all] (/lv-accept)` for [all]; match both, never one literal
-     # (a client's LVI-009/LVI-010 read a human-accepted build as untested).
-     if grep -qE 'human[^|]*\(/lv-accept' "../../plans/$PLAN_NAME/test-progress.md" 2>/dev/null; then
-       TEST_LINE="All acceptance criteria passed — automated, and by a human where one was needed"
-     else
-       TEST_LINE="All automated acceptance criteria passed. No human tested this build; any eyes criteria are on the plan's post-ship checklist"
-     fi
-     if [ -z "$OPEN_PR" ]; then
-       ../../scripts/lv-exec.sh lv-retry.sh --label "gh pr create" -- gh pr create \
-         --base release \
-         --head "$CURRENT_BRANCH" \
-         --title "feat: $PLAN_NAME" \
-         --body "## Feature
-   $PLAN_GOAL
-   
-   ## Test Results
-   $TEST_LINE
-   
-   **Plan:** plans/$PLAN_NAME/
-   
-   Ready for staging validation."
-       OPEN_PR=$(gh pr list --head "$CURRENT_BRANCH" --state open \
-                   --json url -q '.[0].url')
-     fi
-   ```
-   **"A PR exists" is not the test — "an OPEN PR exists" is.** `gh pr view <branch>` answers with that branch's most recent PR *in any state*, so a branch whose earlier PR was **merged** and which has since gained more commits reads as "already has a PR". client-d WFI-022: PR #17 was merged before Amendment A1 was written, the branch carried 9 further commits and was not an ancestor of `origin/release`, and following this step literally skipped `gh pr create` and then ran `gh pr merge` against an already-merged PR — which fails, and routes a **passing** plan back to the builder. `gh pr list --state open` returns `[]` there, which is the truth. Merge by URL, too: a bare `gh pr merge` re-resolves the branch through the same `gh pr view` semantics and lands back on the merged one.
-   **Merge the PR.** Exit 75 is GitHub still down, the same as the push above: `scripts/lv-exec.sh lv-unclaim.sh $PLAN_NAME`, exit 0, and let the next sweep retry — routing a passing plan back to its builder over a 503 costs a whole build cycle (coordinator WFI-006). Any other failure (conflicts, branch protection, required checks) **stops and routes to builder:**
-   ```bash
-     ../../scripts/lv-exec.sh lv-retry.sh --tempfail --label "gh pr merge" -- gh pr merge "$OPEN_PR" --merge 2>/tmp/wf-pr-merge-err
-     MERGE_RC=$?
-     if [ "$MERGE_RC" -eq 75 ]; then
-       echo "GitHub still failing after retries — leaving $PLAN_NAME in testing for the next sweep."
-       # unclaim and exit 0: no gate, no route back (coordinator WFI-006)
-     elif [ "$MERGE_RC" -ne 0 ]; then
-       PR_URL="$OPEN_PR"
-       echo "MERGE FAILED: PR $PR_URL — see error above."
-       echo "Routing back to builder."
-   ```
-   - Destroy container: `../../scripts/lv-exec.sh lv-docker-down.sh $PLAN_NAME`
-   - Switch to project root
-   - Write findings to `plans/$PLAN_NAME/findings.md`:
-     ```markdown
-     ## Merge Blocked — YYYY-MM-DD
-     
-     - [ ] **Merge blocked**: PR cannot merge into release. Likely cause: merge conflicts. Rebase feature branch onto release, resolve conflicts, then re-trigger verify.
-     ```
-   - Route back to active:
-     ```bash
-     scripts/lv-exec.sh lv-registry-update.sh $PLAN_NAME testing active --commit "test($PLAN_NAME): merge blocked — back to builder" --add plans/$PLAN_NAME/findings.md
-     ```
-   - Display: "PR merge failed. Routed back to builder (testing → active). Findings written."
-   - **Stop here — do not continue with remaining steps.**
-
-   ```bash
-     fi
-   else
-     echo "$CURRENT_BRANCH is already an ancestor of $RELEASE_REF — skipping PR"
-   fi
-   ```
-2. Destroy container:
-   ```bash
-   ../../scripts/lv-exec.sh lv-docker-down.sh $PLAN_NAME
-   ```
-
-Steps below run from **project root** — use absolute path `cd /absolute/path/to/project`:
-
-3. Switch to develop and merge feature branch:
-   ```bash
-   cd /absolute/path/to/project
-   git checkout develop
-   scripts/lv-exec.sh lv-infra-reset.sh
-   scripts/lv-exec.sh lv-stash.sh push merge
-   ```
-   **Use `lv-stash.sh`, never a bare `git stash` / `git stash pop`.** On a clean
-   tree `git stash` saves nothing and still exits 0, so a positional `pop`
-   restores the previous session's entry instead — an interrupted lv-test run
-   leaves exactly that, and the step below then commits whatever it restored.
-   `lv-stash.sh` pops the commit *this* run recorded or nothing at all.
-   ```bash
-   if ! git merge "$CURRENT_BRANCH" --no-edit; then
-     git merge --abort
-     scripts/lv-exec.sh lv-stash.sh pop merge
-     echo "ERROR: Feature branch has conflicts with develop. Routing back to builder."
-   ```
-   - Write findings to `plans/$PLAN_NAME/findings.md` about the develop merge conflict
-   - Route back: `scripts/lv-exec.sh lv-registry-update.sh $PLAN_NAME testing active --commit "test($PLAN_NAME): develop merge conflict — back to builder" --add plans/$PLAN_NAME/findings.md`
-   - Display: "Develop merge conflict. PR was merged to release but develop merge failed. Routed back to builder."
-   - **Stop here.**
-
-   On success:
-   ```bash
-   fi
-   eval "$(scripts/lv-exec.sh lv-stash.sh pop merge)"
-   # Auto-resolve infra conflicts from the restore (infra files always match develop)
-   scripts/lv-exec.sh lv-infra-reset.sh
-   # Commit YOUR OWN plan folder, if the restore brought it back dirty.
-   # Guarded on LV_RESTORED: with an unconditional pop this committed whatever a
-   # previous session had left in the stack, which is how a superseded workflow
-   # deploy nearly got committed over a current one (WFI-036).
-   if [ "${LV_RESTORED:-false}" = "true" ]; then
-     scripts/lv-exec.sh lv-commit.sh "test(PLN-NNN-<slug>): pending plan changes restored after merge" \
-       --add plans/PLN-NNN-<slug>/
-   fi
-   ```
-
-   **Scoped to your plan's folder, never to `plans/`.** The stash took the whole
-   shared working tree, so what the pop restores includes every *other* live
-   worker's in-flight files; a `plans/`-wide add then commits them under this
-   plan's message. client-a saw it twice inside four minutes: one commit
-   carried a live lv-spec worker's 207-line PLN-030 amendment plus PLN-010 and
-   PLN-012 edits belonging to two more sessions, filed as "plans: commit pending
-   changes (restored from stash)" (WFI-109, WFI-110). Nothing was lost and
-   nothing was findable. Anything the pop restored that is not yours is restored
-   *for its owner* — leave it dirty; that is where they left it.
-4. Move the plan out of `testing` **first**, then drop the guards:
-   ```bash
-   scripts/lv-exec.sh lv-registry-update.sh PLN-NNN testing complete - \
-     --commit "test(PLN-NNN-<slug>): human test passed — complete"
-   scripts/lv-exec.sh lv-gate-close.sh PLN-NNN "manual test passed" --only manual-test
-   scripts/lv-exec.sh lv-unclaim.sh PLN-NNN-<slug>
-   ```
-
-   **If `lv-registry-update.sh` exits non-zero here, stop — do not run the two lines
-   below it.** They are the guards, and dropping them on a plan the registry still
-   reads as `testing` is the race `docs/guard-ordering.md` exists to prevent. A
-   refusal naming an OPEN gate means a question is still waiting on a human
-   (LVI-008; unattended that includes `manual-test`, LVI-009): unattended, unclaim and exit 0 — the gate holds
-   dispatch; attended, put its question to the human and close it with their answer
-   via `lv-gate-close.sh PLN-NNN "<answer>" --only <gate>`, then retry. Otherwise the
-   refusal you will see here is the `eyes:blocking` completion guard: a Manual
-   criterion has no PASS, no deferral and no answered gate, and by this point the
-   PR is already merged to `release`, so the work is shipped and only the bookkeeping
-   is wrong. Resolve what it names — `lv-manual-lint.sh PLN-NNN --open` lists the open
-   criteria and, where `test-progress.md` holds a row that nearly matches one, says
-   so. The bare `lv-manual-lint.sh PLN-NNN` grades criterion *wording* and exits 0
-   with a criterion still open, which is a contradiction that has cost a diagnosis
-   (client-b WFI-033) — **the most likely cause of this refusal is a
-   `test-progress.md` Criterion column holding a paraphrase rather than `plan.md`'s
-   exact text.** Then re-run this step. If you cannot resolve it, **[GATE]**
-   `needs-input` naming the refusal verbatim and exit still holding the claim; a
-   claimed plan a human is brought to beats an unguarded one in a state nobody owns.
-
-   **Say what actually happened in that message.** "human test passed" is the
-   attended wording and it is a claim about a person. An unattended run that
-   reached `complete` because every Manual criterion was legitimately deferred
-   did not have a human test — PLN-191 went `testing → complete` in three
-   minutes with `GATES: 0`, deferred four `(external)` criteria, and then
-   committed a human acceptance test that never occurred, on a plan whose own
-   design rationale was "attended, no bypass" (WFI-229). The deferral path
-   itself is sanctioned; asserting a test into git history is not. In both
-   modes, use the wording that matches the route taken:
-
-   | What happened | Commit message |
-   |-|-|
-   | A human accepted criteria in `/lv-accept` (rows whose Notes carry `human (/lv-accept)` or `human: [all] (/lv-accept)`) | `test(PLN-NNN-<slug>): accepted by a human, automated half passed — complete` |
-   | Every Manual criterion deferred `(external)` / `(soak)` | `test(PLN-NNN-<slug>): criteria automated or deferred, no human test — complete` |
-   | Automated + Chrome-assisted only, no Manual criteria at all | `test(PLN-NNN-<slug>): automated criteria passed, none required a human — complete` |
-
-   Whichever line you write, the plan's `## Steps`-level record of *which*
-   criteria ran, deferred or were skipped goes into `progress.md` before step 7
-   deletes `test-progress.md`. A completed plan with no such record leaves the
-   next reader unable to tell an automated pass from an unworked one.
-   The `lv-gate-close.sh` line is normally a no-op: a plan that went through `accept:manual` had its gate closed by `/lv-accept` on the hand-back. It stays because a pre-split plan can still reach here with one open, and it is safe to run when no gate is open.
-
-   **The order of these three lines is the contract — see [Order of exit](#order-of-exit).**
-5. Close linked bugs (if plan Goal has `**Bug:** BUG-NNN`):
-   ```bash
-   scripts/lv-exec.sh lv-bug-close.sh BUG-NNN PLN-NNN-<slug>
-   ```
-   It commits the rename itself, both sides. Do not add the bug folder to any commit of your own — the destination path alone leaves the deletion staged for whoever commits next, which is how six bugs ended up tracked at `triaged/` **and** `closed/` in the same HEAD (WFI-136).
-6. Clean up feature branch and worktree:
-
-   **Nothing of yours may still be running in that directory.** Removing a
-   worktree out from under a live test runner does not stop the runner — it
-   keeps going against a path that no longer exists, and every remaining test
-   fails on `DirectoryNotFoundException`. PLN-260 produced 446 such failures
-   from a plan that had already reached `complete`, and the wreckage reads
-   exactly like a broken implementation (WFI-239). The runner was backgrounded,
-   which unattended rule 2 already forbids; this check is the second line of
-   defence, and it costs one command:
-   ```bash
-   pgrep -fl "feature-branches/PLN-NNN-<slug>" || true
-   ```
-   Anything listed is yours to wait for or kill **before** the removal. If you
-   cannot account for a process, stop and report it rather than removing.
-
-   **Then carry out what git will not.** `--force` deletes untracked and
-   ignored files with the directory, and some projects keep real deliverables
-   out of git on purpose — generated renders, media, anything too large to
-   track. A project names those paths under `preserveIgnored:` in
-   `levain.yml`; this copies them to the develop root, and is a no-op when
-   nothing is named. PLN-027's 24 renders, the whole content of the gallery it
-   built, were deleted here at completion (WFI-023, WFI-024).
-   ```bash
-   scripts/lv-exec.sh lv-worktree-preserve.sh feature-branches/PLN-NNN-<slug>; echo "preserve exit=$?"
-   ```
-   Exit `0` — go on. Exit `2` — **do not remove the worktree**: the files it
-   names exist nowhere else, or a service the operator started from this
-   worktree is still running there (it names the service and pid). Report
-   them, leave the worktree and branch in place, and finish the rest of the
-   exit; the plan is still complete. Never stop the operator's service
-   yourself.
-
-   **And check for source files git never saw.** `lv-registry-update.sh`
-   refuses `active → verify` while one exists, but a fix cycle or a hand edit
-   can add one later. The worktree holds the only copy, and the branch you just
-   merged does not build without it (a client's BUG-065):
-   ```bash
-   scripts/lv-exec.sh lv-ignored-sources.sh PLN-NNN; echo "ignored exit=$?"
-   ```
-   Exit `1` — **do not remove the worktree or delete the branch.** File the
-   paths it lists as a bug, so a clean checkout builds again:
-   ```bash
-   scripts/lv-exec.sh lv-bug-new.sh "PLN-NNN sources are git-ignored — a clean checkout does not build" \
-     --source agent:lv-test \
-     --description "<the lines lv-ignored-sources.sh printed>; the copies are in feature-branches/PLN-NNN-<slug>, which was kept"
-   ```
-   Then finish the rest of the exit, and say in the summary that the worktree
-   was kept and why. A listed path the build or start command writes on every
-   run is not a lost source: file no bug for it, keep the worktree all the
-   same, and name it in the summary as one to declare under `levain.yml`
-   `ignoredSources.derived:` — a human's edit, never yours (a client's
-   LVI-057). Exit `0` or `3` — go on.
-   ```bash
-   git worktree remove feature-branches/PLN-NNN-<slug> --force 2>/dev/null || true
-   git branch -d "$CURRENT_BRANCH" 2>/dev/null || true
-   scripts/lv-exec.sh lv-docker-cleanup.sh --images || true
-   scripts/lv-exec.sh lv-worktree-reap.sh PLN-NNN || true
-   ```
-   `lv-worktree-reap.sh PLN-NNN` finishes what the two lines before it could not: a worktree the removal left behind, and nothing of any other plan's. It keeps, and says why, anything with uncommitted tracked changes, untracked files that are not gitignored, git-ignored sources, or a line in `.levain/worktree-keep.txt`, and never deletes an unmerged branch (a client's LVI-075). Its first run in a project only prints what it would remove.
-   The last line gives back the images this plan's compose project built (about 570 MB each), dangling images and surplus build cache. It touches nothing a container uses and nothing no plan built, and is silent with no Docker running; its exit never changes the outcome (a client's LVI-076).
-7. Clean up test progress and commit REGISTRY/bug changes:
-
-   **Write the summary into `progress.md` before deleting the file it came
-   from.** `test-progress.md` is working state and goes; the one-line-per-
-   criterion record of what ran, what deferred and why is the plan's evidence
-   that it was tested at all, and PLN-191 completed leaving none of it (WFI-229).
-   If the file is already gone, the `→ complete` transition took it: it moves
-   `test-progress.md` into `progress.md` under `## Test record` whenever it
-   completes a plan, so a plan completed any other way does not leave it
-   tracked (a client's LVI-043). Write the summary from that section.
-   Append a `## Testing — YYYY-MM-DD` section to `plans/PLN-NNN-<slug>/progress.md`
-   listing each criterion and its outcome (PASS / FAIL-then-fixed / deferred
-   `(external)` / deferred `(soak)`), then:
-   ```bash
-   rm -f plans/PLN-NNN-<slug>/test-progress.md
-   scripts/lv-exec.sh lv-commit.sh "test(PLN-NNN-<slug>): complete — merged to develop" --allow-empty \
-     --add plans/PLN-NNN-<slug>/test-progress.md plans/PLN-NNN-<slug>/headless plans/PLN-NNN-<slug>/progress.md plans/auto-test-log.md \
-     --branch develop
-   ```
-   **Never a bare `git add … ; git commit --allow-empty` here.** That was this
-   line until v6.3.1 and it is the widest index-sweep left in the pipeline: the
-   `git add` is atomic, so one absent path (`deferred-criteria.md` in a project
-   that has never deferred a criterion) staged nothing at all, and the bare
-   commit that followed took *the entire shared develop index* — every other
-   live worker's staged work, filed under this plan's completion message.
-   client-a saw one such commit carry an interactive session's unreviewed
-   test edits to develop (WFI-123) and another swallow a concurrent spec run's
-   reviewed `plan.md` (WFI-122). `lv-commit.sh` builds the commit from the
-   pathspec, skips paths that do not exist, and — as of v6.3.1 — refuses
-   outright if the checkout has been moved off develop under you.
-
-   No `bugs/` path belongs in this pathspec at all — step 5 already committed
-   the rename, both sides. Never `bugs/` wholesale either; that is as wide as
-   the index sweep this replaced. `plans/deferred-criteria.md` is gone from it
-   for the same reason: `lv-defer-criterion.sh` now commits that file together
-   with the `plan.md` checkoff that belongs to it, and this pathspec could only
-   ever carry one of the two (WFI-144).
-8. Display:
-   ```
-   Acceptance passed
-   PR created: [PR URL]  (or "No PR needed — already on release")
-   Feature merged to develop
-   Plan moved to complete
-   
-   Next: Run /lv-release to merge to staging, then /lv-deploy to promote to main.
-   ```
-   Then run `scripts/lv-exec.sh lv-check-reboot-flag.sh` and append any output to the message above.
-
-### If findings (failures)
-
-1. Write findings to `plans/PLN-NNN-<slug>/findings.md` on develop (from worktree, path is `../../plans/PLN-NNN-<slug>/findings.md`):
-   ```markdown
-   ## Acceptance — YYYY-MM-DD
-   
-   - [ ] **Behavior**: Button doesn't respond on mobile
-   - [ ] **Design**: Users expect different flow ← ESCALATED
-   ```
-2. Destroy container (from worktree):
-   ```bash
-   ../../scripts/lv-exec.sh lv-docker-down.sh $PLAN_NAME
-   ```
-
-Steps below run from **project root** — use absolute path `cd /absolute/path/to/project`:
-
-3. Switch to develop:
-   ```bash
-   cd /absolute/path/to/project
-   scripts/lv-exec.sh lv-infra-reset.sh
-   scripts/lv-exec.sh lv-stash.sh push checkout
-   git checkout develop
-   eval "$(scripts/lv-exec.sh lv-stash.sh pop checkout)"
-   # Auto-resolve infra conflicts from the restore (infra files always match develop)
-   scripts/lv-exec.sh lv-infra-reset.sh
-   # Same guard as the all-pass path, and the same scope: this plan's folder
-   # only. A `plans/`-wide add here commits other live workers' in-flight files
-   # under your message (WFI-109, WFI-110).
-   if [ "${LV_RESTORED:-false}" = "true" ]; then
-     scripts/lv-exec.sh lv-commit.sh "test(PLN-NNN-<slug>): pending plan changes restored after checkout" \
-       --add plans/PLN-NNN-<slug>/
-   fi
-   ```
-4. Determine the route, move the plan out of `testing` **first**, then drop the guards:
-   ```bash
-   route=$(scripts/lv-exec.sh lv-findings-route.sh plans/PLN-NNN-<slug>)
-   case "$route" in
-     escalated) MSG="test(PLN-NNN-<slug>): escalated findings — needs replanning" ;;
-     *)         MSG="test(PLN-NNN-<slug>): N findings from acceptance — routing to spec" ;;
-   esac
-   ```
-   **The target state is `draft` whatever `$route` says. `$route` picks the commit message and the display line, never the state.** `escalated` means the findings need design decisions; `active` means they are code fixes, and they still go to `draft` because Opus reviews every acceptance finding before the builder sees it. The router's word `active` is the name of the state verify sends a plan to, and that is exactly the trap: a client's tester read it as the transition and moved PLN-141 `testing → active`, past the planner (a client's LVI-062). `testing → active` belongs only to the post-merge-check, merge-blocked and develop-conflict paths of [If all pass](#if-all-pass), where the build itself is broken and no plan review is owed.
-   - **`escalated`**: display "N escalated findings require design decisions. Run /lv-spec."
-   - otherwise: display "N findings written. Run /lv-spec to review and route to builder."
-
-   ```bash
-   scripts/lv-exec.sh lv-registry-update.sh PLN-NNN testing draft \
-     --commit "$MSG" \
-     --add plans/PLN-NNN-<slug>/findings.md plans/PLN-NNN-<slug>/test-progress.md \
-           plans/auto-test-log.md
-   scripts/lv-exec.sh lv-gate-close.sh PLN-NNN "acceptance found N issue(s)" --only manual-test
-   scripts/lv-exec.sh lv-unclaim.sh PLN-NNN-<slug>
-   ```
-   Close the gate on this path too. A findings exit sends the plan to `draft`, and a `manual-test` gate left open there parks it in front of a planner who has nothing to answer.
-
-   **`--only manual-test` is not optional, on either exit path.** The only gate this skill opens is `manual-test`, and without the flag the script closes whatever is open — which on a busy plan is somebody else's question. client-b' PLN-010 had an unattended worker open a `needs-input` gate asking about a test account while an attended `/lv-test` held the claim; the tester's exit closed that gate and recorded "manual test found 1 issue(s)" as the answer to it (WFI-010). With the flag, a different gate open is exit 5 and nothing is touched: go answer it deliberately, then retry. No gate open at all is a silent no-op, as before.
-
-   **The order of these three lines is the contract — see [Order of exit](#order-of-exit).**
-
-### Order of exit
-
-Every exit path from this skill drops the plan's two dispatch guards — its gate and its claim. **The state transition is committed before either of them is released, and the claim is released last.**
-
-```
-lv-registry-update.sh …  ← the plan leaves `testing`, committed, in one locked step
-lv-gate-close.sh …       ← first guard down
-lv-unclaim.sh …          ← last guard down
-```
-
-The reverse order is a check-then-act race, and client-a ran it: an attended session closed PLN-006's `manual-test` gate at 15:32:33Z and committed `testing → draft` five seconds later. The daemon swept at 15:32:35Z — inside that window the plan was ungated, unclaimed and still reading `testing` — and spawned an unattended tester onto a plan that was already on its way back to the planner. That worker re-ran the whole e2e scope and opened a *fresh* `manual-test` gate on a plan that had sat in `draft` with five unaddressed findings for four minutes, which then blocked the plan from reaching `/lv-spec` at all (WFI-079).
-
-While the transition is uncommitted it does not exist to any other session; while the gate or claim is up, no worker can be dispatched regardless of what the registry says. Committing first means there is never an instant where the plan is both unguarded and stale.
-
-**One case needs the gate answered before the transition: the human's answer *is* the evidence.** It is rare since the accept split — a human's ruling on a criterion is normally made and recorded in `/lv-accept` (a scope-out ticks the box and files a bug) — but a pre-split plan, or an operator completing one by hand, can still reach it. `testing → complete` refuses while an `eyes:blocking` criterion is unchecked, has no PASS in `test-progress.md`, and its `manual-test` gate is unanswered. When the operator rules the plan complete *over* a FAIL — a spike whose failed criterion is the answer it was run to find — none of the first two can be written honestly; the gate's answer is the only record. Then, and only then, the order is:
-
-```
-(claim still held)
-lv-gate-close.sh PLN-NNN "<the operator's ruling, in their words>" --only manual-test
-lv-registry-update.sh PLN-NNN testing complete …
-lv-unclaim.sh PLN-NNN
-```
-
-The claim is what makes this safe: the race above needs the plan unguarded, and a held claim is a guard. Do not tick the criterion or write a PASS row to get past the refusal — that records a test result nobody saw — and do not reach for `LV_ALLOW_UNTESTED=1`, which leaves no answer behind at all. Never release the claim between the two steps (WFI-025).
-
-`lv-spawn.sh` re-reads the registry immediately before it launches and stands down on a state it cannot act on, so a worker is not dispatched into a window this small. That is a backstop, not the fix — it narrows the window to milliseconds rather than closing it.
-
-**After the guards are down, push develop.** Neither exit path above does otherwise — both routes commit locally and nothing pushes, and this is an unattended agent with no session boundary to force it. client-c's WFI-012: `origin/develop` sat 38 commits behind local develop across a session's worth of automated verify/test cycles. Best-effort, never a routing failure — the transition above already committed and is the outcome that matters:
-```bash
-scripts/lv-exec.sh lv-retry.sh --label "push develop" -- git push origin develop \
-  || echo "lv-test: push to origin/develop failed after retries — local commits are ahead; push by hand" >&2
-```
-
----
+**Read [reference/exits.md](reference/exits.md) before you take any exit.** It holds the all-pass exit (move out of `testing`, close linked bugs, PR, merge, the post-merge check, complete), the findings exit (write findings, route to `draft` for an opus review, or file a cosmetic bug), and the [order of exit](reference/exits.md#order-of-exit) every path follows: **the state transition is committed before the gate is closed, and the claim is released last**; then push develop. Never open `manual-test` on a refused transition, and never `git add -A`.
 
 ## Container cleanup
 
@@ -1286,16 +376,6 @@ If you hit an error and need to stop early, **destroy the container first** befo
 - **Do NOT** break testing context — write findings immediately, never tell the user to switch branches mid-test
 - Severity for acceptance findings is either `Behavior` (code fix) or `ESCALATED` (design) — never Critical. Both route to lv-spec (draft) for Opus review.
 - Only one testing worktree at a time
-
-## Notes
-
-| Range | Use |
-|-|-|
-| 8000-8099 | Static site, staging (8081) |
-| 8100+ | Feature branches (8100 + plan ID) |
-| 8080 | Default local dev |
-
-Project name: `{{project_slug}}-pln<id>` (e.g., `{{project_slug}}-pln004`)
 
 ## When the workflow misbehaves
 

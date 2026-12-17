@@ -107,6 +107,10 @@ registry_state() {
 
 # ═══════════════════════════════════════════════════════════════════════
 TEST_DIR=$(mktemp -d)
+# The whole lv-test skill: its core and the reference/ files it links (a
+# client's LVI-067). Content assertions read this, not SKILL.md alone.
+LVT_ALL="$TEST_DIR/lv-test-all.md"
+cat "$LIB_ROOT/skills/lv-test/SKILL.md" "$LIB_ROOT"/skills/lv-test/reference/*.md > "$LVT_ALL"
 # Suite slots are machine-wide (LVI-070); a test must never queue behind, or
 # hold up, a real suite on this machine. Nor may the daily tick prune its
 # Docker (LVI-076).
@@ -1221,7 +1225,7 @@ assert_eq "and is still in the stack" "1" \
 assert_eq "our stash is found after the stack shifts under it" "MINE" "$(cat "$STASH_DIR/a.txt")"
 
 assert_eq "lv-test no longer pops positionally" "false" \
-  "$(grep -q 'git stash pop 2>/dev/null' "$LIB_ROOT/skills/lv-test/SKILL.md" && echo true || echo false)"
+  "$(grep -q 'git stash pop 2>/dev/null' "$LVT_ALL" && echo true || echo false)"
 assert_eq "lv-chrome-test is retired, so no flow of its own is left to pop in" "false" \
   "$([ -e "$LIB_ROOT/skills/lv-chrome-test" ] && echo true || echo false)"
 
@@ -1241,7 +1245,7 @@ assert_eq "step 3c auto-checks Manual eyes criteria too" "true" \
 assert_eq "step 6 commits test-progress.md before asking the gate" "true" \
   "$(awk '/^6\. \*\*Collect the suite.*then write .test-progress.md./{f=1} f&&/lv-commit.sh/{c=1} f&&/lv-manual-gate.sh <PLN-ID>/{print (c?"true":"false"); exit}' "$LVT")"
 assert_eq "and the restored-changes commit is guarded on LV_RESTORED" "true" \
-  "$(grep -q 'LV_RESTORED:-false' "$LIB_ROOT/skills/lv-test/SKILL.md" && echo true || echo false)"
+  "$(grep -q 'LV_RESTORED:-false' "$LVT_ALL" && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "MTP projects get a real filter (client-a WFI-045/038/035)"
@@ -1722,9 +1726,9 @@ assert_fails "a worktree moved off its own branch is refused too" \
   env -C "$TREE/feature-branches/PLN-051-mint-names" "$SCRIPT_DIR/lv-test-tree.sh" PLN-051-mint-names
 
 assert_eq "lv-test chains the stamp ahead of the test command" "true" \
-  "$(grep -q 'lv-test-tree.sh' "$LIB_ROOT/skills/lv-test/SKILL.md" && echo true || echo false)"
+  "$(grep -q 'lv-test-tree.sh' "$LVT_ALL" && echo true || echo false)"
 assert_eq "and forbids transcribing a figure from an earlier run" "true" \
-  "$(grep -q 'Never transcribe a figure you did not just produce' "$LIB_ROOT/skills/lv-test/SKILL.md" && echo true || echo false)"
+  "$(grep -q 'Never transcribe a figure you did not just produce' "$LVT_ALL" && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "Filing a bug goes through the counter (client-a WFI-133)"
@@ -5108,16 +5112,16 @@ assert_eq "--tempfail: a refusal keeps its own status" "128" \
 assert_eq "without --tempfail the outage is the command's status" "1" \
   "$("$SCRIPT_DIR/lv-retry.sh" --attempts 1 --label "git push" -- ./retry-fixtures/down.sh >/dev/null 2>&1; echo $?)"
 assert_ok "lv-test leaves a still-down push for the next sweep, not a gate" \
-  grep -q 'Exit 75' "$LIB_ROOT/skills/lv-test/SKILL.md"
+  grep -q 'Exit 75' "$LVT_ALL"
 rm -rf retry-fixtures
 
 # The two callers that lost PLN-157's exit path.
 assert_ok "lv-merge-release retries its fetch" \
   grep -q 'lv-retry.sh" --label "git fetch origin release"' "$SCRIPT_DIR/lv-merge-release.sh"
 assert_ok "lv-test wraps the push" \
-  grep -q 'lv-retry.sh --tempfail --label "git push"' "$LIB_ROOT/skills/lv-test/SKILL.md"
+  grep -q 'lv-retry.sh --tempfail --label "git push"' "$LVT_ALL"
 assert_ok "and the PR merge" \
-  grep -q 'lv-retry.sh --tempfail --label "gh pr merge"' "$LIB_ROOT/skills/lv-test/SKILL.md"
+  grep -q 'lv-retry.sh --tempfail --label "gh pr merge"' "$LVT_ALL"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A gate belongs to the number, not the name (client-a WFI-187)"
@@ -6940,7 +6944,7 @@ assert_eq "and the refusal names the ruling-on-the-gate route" "true" \
 assert_ok "the ruling recorded on the gate lets it through" \
   env LV_ALLOW_UNMERGED=1 "$SCRIPT_DIR/lv-registry-update.sh" PLN-988 testing complete
 assert_eq "/lv-test documents that order, claim held" "true" \
-  "$(grep -q 'the human.s answer \*is\* the evidence' "$LIB_ROOT/skills/lv-test/SKILL.md" && echo true || echo false)"
+  "$(grep -q 'the human.s answer \*is\* the evidence' "$LVT_ALL" && echo true || echo false)"
 
 # A plan with no blocking criteria at all is unaffected, which is most of them.
 registry_add_row PLN-986 no-manual testing
@@ -7384,7 +7388,7 @@ section "Acceptance findings always go to draft, whatever the router prints (a c
 
 # lv-findings-route.sh prints `active` for plain code findings, which is also a
 # state name; a tester used it as the target and moved testing → active.
-LVT_FIND=$(sed -n '/^### If findings (failures)/,/^### Order of exit/p' "$LIB_ROOT/skills/lv-test/SKILL.md")
+LVT_FIND=$(sed -n '/^### If findings (failures)/,/^### Order of exit/p' "$LVT_ALL")
 assert_eq "lv-test findings exit moves testing → draft" "true" \
   "$(printf '%s\n' "$LVT_FIND" | grep -q 'lv-registry-update.sh PLN-NNN testing draft' && echo true || echo false)"
 assert_eq "and never testing → active" "false" \
@@ -7401,7 +7405,7 @@ section "A human row written by /lv-accept [all] is read as a human test (a clie
 
 # /lv-accept's [all] wrote Notes `human: [all] (/lv-accept)`; lv-test's PR text
 # grepped the literal `human (/lv-accept)` and said no human tested the build.
-HT_LINE=$(grep -F 'plans/$PLAN_NAME/test-progress.md" 2>/dev/null; then' "$LIB_ROOT/skills/lv-test/SKILL.md" | grep -m1 -F 'lv-accept')
+HT_LINE=$(grep -F 'plans/$PLAN_NAME/test-progress.md" 2>/dev/null; then' "$LVT_ALL" | grep -m1 -F 'lv-accept')
 HT_CMD=$(printf '%s\n' "$HT_LINE" | sed -E 's/^ *if (grep [^"]*)"\.\.\/\.\.\/plans\/\$PLAN_NAME\/test-progress\.md".*/\1/')
 HT_DIR=$(mktemp -d)
 printf '| 1 | crit | b (abc) | PASS | human: [all] (/lv-accept); earlier headless: ERROR |\n' > "$HT_DIR/all.md"

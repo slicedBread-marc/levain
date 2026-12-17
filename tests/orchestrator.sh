@@ -2299,7 +2299,8 @@ backfilled=$(awk -v start="# ── Test account" '
   on && /^# ── / { exit }
   on { print }
 ' "$LIB_ROOT/config.example.yml" | grep -c "^test_account_")
-assert_eq "the extracted block ends with both keys and nothing else" "2" "$backfilled"
+# Three since a client's LVI-063 added test_account_fresh_command.
+assert_eq "the extracted block ends with its three keys and nothing else" "3" "$backfilled"
 
 assert_ok "install.sh backfills the block into an existing client config" \
   grep -q 'extract_block "# ── Test account"' "$LIB_ROOT/install.sh"
@@ -2429,10 +2430,17 @@ for skill in lv-test lv-verify lv-implement lv-spec lv-consistency; do
   assert_eq "$skill releases no guard above a transition in the same block" "true" \
     "$(guard_order_ok "$LIB_ROOT/skills/$skill/SKILL.md")"
 done
+# A skill's exits can live in its reference/ files (a client's LVI-067).
+for ref in "$LIB_ROOT"/skills/*/reference/*.md; do
+  [ -f "$ref" ] || continue
+  assert_eq "${ref#"$LIB_ROOT"/skills/} releases no guard above a transition in the same block" "true" \
+    "$(guard_order_ok "$ref")"
+done
 
 # And the exact sequences, for the exits that ran backwards. Only lines that
 # actually invoke something — prose naming a script is not a call.
-exit_seq() { awk "/$2/,/$3/" "$LIB_ROOT/skills/$1/SKILL.md" | grep 'lv-exec\.sh' \
+exit_seq() { cat "$LIB_ROOT/skills/$1/SKILL.md" "$LIB_ROOT/skills/$1"/reference/*.md 2>/dev/null \
+  | awk "/$2/,/$3/" | grep 'lv-exec\.sh' \
   | grep -oE 'lv-(registry-update|gate-close|unclaim)\.sh' | paste -sd, -; }
 
 assert_eq "lv-test's pass exit is transition → gate → claim" \

@@ -56,6 +56,18 @@ assert_eq "lv-spec: opus" "opus" "$(m lv-spec)"
 assert_eq "lv-implement: sonnet" "sonnet" "$(m lv-implement)"
 assert_eq "lv-test: haiku" "haiku" "$(m lv-test)"
 assert_eq "lv-accept: sonnet" "sonnet" "$(m lv-accept)"
+# A client's LVI-067: a skill's reference/ files are installed beside it,
+# templatized like SKILL.md, and a stale one is removed.
+for f in "$REPO_ROOT"/skills/lv-test/reference/*.md; do
+  assert_eq "lv-test reference/$(basename "$f") is installed" "true" \
+    "$([ -f "$C/.claude/skills/lv-test/reference/$(basename "$f")" ] && echo true || echo false)"
+done
+assert_eq "…templatized (no {{project_slug}} left)" "0" "$(cat "$C"/.claude/skills/lv-test/reference/*.md | grep -c '{{project_slug}}')"
+assert_eq "…with the project's slug in" "true" "$(grep -q 'models-plain-pln' "$C/.claude/skills/lv-test/reference/environment.md" && echo true || echo false)"
+touch "$C/.claude/skills/lv-test/reference/retired.md"
+LV_INSTALL_NO_COMMIT=1 bash "$REPO_ROOT/install.sh" "$C" >/dev/null 2>&1
+assert_eq "a reference the library no longer ships is removed" "false" \
+  "$([ -f "$C/.claude/skills/lv-test/reference/retired.md" ] && echo true || echo false)"
 
 echo
 echo "3. orchestrator.models decides, opus included"
