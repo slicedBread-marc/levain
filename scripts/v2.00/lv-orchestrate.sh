@@ -10,6 +10,8 @@
 #   --stop                 stop a running daemon (workers finish on their own)
 #   --kill-all             stop the daemon AND terminate every live worker
 #   --daemon-status        exit 0 if a daemon is live, 1 otherwise (read-only)
+#   --security-audit       start the whole-project security audit now, in the
+#                          background (lv-security-audit.sh, a client's LVI-080)
 #   <ID> [--until STATE]   drive ONE artifact as far through the pipeline as
 #                          it will go, in the foreground. This is the hook for
 #                          an agent in another repo.
@@ -75,6 +77,7 @@ while [ $# -gt 0 ]; do
     --stop)     mode="stop"; shift ;;
     --kill-all) mode="kill-all"; shift ;;
     --daemon-status) mode="daemon-status"; shift ;;
+    --security-audit) mode="security-audit"; shift ;;
     --until)    until_state="${2:?--until requires a state}"; shift 2 ;;
     --interval) interval_override="${2:?--interval requires seconds}"; shift 2 ;;
     --dry-run)  dry_run=true; shift ;;
@@ -123,6 +126,7 @@ cfg_cap_consistency=$(wf_cfg orchestrator.max_concurrent.consistency 1)
 # stops two CONCURRENT release runs, not two the dispatcher was told to allow.
 cfg_cap_release=1
 cfg_cap_deploy=1
+cfg_cap_security_audit=1
 
 # testMode: relaxed moves the full suite out of the stages and into one
 # scheduled run (lv-regress.sh, the coordinator's LVI-074).
@@ -138,9 +142,9 @@ cfg_test_mode=$(wf_test_mode)
 # exits takes a surge up on its next sweep and drops it when it lapses.
 # release/deploy are singletons by construction and are never surged.
 max_concurrent() {
-  local var="cfg_cap_$1"
+  local var="cfg_cap_${1//-/_}"
   case "$1" in
-    release|deploy) printf '%s' "${!var:-}" ;;
+    release|deploy|security-audit) printf '%s' "${!var:-}" ;;
     *)              wf_surge_cap "${!var:-}" ;;
   esac
 }
@@ -168,7 +172,7 @@ require_enabled() {
 # name instead of a counter-allocated number (see wf_claim_dir).
 bare_id() {
   case "$1" in
-    RELEASE|DEPLOY) printf '%s' "$1" ;;
+    RELEASE|DEPLOY|SECAUDIT) printf '%s' "$1" ;;
     *) printf '%s' "$1" | grep -oE "^($LV_WORK_RE)-[0-9]+" || true ;;
   esac
 }
@@ -628,6 +632,9 @@ dispatch() {
   # Did anything move since we last looked? If so the budget starts over.
   progress_check "$id"
 
+  # The audit's budget is its window (lv-security-audit.sh): one run each, so
+  # runs in successive windows are not attempts without progress.
+  [ "$id" = SECAUDIT ] && ! $dry_run && attempts_reset "$id"
   local attempts; attempts=$(attempts_get "$id" "$role")
   if [ "$attempts" -ge "$cfg_max_attempts" ]; then
     # RELEASE/DEPLOY: a run that correctly concluded "nothing to promote" is a
@@ -876,6 +883,17 @@ candidates_deploy() {
   "$SELF_DIR/lv-list-deploy.sh" 2>/dev/null || true
 }
 
+# The whole-project security audit (a client's LVI-080): a daemon role, one
+# run per window (lv-security-audit.sh --due). A one-off --sweep starts one
+# only when it was requested by hand, never on the calendar.
+candidates_security_audit() {
+  if [ "$mode" != daemon ] && [ "${LV_SECURITY_TICK:-}" != 1 ]; then
+    [ -f "$ORCH/security/audit.requested" ] || return 0
+  fi
+  "$SELF_DIR/lv-security-audit.sh" --due >/dev/null 2>&1 && echo SECAUDIT
+  return 0
+}
+
 candidates_spec() {
   # Sectioned output: "# replanning" rows are plan names, "# bugs" and
   # "# briefs" rows lead with BUG-NNN / BRF-NNN.
@@ -899,7 +917,7 @@ candidates_spec() {
 # `consistency` sits ahead of `implement`: a cross-plan contradiction caught
 # while both plans are still documents is an amendment; caught after one is
 # built, it is a migration.
-SWEEP_ROLES="release deploy verify test consistency implement spec"
+SWEEP_ROLES="release deploy verify test consistency implement spec security-audit"
 
 # ── A parked approval whose premise moved is withdrawn (LVI-033) ──────────
 #
@@ -1182,7 +1200,7 @@ sweep() {
         running=$((running + 1))
         spawned=$((spawned + 1))
       fi
-    done < <("candidates_$role")
+    done < <("candidates_${role//-/_}")
     # What the daemon loop's stall check needs, accumulated from the counts
     # this loop already took — workers_live() re-ran role_running for all
     # seven roles a line later, walking every pidfile a second time per tick.
@@ -1331,6 +1349,21 @@ case "$mode" in
     fi
     echo "not running"
     exit 1
+    ;;
+
+  security-audit)
+    require_enabled || exit 1
+    if $dry_run; then
+      echo "would start the security audit (orchestrator.models.securityAudit)"
+      exit 0
+    fi
+    "$SELF_DIR/lv-security-audit.sh" --request
+    if "$SELF_DIR/lv-spawn.sh" security-audit SECAUDIT; then
+      echo "security audit started — report at plans/security-audits/$(date +%Y-%m-%d).md when it finishes"
+      exit 0
+    fi
+    echo "security audit requested — the next sweep starts it" >&2
+    exit 0
     ;;
 
   sweep)

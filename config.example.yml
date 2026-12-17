@@ -307,6 +307,11 @@ security:
   # advisories that are not allowlisted and that no open bug names. /lv-tray shows the last scan's
   # age; without the daemon, run `lv-security-daily.sh --now`.
   scanHour: 06
+  # The security-audit daemon role (a client's LVI-080): a whole-project review on
+  # orchestrator.models.securityAudit (default opus), every auditEveryDays days, once in the 14
+  # days before projectProfile.live_from, or on `lv-orchestrate.sh --security-audit`. It files
+  # bugs and writes plans/security-audits/YYYY-MM-DD.md; it never edits source.
+  auditEveryDays: 30
   # The security catalogue (catalogue/security/web.md, a client's LVI-078). baseline: entries run
   # on the release tip by lv-regress.sh, report only, e.g. [SEC-HEADERS, SEC-HOST, SEC-REDIRECT].
   # The paths fill the catalogue's checks; a check whose path is unset is reported as not
@@ -919,6 +924,8 @@ orchestrator:
     # lv-verify's security reviewer subagent (a client's LVI-073). Not a worker of its own:
     # install.sh writes it into lv-verify's security Agent(model: …) line. opus is allowed.
     securityReview: sonnet
+    # The security-audit daemon role's worker (a client's LVI-080).
+    securityAudit: opus
     # accept: sonnet
     # release: haiku
     # deploy: haiku

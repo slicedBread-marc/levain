@@ -45,9 +45,10 @@ Three properties worth stating, because they're the reason it's cheap and safe:
 | `accept` | — (blocked-on-human) | — | `accept:manual` — never dispatched; the operator runs `/lv-accept` |
 | — (`release` has commits `main` doesn't) | release | haiku | Merge/E2E, no judgment once authorized |
 | — (`main` has commits `release` doesn't) | deploy | haiku | Promotion, no judgment once authorized |
+| — (an audit is due: every `security.auditEveryDays`, default 30; once in the 14 days before `live_from`; or `lv-orchestrate.sh --security-audit`) | security-audit | opus (`securityAudit`) | A whole-project review per-plan review cannot do. Writes only bugs (`--source agent:security-review`, after grepping `bugs/` for a match) and `plans/security-audits/YYYY-MM-DD.md`; never source. Production gets passive GETs only. One run per window, under the spawn budget; daemon only (a client's LVI-080) |
 
 Sweep order is **release → deploy → verify → test → consistency → implement →
-spec**: drain the furthest-along work first so WIP doesn't pile up behind
+spec → security-audit**: drain the furthest-along work first so WIP doesn't pile up behind
 freshly specced plans, and release/deploy are logically past `complete` — a
 plan can finish and be promoted within the same sweep. `consistency` sits
 immediately ahead of `implement`, and a plan still owing a pass is filtered out

@@ -2121,7 +2121,7 @@ wf_session_pid() {
 wf_claim_dir() {
   local artifact="$1" num d
   case "$artifact" in
-    RELEASE|DEPLOY)
+    RELEASE|DEPLOY|SECAUDIT)
       d="$(wf_orch_dir)/claims/$artifact"
       mkdir -p "$d"
       printf '%s' "$d"

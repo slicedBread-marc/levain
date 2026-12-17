@@ -10,6 +10,7 @@
 # the same plan — the pidfile guard lives here, not in each caller.
 #
 #   role      spec | implement | verify | test | consistency | release | deploy
+#             | security-audit (artifact SECAUDIT, a client's LVI-080)
 #   artifact  PLN-NNN[-slug], or BUG-NNN / BRF-NNN for the spec role.
 #             release/deploy take the fixed literal RELEASE / DEPLOY instead —
 #             they promote a batch across plans, not one artifact.
@@ -54,8 +55,8 @@ while [ $# -gt 0 ]; do
 done
 
 case "$role" in
-  spec|implement|verify|test|consistency|release|deploy) ;;
-  *) echo "Usage: $0 <spec|implement|verify|test|consistency|release|deploy> <artifact> [--foreground] [--dry-run] [--model NAME]" >&2; exit 1 ;;
+  spec|implement|verify|test|consistency|release|deploy|security-audit) ;;
+  *) echo "Usage: $0 <spec|implement|verify|test|consistency|release|deploy|security-audit> <artifact> [--foreground] [--dry-run] [--model NAME]" >&2; exit 1 ;;
 esac
 
 # release/deploy carry the fixed literal (RELEASE/DEPLOY) as their own id —
@@ -67,12 +68,13 @@ esac
 case "$role" in
   release) id="RELEASE" ;;
   deploy)  id="DEPLOY" ;;
+  security-audit) id="SECAUDIT" ;;
   *)
     id=$(printf '%s' "$artifact" | grep -oE "^($LV_WORK_RE)-[0-9]+" || true)
     [ -n "$id" ] || { echo "Error: '$artifact' is not a $LV_PLN/$LV_BUG/$LV_BRF id" >&2; exit 1; }
     ;;
 esac
-if [ "$role" = "release" ] || [ "$role" = "deploy" ]; then
+if [ "$role" = "release" ] || [ "$role" = "deploy" ] || [ "$role" = "security-audit" ]; then
   [ "$artifact" = "$id" ] || { echo "Error: role '$role' takes artifact '$id', not '$artifact'" >&2; exit 1; }
 fi
 
@@ -135,9 +137,12 @@ default_model() {
     # Not worker roles of their own: lv-verify's security reviewer subagent
     # (a client's LVI-073), rendered into the skill by install.sh.
     securityReview) echo "sonnet" ;;
+    # The whole-project security audit (a client's LVI-080).
+    security-audit|securityAudit) echo "opus" ;;
   esac
 }
-model="${model_override:-$(wf_cfg "orchestrator.models.$role" "$(default_model "$role")")}"
+model_key="$role"; [ "$role" = security-audit ] && model_key=securityAudit
+model="${model_override:-$(wf_cfg "orchestrator.models.$model_key" "$(default_model "$role")")}"
 
 # ── Already-running guard ─────────────────────────────────────────────────
 #
@@ -452,7 +457,7 @@ fi
 # ── Worker prompt ─────────────────────────────────────────────────────────
 # Skills live at .claude/skills/lv-<role>/SKILL.md on a client checkout.
 case "$role" in
-  release|deploy) target_desc="$id" ;;
+  release|deploy|security-audit) target_desc="$id" ;;
   *)              target_desc="$id (full artifact name: ${artifact})" ;;
 esac
 read -r -d '' prompt <<PROMPT || true
@@ -474,9 +479,13 @@ fi
 
 ts=$(date +%Y%m%d-%H%M%S)
 case "$role" in
-  release|deploy) log="$ORCH/logs/${id}-${ts}.log" ;;
+  release|deploy|security-audit) log="$ORCH/logs/${id}-${ts}.log" ;;
   *)              log="$ORCH/logs/${artifact}-${role}-${ts}.log" ;;
 esac
+
+# One audit per window (a client's LVI-080): the window is spent at launch,
+# so a worker that dies does not start a second one on the next sweep.
+[ "$role" = security-audit ] && "$SELF_DIR/lv-security-audit.sh" --started
 
 # ── Foreground: block, stream, propagate the worker's status ──────────────
 if $foreground; then

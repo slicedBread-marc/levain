@@ -6,6 +6,19 @@ commits.
 
 ## Unreleased
 
+## 16.86.0 — 2026-12-17
+
+- A `security-audit` daemon role (a client's LVI-080): a whole-project security review by an
+  unattended worker on `orchestrator.models.securityAudit` (default opus), following the new
+  `lv-security-audit` skill. Due every `security.auditEveryDays` (new key, default 30; a project
+  never audited is due), once in the 14 days before `projectProfile.live_from`, or by hand with
+  `lv-orchestrate.sh --security-audit`. One run per window (`lv-security-audit.sh`), spent at
+  launch, under the spawn budget; only the daemon's sweep starts a calendar audit. It reads the
+  source, `lv-route-inventory.sh`, the catalogue and runs checks against a local or stage build —
+  production gets passive GETs only — and writes only bugs (`--source agent:security-review`,
+  after grepping `bugs/` for a match) and `plans/security-audits/YYYY-MM-DD.md`. Documented in
+  `docs/orchestrator.md`'s roles table.
+
 ## 16.85.0 — 2026-12-17
 
 - The daemon scans `main` once a day (a client's LVI-079). New `lv-security-daily.sh` runs
