@@ -1202,6 +1202,34 @@ if ! install_git_hook post-commit; then
     echo -e "${YELLOW}  The verify agent will not be triggered automatically in this checkout.${NC}"
     echo -e "${YELLOW}  Continuing — the rest of the harness does not depend on it.${NC}"
 fi
+# pre-commit: the secret scan (a client's LVI-072). Unlike the post-* hooks, a
+# project's own pre-commit is not set aside: it is moved to pre-commit.local
+# and the Levain hook runs it first, so its refusal still stands. Idempotent: a
+# re-install finds our marker and only refreshes the template.
+install_pre_commit() {
+    local src="$SCRIPT_DIR/templates/hooks/pre-commit" hook="$GIT_COMMON_DIR/hooks/pre-commit"
+    mkdir -p "$GIT_COMMON_DIR/hooks" || return 1
+    if [ -f "$hook" ] && ! grep -q "claude-workflow" "$hook"; then
+        if [ -e "$hook.local" ]; then
+            echo -e "${YELLOW}  pre-commit.local already exists — leaving the project's pre-commit hook in place, secret scan NOT installed${NC}"
+            echo -e "${YELLOW}  Merge $hook into $hook.local and re-run the install${NC}"
+            return 0
+        fi
+        mv "$hook" "$hook.local" || return 1
+        chmod +x "$hook.local" 2>/dev/null || true
+        echo -e "${YELLOW}  Moved the project's own pre-commit hook to pre-commit.local; the Levain hook runs it first${NC}"
+    fi
+    if [ -f "$hook" ] && cmp -s "$src" "$hook"; then
+        echo -e "${YELLOW}  pre-commit hook already up to date — skipping${NC}"
+        return 0
+    fi
+    cp "$src" "$hook" && chmod +x "$hook" || return 1
+    echo -e "${GREEN}  Installed pre-commit hook — secret scan ($hook)${NC}"
+}
+if ! install_pre_commit; then
+    echo -e "${YELLOW}  Could not install the pre-commit hook at $GIT_COMMON_DIR/hooks/pre-commit${NC}"
+    echo -e "${YELLOW}  Commits made outside lv-commit.sh are not scanned for secrets in this checkout.${NC}"
+fi
 for _gh in post-merge post-checkout; do
     if ! install_git_hook "$_gh"; then
         echo -e "${YELLOW}  Could not install the $_gh hook at $GIT_COMMON_DIR/hooks/$_gh${NC}"

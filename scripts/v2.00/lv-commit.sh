@@ -342,6 +342,22 @@ fi
 # cannot be raced.
 assert_branch "${changed[@]+"${changed[@]}"}" || exit 1
 
+# ── No credential is committed (a client's LVI-072) ───────────────────────
+#
+# The staged added lines of exactly the paths this commit carries are scanned
+# for secrets before the commit. A hit refuses it, printing only
+# `file:line rule` — the scan never prints a value. LV_SECRET_SCAN=skip is the
+# bypass, logged with the user by the scan itself; lv-spawn.sh unsets it, so
+# an unattended worker never has it.
+if [ "${#changed[@]}" -gt 0 ] && [ -x "$(dirname "$0")/lv-security-scan.sh" ]; then
+  if ! scan_out=$("$(dirname "$0")/lv-security-scan.sh" --secrets --staged -- "${changed[@]}" 2>&1); then
+    printf '%s\n' "$scan_out" | grep -v '^SECSCAN_' >&2 || true
+    echo "lv-commit: refusing — a staged line matches a secret pattern (file:line rule above). Nothing committed." >&2
+    echo "           Remove the value, or allowlist its fingerprint <file>:<rule> with an expiry in security.allowlist." >&2
+    exit 1
+  fi
+fi
+
 if [ "${#changed[@]}" -gt 0 ]; then
   git commit -q -m "$message" -- "${changed[@]}"
   echo "committed ${#changed[@]} path(s): $message"

@@ -26,6 +26,10 @@
 #  11. dev-port-release: a plan reaching a terminal state asks the pack to free
 #      its port; a live state does not, and a failing release never fails it.
 #
+#  12. The pre-commit secret scan: install keeps a project's own hook as
+#      pre-commit.local and runs it first; human and lv-commit.sh commits with a
+#      key are refused as file:line rule; LV_SECRET_SCAN=skip is logged (LVI-072).
+#
 # Usage: ./tests/hooks.sh        Exit 0 if all pass, 1 on any failure.
 
 set -uo pipefail
@@ -299,6 +303,36 @@ mkhook "$RP/hooks" dev-port-release 'exit 9'
 regup PLN-002 active abandoned -; rc=$?
 assert_eq "a failing release never fails the transition" "$rc" "0"
 assert_eq "and the transition still landed" "$(grep -c '| PLN-002 | beta | abandoned |' "$R/plans/REGISTRY.md")" "1"
+
+section "12. secret scan at commit (a client's LVI-072)"
+FAKE="AKIA$(LC_ALL=C tr -dc 'A-Z0-9' < /dev/urandom | head -c 16)"
+S12="$TEST_DIR/secrets"; mkdir -p "$S12"; git -C "$S12" init -q -b develop
+git -C "$S12" config user.email t@t; git -C "$S12" config user.name tester
+printf 'project_slug: sec\n' > "$S12/levain.yml"
+printf '#!/bin/sh\necho ran >> "%s/local-ran"\nexit 0\n' "$TEST_DIR" > "$S12/.git/hooks/pre-commit"; chmod +x "$S12/.git/hooks/pre-commit"
+(cd "$REPO_ROOT" && LV_PACKS= bash install.sh "$S12" --no-commit >"$TEST_DIR/install-sec.log" 2>&1) || true
+grep -q "claude-workflow" "$S12/.git/hooks/pre-commit" && ok "install puts the Levain pre-commit in place" || bad "Levain pre-commit installed" "$(tail -5 "$TEST_DIR/install-sec.log")"
+grep -q "local-ran" "$S12/.git/hooks/pre-commit.local" 2>/dev/null && ok "the project's own hook moved to pre-commit.local" || bad "pre-commit.local kept"
+(cd "$REPO_ROOT" && LV_PACKS= bash install.sh "$S12" --no-commit >/dev/null 2>&1) || true
+grep -q "local-ran" "$S12/.git/hooks/pre-commit.local" && grep -q "claude-workflow" "$S12/.git/hooks/pre-commit" \
+  && ok "a re-install is idempotent" || bad "re-install idempotent"
+printf 'ok\n' > "$S12/a.txt"; git -C "$S12" add a.txt
+(cd "$S12" && git commit -qm clean) >/dev/null 2>&1; assert_eq "a clean commit passes the hook" "$?" "0"
+[ -s "$TEST_DIR/local-ran" ] && ok "pre-commit.local ran first" || bad "pre-commit.local ran"
+printf 'k = "%s"\n' "$FAKE" > "$S12/b.txt"; git -C "$S12" add b.txt
+out=$(cd "$S12" && git commit -qm key 2>&1); rc=$?
+assert_eq "a human commit carrying a key is refused" "$rc" "1"
+case "$out" in *"b.txt:1 aws-access-key"*) ok "…naming file:line rule" ;; *) bad "file:line rule" "$out" ;; esac
+case "$out" in *"$FAKE"*) bad "the value is never printed" ;; *) ok "the value is never printed" ;; esac
+out=$(cd "$S12" && scripts/lv-exec.sh lv-commit.sh "harness commit" --add b.txt 2>&1); rc=$?
+assert_eq "lv-commit.sh refuses it too" "$rc" "1"
+case "$out" in *"b.txt:1 aws-access-key"*) case "$out" in *"$FAKE"*) bad "lv-commit prints no value" ;; *) ok "lv-commit prints file:line rule and no value" ;; esac ;; *) bad "lv-commit file:line rule" "$out" ;; esac
+assert_eq "nothing was committed" "$(git -C "$S12" log --oneline | wc -l | tr -d ' ')" "1"
+out=$(cd "$S12" && LV_SECRET_SCAN=skip git commit -qm "skip" 2>&1); rc=$?
+assert_eq "LV_SECRET_SCAN=skip lets it through" "$rc" "0"
+grep -q "secret-scan-skip.*LV_SECRET_SCAN=skip by tester" "$S12/.claude/orchestrator/events.log" \
+  && ok "…logged to events.log with the user" || bad "skip logged" "$(cat "$S12/.claude/orchestrator/events.log" 2>&1)"
+grep -q '^unset LV_SECRET_SCAN$' "$SCRIPTS/lv-spawn.sh" && ok "lv-spawn.sh unsets the bypass for workers" || bad "spawn unsets LV_SECRET_SCAN"
 
 echo ""
 echo "Passed: $PASS   Failed: $FAIL"

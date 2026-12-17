@@ -1,0 +1,30 @@
+#!/bin/bash
+# claude-workflow: pre-commit hook — secret scan (a client's LVI-072)
+#
+# Refuses a commit whose staged added lines carry a credential, printing only
+# `file:line rule`, never the value. It is the same scan lv-commit.sh runs, so
+# harness commits and human commits are held to one rule.
+#
+# A project's own pre-commit hook, found here at install, was moved to
+# pre-commit.local; it runs first, and its refusal stands.
+#
+# Bypass: LV_SECRET_SCAN=skip git commit …  — logged to events.log with the
+# user. Unattended workers never have it: lv-spawn.sh unsets it.
+
+HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
+if [ -x "$HOOK_DIR/pre-commit.local" ]; then
+    "$HOOK_DIR/pre-commit.local" "$@" || exit $?
+fi
+
+# The harness lives in the develop checkout: a feature worktree has no scripts/.
+ROOT=$(git worktree list --porcelain 2>/dev/null | head -1 | sed 's/^worktree //')
+[ -n "$ROOT" ] || ROOT=$(git rev-parse --show-toplevel 2>/dev/null)
+[ -x "$ROOT/scripts/lv-exec.sh" ] || exit 0
+
+if ! "$ROOT/scripts/lv-exec.sh" lv-security-scan.sh --secrets --staged; then
+    echo "pre-commit: refused — a staged line matches a secret pattern (file:line rule above)." >&2
+    echo "pre-commit: remove the value, or allowlist its fingerprint <file>:<rule> in" >&2
+    echo "            .levain/security-allow.txt with an expiry; LV_SECRET_SCAN=skip is logged." >&2
+    exit 1
+fi
+exit 0

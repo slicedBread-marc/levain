@@ -95,6 +95,9 @@ ORCH="$(wf_orch_dir)"
 #
 # These variables are meaningful only inside the hook that set them. Nothing
 # downstream of a spawn wants any of them.
+# LV_SECRET_SCAN=skip is a human's logged bypass of the commit-time secret
+# scan (a client's LVI-072). A worker never inherits it.
+unset LV_SECRET_SCAN
 unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_EDITOR \
       GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
       GIT_QUARANTINE_PATH GIT_REFLOG_ACTION GIT_EXEC_PATH \

@@ -6,6 +6,16 @@ commits.
 
 ## Unreleased
 
+## 16.78.0 — 2026-12-17
+
+- A credential is refused before it is committed, by harness and human commits alike (a client's
+  LVI-072). `lv-commit.sh` runs `lv-security-scan.sh --secrets --staged` on the paths it commits
+  and refuses on a hit, printing only `file:line rule`. install.sh now installs a `pre-commit` git
+  hook running the same scan; a project's own non-Levain `pre-commit` is moved to
+  `pre-commit.local` and run first, and a re-install is idempotent. `LV_SECRET_SCAN=skip` bypasses
+  it, logged to events.log with the user; `lv-spawn.sh` unsets it, so unattended workers never
+  have it.
+
 ## 16.77.0 — 2026-12-17
 
 - New `lv-security-scan.sh`: dependency audit, secret scan and an optional SAST command, run
