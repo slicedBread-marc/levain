@@ -6,6 +6,19 @@ commits.
 
 ## Unreleased
 
+## 16.99.0 — 2026-12-17
+
+- The public repository runs its own checks (the coordinator's LVI-090, which also settles its
+  LVI-097). `.github/workflows/ci.yml` runs the whole suite on every push to `main`, weekly, and
+  on demand, on macOS, on Ubuntu and on macOS under the stock `/bin/bash` 3.2, and installs
+  Levain into a fresh project on Ubuntu, macOS and Windows (Git Bash and WSL, not yet blocking),
+  with a README badge. Every job is guarded to the public repository, uses no secrets and pins
+  its actions by SHA. New `lv-doctor.sh` (`scripts/lv-exec.sh lv-doctor.sh`) checks an installed
+  project: the tools Levain calls, that the install resolves, and that every skill's frontmatter
+  parses.
+- `lv-orchestrate.sh --kill-all` now stops the claude session under each worker too. It killed
+  only the worker's shell, so the session kept running and kept its plan.
+
 ## 16.98.0 — 2026-12-17
 
 - Every green `deploy-all.sh` now publishes (the coordinator's LVI-087): it runs the

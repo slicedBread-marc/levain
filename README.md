@@ -1,5 +1,7 @@
 # Levain
 
+[![ci](https://github.com/slicedBread-marc/levain/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/slicedBread-marc/levain/actions/workflows/ci.yml)
+
 **From developer to CEO.**
 
 An open-source harness for Claude Code, for developers already running a session per task. It
@@ -192,7 +194,8 @@ Say *"read ~/levain/START.md and upgrade me"*, or do it by hand: pull the librar
 library (gitignored), or have a pack answer `project-registry`, then run
 `./deploy-all.sh --stop-daemons`. Upgrades overwrite skills and scripts, never your config or
 templates, and a running daemon never sees a half-written harness
-([`docs/atomic-deploy.md`](docs/atomic-deploy.md)).
+([`docs/atomic-deploy.md`](docs/atomic-deploy.md)). Afterwards, `scripts/lv-exec.sh lv-doctor.sh`
+in a project checks that the tools Levain calls are there and that the install resolves.
 
 ## Token strategy
 
@@ -204,7 +207,9 @@ templates, and a running daemon never sees a half-written harness
 ## Working on Levain itself
 
 [`CLAUDE.md`](CLAUDE.md) covers the library's own conventions: the lock two sessions take before
-editing, tests (`tests/*.sh`), and version bumps.
+editing, tests (`tests/*.sh`), and version bumps. On the public repository, every push to `main`
+runs the suite on macOS (also under the stock `/bin/bash` 3.2) and Ubuntu, and installs Levain
+into a fresh project on Ubuntu, macOS and Windows (`.github/workflows/ci.yml`).
 
 ## License
 

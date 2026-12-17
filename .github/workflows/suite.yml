@@ -1,0 +1,64 @@
+# The library suite, as a reusable workflow: ci.yml runs it on every push to
+# public main and weekly, pr.yml on every pull request. Every tests/*.sh, on
+# macOS, on Ubuntu, and on macOS under the stock /bin/bash (3.2), with no
+# private pack. A test that needs one skips with its reason; none is faked
+# green. Never runs in the private library: every job carries the repository
+# guard, because Actions is enabled there too and one macOS suite run would
+# cost about 280 of the 2,000 shared minutes.
+name: suite
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    if: github.repository == 'slicedBread-marc/levain'
+    name: suite (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: macos-latest, bash: bash }
+          - { name: Ubuntu, os: ubuntu-latest, bash: bash }
+          - { name: macOS bash 3.2, os: macos-latest, bash: /bin/bash }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    env:
+      LV_PACKS: ""
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Nothing installs claude, and a test that forgot its stub must fail
+      # loudly rather than quietly use whatever the runner image carries.
+      - name: No real claude on the runner
+        run: |
+          if command -v claude >/dev/null 2>&1; then
+            echo "a test must stub claude (PATH or LV_SWEEP_CLAUDE)"; exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q jq python3-yaml sqlite3 lsof psmisc file
+      - name: Tools (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          python3 -c 'import yaml' 2>/dev/null \
+            || python3 -m pip install --user --break-system-packages -q pyyaml \
+            || python3 -m pip install --user -q pyyaml
+      - name: Git identity
+        run: |
+          git config --global user.name "levain-ci"
+          git config --global user.email "ci@example.invalid"
+      - name: Suite
+        env:
+          SUITE_BASH: ${{ matrix.bash }}
+          SUITE_SKIP: ${{ runner.os == 'Linux' && 'client-reports.sh' || '' }}
+        run: tests/ci/suite.sh --bash "$SUITE_BASH" ${SUITE_SKIP:+--skip "$SUITE_SKIP"}
+      - name: client-reports.sh (non-blocking — flaky on Linux, LVI-098)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: tests/ci/suite.sh --only client-reports.sh

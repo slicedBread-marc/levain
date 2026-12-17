@@ -1,0 +1,99 @@
+# Public Levain's own checks: the suite (suite.yml), and an install smoke test
+# that clones Levain into a fresh project the way a new user would, installs
+# it and runs its doctor, on Ubuntu, macOS and Windows (Git Bash and WSL).
+# The Windows legs do not block yet, and also run the orchestrator against a
+# native fake claude (tests/windows/native-claude.sh).
+#
+# Runs on the public copy only: every job carries the repository guard,
+# because Actions is enabled on the private library too. No secrets, no
+# pull_request_target, and every action is pinned by full commit SHA.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Weekly, to catch runner-image drift between pushes.
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    if: github.repository == 'slicedBread-marc/levain'
+    uses: ./.github/workflows/suite.yml
+
+  smoke:
+    if: github.repository == 'slicedBread-marc/levain'
+    name: install smoke (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Ubuntu, os: ubuntu-latest, blocking: true }
+          - { name: macOS, os: macos-latest, blocking: true }
+          - { name: Windows Git Bash, os: windows-latest, blocking: false }
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ !matrix.blocking }}
+    timeout-minutes: 30
+    env:
+      LV_PACKS: ""
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: No real claude on the runner
+        run: |
+          if command -v claude >/dev/null 2>&1; then
+            echo "a test must stub claude (PATH or LV_SWEEP_CLAUDE)"; exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Git identity
+        run: |
+          git config --global user.name "levain-ci"
+          git config --global user.email "ci@example.invalid"
+      - name: Install into a fresh project, then lv-doctor
+        run: tests/ci/smoke.sh "$RUNNER_TEMP"
+      - name: The orchestrator against a native fake claude
+        if: runner.os == 'Windows'
+        run: bash tests/windows/native-claude.sh
+
+  smoke-wsl:
+    if: github.repository == 'slicedBread-marc/levain'
+    name: install smoke (Windows WSL)
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - name: No real claude on the runner
+        shell: bash
+        run: |
+          if command -v claude >/dev/null 2>&1; then
+            echo "a test must stub claude (PATH or LV_SWEEP_CLAUDE)"; exit 1
+          fi
+      # LF on the Windows drive, so WSL's bash can read the scripts it runs.
+      - name: Check out with LF line endings
+        shell: bash
+        run: git config --global core.autocrlf input
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          additional-packages: git python3 jq nodejs
+      - name: Install into a fresh project, then lv-doctor
+        shell: wsl-bash {0}
+        run: |
+          if command -v claude >/dev/null 2>&1; then echo "a test must stub claude"; exit 1; fi
+          git config --global user.name "levain-ci"
+          git config --global user.email "ci@example.invalid"
+          git config --global --add safe.directory '*'
+          LV_PACKS= tests/ci/smoke.sh /tmp
+      - name: The orchestrator against a native fake claude
+        shell: wsl-bash {0}
+        run: LV_PACKS= bash tests/windows/native-claude.sh

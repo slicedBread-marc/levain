@@ -1575,7 +1575,13 @@ case "$mode" in
         [ -f "$pf" ] || continue
         wpid=$(wf_read1 "$pf")
         if [ -n "$wpid" ] && kill -0 "$wpid" 2>/dev/null; then
+          # Its descendants too, read before the worker goes: the pid is the
+          # spawn's shell, and the claude session under it outlived a kill of
+          # the shell alone, still holding its plan (found by the public
+          # workflow's native-claude test, the coordinator's LVI-090).
+          wkids=$(wf_app_descendants "$wpid" | tr '\n' ' ')
           kill "$wpid" 2>/dev/null && echo "  killed worker PID $wpid ($(basename "$pf" .pid))"
+          for wk in $wkids; do kill "$wk" 2>/dev/null || true; done
         fi
         rm -f "$pf"
       done
