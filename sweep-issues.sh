@@ -24,7 +24,8 @@
 # WAITING ON AN ANSWER (LVI-051)
 #
 # A blind sweep that leaves an issue, or an operator holding one by hand,
-# writes a `**Sweep:** left` line onto it (--note): its date, a class (needs-operator, not-library or unsure) and the
+# writes a `**Sweep:** left` line onto it (--note): its date, a class (needs-operator, needs-attended,
+# not-library, unsure, held or blocked; the order is the rack's, see lv-rack.sh DECIDE STATES) and the
 # reason, which for needs-operator is the question. An open entry is WAITING
 # while that line is the entry's last non-blank line. Anything written under it
 # (an operator's answer, a new note, more evidence) makes the entry sweepable
@@ -151,31 +152,81 @@ open_entries() {
   # <file> [open|sweepable|left] — open (the default) prints every open entry
   # whole; sweepable leaves out the ones WAITING on an answer (see the header);
   # left prints only those, as "id<TAB>class<TAB>date<TAB>reason".
+  #
+  # The file is read twice: the first pass records every entry's status, so a
+  # `blocked: LVI-087, LVI-089 — why` note can be lifted by the entries it
+  # names. Once every id it names is resolved in the same file, the entry is
+  # no longer waiting: it is sweepable again with nobody answering it, because
+  # nobody had anything to decide (the coordinator's LVI-094: an ordering hold
+  # must not ask the operator to release it). An id the file does not hold
+  # keeps the block.
+  #
+  # An entry whose own Status is `held` (set by hand before the held class
+  # existed, the coordinator did so by hand) is listed by `left` as class held, so the operator
+  # sees it on the decide screen instead of it vanishing; it is never open, so
+  # never sweepable.
   awk -v RS='\n## ' -v want="${2:-open}" '
-    NR > 1 {
-      n = split($0, line, "\n")
-      st = ""
+    function status_of(n, line,   i) {
       for (i = 1; i <= n; i++)
-        if (line[i] ~ /^\*\*Status:\*\*/) { st = line[i]; break }
-      if (st !~ /^\*\*Status:\*\* *open/) next
+        if (line[i] ~ /^\*\*Status:\*\*/) return line[i]
+      return ""
+    }
+    FNR == NR {
+      if (NR == 1) next
+      n = split($0, line, "\n")
+      id = line[1]; sub(/ .*/, "", id)
+      st = status_of(n, line); sub(/^\*\*Status:\*\* */, "", st); sub(/[ \t\r].*/, "", st)
+      status[id] = st
+      next
+    }
+    FNR > 1 {
+      n = split($0, line, "\n")
+      st = status_of(n, line)
+      id = line[1]; sub(/ .*/, "", id)
+      held = (st ~ /^\*\*Status:\*\* *held/)
+      if (st !~ /^\*\*Status:\*\* *open/ && !held) next
       last = ""
       for (i = n; i >= 1; i--)
         if (line[i] ~ /[^ \t\r]/) { last = line[i]; break }
+      if (held) {
+        if (want != "left") next
+        s = last
+        if (s ~ /^\*\*Sweep:\*\* left /) {
+          sub(/^\*\*Sweep:\*\* left */, "", s); date = s; sub(/ .*/, "", date)
+          sub(/^[^ ]* */, "", s); sub(/^— */, "", s); sub(/^[a-z-]+: */, "", s)
+        } else {
+          date = ""; s = st; sub(/^\*\*Status:\*\* *held[ :—-]*/, "", s)
+          if (s == "") s = "Status set to held by hand"
+        }
+        sub(/\r$/, "", s)
+        printf "%s\t%s\t%s\t%s\n", id, "held", date, s
+        next
+      }
       waiting = (last ~ /^\*\*Sweep:\*\* left /)
-      if (want == "open" || (want == "sweepable" && !waiting)) { print "## " $0; next }
-      if (want == "left" && waiting) {
-        id = line[1]; sub(/ .*/, "", id)
+      cls = "unsure"; rest = ""; date = ""
+      if (waiting) {
         s = last; sub(/^\*\*Sweep:\*\* left */, "", s); sub(/\r$/, "", s)
         date = s; sub(/ .*/, "", date)
         rest = s; sub(/^[^ ]* */, "", rest); sub(/^— */, "", rest)
-        cls = "unsure"
-        if (rest ~ /^(needs-operator|not-library|unsure):/) {
+        if (rest ~ /^(needs-operator|needs-attended|not-library|unsure|held|blocked):/) {
           cls = rest; sub(/:.*/, "", cls); sub(/^[^:]*: */, "", rest)
         }
-        printf "%s\t%s\t%s\t%s\n", id, cls, date, rest
+        if (cls == "blocked") {
+          ids = rest; sub(/ — .*/, "", ids)
+          lifted = 0; open_dep = 0
+          while (match(ids, /[A-Z]+-[0-9]+/)) {
+            dep = substr(ids, RSTART, RLENGTH); ids = substr(ids, RSTART + RLENGTH)
+            lifted = 1
+            if (!(dep in status) || status[dep] == "open" || status[dep] == "held") open_dep = 1
+          }
+          if (lifted && !open_dep) waiting = 0
+        }
       }
+      if (want == "open" || (want == "sweepable" && !waiting)) { print "## " $0; next }
+      if (want == "left" && waiting)
+        printf "%s\t%s\t%s\t%s\n", id, cls, date, rest
     }
-  ' "$1"
+  ' "$1" "$1"
 }
 
 # add_note <file> <num> <line> — <line> as the last line of the entry headed

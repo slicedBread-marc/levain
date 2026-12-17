@@ -2167,9 +2167,62 @@ refresh_library_count() {
   if left=$("$HERE/lv-library-sweep.sh" left "$LIB_DIR" 2>/dev/null); then
     printf '%s\n' "$left" | grep . > "$SWEEP_STATE/left.tsv"
     awk -F'\t' '$3 == "needs-operator" { n++ } END { print n + 0 }' "$SWEEP_STATE/left.tsv" > "$SWEEP_STATE/decide"
+    stuck_top "$SWEEP_STATE/left.tsv" > "$SWEEP_STATE/stuck"
   else
-    rm -f "$SWEEP_STATE/left.tsv" "$SWEEP_STATE/decide"
+    rm -f "$SWEEP_STATE/left.tsv" "$SWEEP_STATE/decide" "$SWEEP_STATE/stuck"
   fi
+}
+
+# ── Decide states ───────────────────────────────────────────────────────
+#
+# What a sweep leaves is not all a decision. decide (N) counted every
+# needs-operator note, and on 2026-12-17 two of its four were holds whose own
+# note said "no reply needed": the count asked for decisions nobody could
+# make. So `decide` counts needs-operator alone, and everything else that waits
+# is a STUCK state, ranked by how soon the operator can move it:
+#
+#   needs-attended  attend   decided, but too big for a blind sweep: build it
+#                            in an attended library session (LVI-094)
+#   not-library     close    the fault is the client's own: confirm, resolve
+#   unsure          unsure   the sweep could not tell: add evidence or retry
+#   held            held     waits on a trigger the operator named; released
+#                            only by an answer under its note
+#   blocked         blocked  waits on other issues; lifts by itself when they
+#                            resolve (sweep-issues.sh reads the ids)
+#
+# The order is the hierarchy: with nothing to decide, the library line names
+# the highest state that has any, as `attend (N)`, `held (N)` and so on, and
+# Enter opens the same screen, which counts every state.
+DECIDE_STATES="needs-attended not-library unsure held blocked"
+
+# state_label <class> — the word the board and the screen use for it.
+state_label() {
+  case "$1" in
+    needs-operator) echo decide ;;  needs-attended) echo attend ;;
+    not-library) echo close ;;      *) echo "$1" ;;
+  esac
+}
+
+# state_meaning <class> — one line: what it waits on, and what moves it.
+state_meaning() {
+  case "$1" in
+    needs-attended) echo "decided, too big for a blind sweep: build it in an attended library session" ;;
+    not-library)    echo "the fault is in the client, not the library: confirm, then resolve it" ;;
+    unsure)         echo "the sweep could not tell: add evidence under its note, or let a sweep retry" ;;
+    held)           echo "on hold until a trigger you named: answer under its note to release it" ;;
+    blocked)        echo "waits on other issues: clears by itself when they are resolved" ;;
+  esac
+}
+
+# stuck_top <left.tsv> — "<label> <n>" for the highest stuck state that has
+# any issue, or nothing.
+stuck_top() {
+  local c n
+  for c in $DECIDE_STATES; do
+    n=$(awk -F'\t' -v c="$c" '$3 == c { n++ } END { print n + 0 }' "$1" 2>/dev/null)
+    [ "${n:-0}" -gt 0 ] && { printf '%s %s\n' "$(state_label "$c")" "$n"; return 0; }
+  done
+  return 0
 }
 
 # refresh_tasks — a contributor's results come home (LVI-081). When the
@@ -2196,9 +2249,15 @@ refresh_tasks() {
 # by class, and how an answer gets it swept again. Plain text, so `--decide`
 # and the screen behind decide (N) print the same thing.
 decide_list() {
-  local f="$SWEEP_STATE/left.tsv" client id cls date reason n
+  local f="$SWEEP_STATE/left.tsv" client id cls date reason n c k summary=""
   n=$(awk -F'\t' '$3 == "needs-operator"' "$f" 2>/dev/null | grep -c .)
-  printf '%sDECIDE%s  %s%s issue(s) a blind sweep left for you%s\n\n' "$B" "$R" "$DIM" "${n:-0}" "$R"
+  for c in needs-operator $DECIDE_STATES; do
+    k=$(awk -F'\t' -v c="$c" '$3 == c' "$f" 2>/dev/null | grep -c .)
+    [ "${k:-0}" -gt 0 ] && summary="${summary:+$summary · }$(state_label "$c") $k"
+  done
+  printf '%sDECIDE%s  %s%s issue(s) need a decision%s\n' "$B" "$R" "$DIM" "${n:-0}" "$R"
+  [ -n "$summary" ] && printf '  %s%s%s\n' "$DIM" "$summary" "$R"
+  printf '\n'
   if [ "${n:-0}" -eq 0 ]; then
     printf '  nothing waits on a decision\n'
   else
@@ -2207,15 +2266,19 @@ decide_list() {
       printf '  %s%s%s  %s  %sleft %s%s\n      %s\n' "$B" "$id" "$R" "$client" "$DIM" "${date%%T*}" "$R" "$reason"
     done < "$f"
   fi
-  if awk -F'\t' '$3 != "needs-operator"' "$f" 2>/dev/null | grep -q .; then
-    printf '\n%salso left, waiting on an answer:%s\n' "$DIM" "$R"
+  for c in $DECIDE_STATES; do
+    k=$(awk -F'\t' -v c="$c" '$3 == c' "$f" 2>/dev/null | grep -c .)
+    [ "${k:-0}" -gt 0 ] || continue
+    printf '\n%s%s (%s)%s  %s%s%s\n' "$B" "$(state_label "$c")" "$k" "$R" "$DIM" "$(state_meaning "$c")" "$R"
     while IFS=$'\t' read -r client id cls date reason; do
-      [ "$cls" = needs-operator ] && continue
-      printf '  %s  %s  %s — %s\n' "$id" "$client" "$cls" "$reason"
+      [ "$cls" = "$c" ] || continue
+      printf '  %s  %s  %s\n' "$id" "$client" "$reason"
     done < "$f"
+  done
+  if [ "${n:-0}" -gt 0 ]; then
+    printf '\n%sAnswer under the **Sweep:** line in that client'"'"'s WORKFLOW-ISSUES.md;\n' "$DIM"
+    printf 'the next sweep takes the issue again.%s\n' "$R"
   fi
-  printf '\n%sAnswer under the **Sweep:** line in that client'"'"'s WORKFLOW-ISSUES.md;\n' "$DIM"
-  printf 'the next sweep takes the issue again.%s\n' "$R"
 }
 
 # decide_issues_file <client> — that client's WORKFLOW-ISSUES.md, from the
@@ -2278,8 +2341,14 @@ decide_screen() {
   local key
   printf '\033[2J\033[H'
   decide_list
-  printf '\n  %sa%s answer them in a Claude session · %sW%s heal · any other key back ' "$B" "$R" "$B" "$R"
+  local d=""; read_stamp d "$SWEEP_STATE/decide"
+  if [ -n "$d" ] && [ "$d" -gt 0 ] 2>/dev/null; then
+    printf '\n  %sa%s answer them in a Claude session · %sW%s heal · any other key back ' "$B" "$R" "$B" "$R"
+  else
+    printf '\n  %sW%s heal · any other key back ' "$B" "$R"
+  fi
   read_key key
+  [ "$key" = a ] && { [ -n "$d" ] && [ "$d" -gt 0 ] 2>/dev/null || key=""; }
   case "$key" in
     a) decide_session ;;
     W) printf '\033[2J\033[H'; sweep_library; printf '\n  (press any key to continue) '; read_key key ;;
@@ -2307,13 +2376,17 @@ restart_needed() {
 #   ♥♥♡                 a sweep running (HEART_FRAMES, one step a tick)
 #   restart required    a deploy landed after the board started; Enter or X
 #   decide (N)          N issues a sweep left for the operator; Enter lists them
+#   held (N), attend (N), close (N), unsure (N), blocked (N)
+#                       nothing to decide, but N issues wait in the highest
+#                       stuck state (see DECIDE STATES); Enter opens the same list
 #   heal (N)            N open client issues a sweep may take; Enter or W sweeps
 # Heal is still shown beside decide, and W still sweeps. Then the last sweep's
 # result, and "auto-heal" while that setting is on.
 library_sweep_line() {
-  local sa="${1:-}" n="" d="" res="" tok="" heal=""
+  local sa="${1:-}" n="" d="" res="" tok="" heal="" st=""
   read_stamp n "$SWEEP_STATE/lvis"
   read_stamp d "$SWEEP_STATE/decide"
+  read_stamp st "$SWEEP_STATE/stuck"
   [ -n "$n" ] && [ "$n" -gt 0 ] 2>/dev/null && heal="${YEL}heal ($n)"
   if sweep_running; then
     tok="${RED}${HEART_FRAMES[$heart_i]}"
@@ -2321,13 +2394,15 @@ library_sweep_line() {
     tok="${YEL}restart required"
   elif [ -n "$d" ] && [ "$d" -gt 0 ] 2>/dev/null; then
     tok="${YEL}decide ($d)"
+  elif [ -n "$st" ]; then
+    tok="${DIM}${st% *} (${st##* })"
   elif [ -n "$heal" ]; then
     tok="$heal"; heal=""
   elif [ -n "$sa" ]; then
     tok="healthy"
   fi
   [ -n "$tok" ] && printf ' · %s%s%s%s' "${R}${sa}" "$tok" "$R" "$DIM"
-  case "$tok" in *"decide ("*) [ -n "$heal" ] && printf ' · %s%s%s' "$heal" "$R" "$DIM" ;; esac
+  case "$tok" in "$heal") ;; *"("*) [ -n "$heal" ] && printf ' · %s%s%s' "$heal" "$R" "$DIM" ;; esac
   if ! sweep_running; then
     sweep_result res
     [ -n "$res" ] && printf ' · last sweep: %s' "$res"
@@ -2430,6 +2505,8 @@ library_enter() {
   restart_needed && restart_board
   local d=""; read_stamp d "$SWEEP_STATE/decide"
   if [ -n "$d" ] && [ "$d" -gt 0 ] 2>/dev/null; then decide_screen; return 0; fi
+  local st=""; read_stamp st "$SWEEP_STATE/stuck"
+  if [ -n "$st" ]; then decide_screen; return 0; fi
   printf '\033[2J\033[H'
   sweep_library
   printf '\n  (press any key to continue) '; read_key key

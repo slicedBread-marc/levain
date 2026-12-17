@@ -129,7 +129,7 @@ note_left() {
   printf '%s\n' "$1" | grep -E '^SWEEP_LEFT [^ ]+ [^ ]+' | sort -u -k2,3 \
     | while read -r _ id client cls reason; do
         case "$cls" in
-          needs-operator|not-library|unsure) ;;
+          needs-operator|needs-attended|not-library|held|blocked|unsure) ;;
           *) reason="${cls}${reason:+ $reason}"; cls=unsure ;;
         esac
         [ -n "$reason" ] || reason="no reason given"
@@ -206,9 +206,19 @@ reports it as yours. Do not take, steal or release it.
 4. A fault you cannot fix with confidence, or that needs the operator to
    decide something, you leave open: revert your edits for it and say why.
    Do not take another fault in its place. Give each one a class:
-     needs-operator  a call only the operator can make. Write the reason as
-                     the question they must answer, in one line.
+     needs-operator  a call only the operator can make NOW. Write the reason
+                     as the question they must answer, in one line. Never for
+                     something already answered "wait" or "hold".
+     needs-attended  already decided, but too big to build blind: it needs an
+                     attended library session. Reason: what the session builds.
      not-library     the fault is in the client's own code or config, not here.
+     held            the operator's last answer puts it on hold until a
+                     trigger (an event, a decision of record). Reason: the
+                     trigger, in one line. Do not ask whether it has happened.
+     blocked         waits only on other issues being fixed first. Reason:
+                     their ids, then " — " and why, e.g.
+                     "LVI-087, LVI-089 — needs both commands". It is swept again
+                     by itself once every one of them is resolved.
      unsure          anything else.
    The process that started you writes that onto the issue; do not edit any
    WORKFLOW-ISSUES.md yourself.
@@ -221,7 +231,7 @@ End your final message with one line per fix you committed, and one per
 client when a fault was reported by several:
 SWEEP_FIXED <issue-id> <client> <commit-sha>
 and one line per fault you looked at and left:
-SWEEP_LEFT <issue-id> <client> <needs-operator|not-library|unsure> <one-line reason>
+SWEEP_LEFT <issue-id> <client> <needs-operator|needs-attended|not-library|held|blocked|unsure> <one-line reason>
 EOF
 }
 

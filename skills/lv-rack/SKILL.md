@@ -44,7 +44,10 @@ pack, else the library's `deployments.txt`, else this coordinator's `coordinates
      `W` on the live board starts a blind sweep of the top three. The line reads `heal (N)`, three
      hearts filling while a sweep runs, and `restart required` once a deploy has landed under a
      running board (`X` restarts it). `/lv-sweep` runs the same sweep from a session.
-   - **decide (N)** on the library line counts the issues a sweep left for the owner to decide;
+   - **decide (N)** on the library line counts the issues a sweep left for the owner to decide
+     (needs-operator only). With none, the line names the highest stuck state instead, in the
+     order attend > close > unsure > held > blocked, such as **held (N)**; report it as waiting,
+     not as a decision;
      `heal (N)` no longer counts any issue a sweep left. When decide is non-zero, run
      `scripts/lv-exec.sh lv-rack.sh --decide` and list each issue's id, client and question. An
      answer written under the issue's `**Sweep:**` line makes the next sweep take it again.

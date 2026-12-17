@@ -63,7 +63,7 @@ cat > "$FIX/claude" <<'STUB'
 ./lock.sh status >/dev/null 2>&1; echo "lock-status $?" >> "$CALLS"
 for a in "$@"; do case "$a" in *--upstream*NEVER*|*NEVER\ pass\ --upstream*) echo "told-no-upstream" >> "$CALLS" ;; esac; done
 for a in "$@"; do case "$a" in *"./sweep-issues.sh --sweepable"*) echo "told-sweepable" >> "$CALLS" ;; esac; done
-for a in "$@"; do case "$a" in *"SWEEP_LEFT <issue-id> <client> <needs-operator|not-library|unsure>"*) echo "told-class" >> "$CALLS" ;; esac; done
+for a in "$@"; do case "$a" in *"SWEEP_LEFT <issue-id> <client> <needs-operator|needs-attended|not-library|held|blocked|unsure>"*) echo "told-class" >> "$CALLS" ;; esac; done
 [ -n "${STUB_TOUCH:-}" ] || { echo "nothing to do"; [ -n "${STUB_LEFT_LINES:-}" ] && printf '%s\n' "$STUB_LEFT_LINES"; exit 0; }
 # A real session takes minutes. One that is over before `start` first looks is
 # read as a refusal, and a fast machine's stub was.
@@ -215,8 +215,10 @@ has "selected, the cursor is on decide" "$(library_sweep_line SEL)" " · SELdeci
 out=$(decide_list)
 has "the listing names the id, client and question" "$out" "LVI-041  coord  left 2026-11-16
       Which?"
-has "the other classes are listed apart" "$out" "also left, waiting on an answer:
-  LVI-002  gamma  not-library — csproj"
+has "the header counts only decisions" "$out" "DECIDE  1 issue(s) need a decision"
+has "and sums every state under it" "$out" "decide 1 · close 1"
+has "the other states are listed apart, with what moves them" "$out" "close (1)  the fault is in the client, not the library: confirm, then resolve it
+  LVI-002  gamma  csproj"
 has "and it says how to answer" "$out" "Answer under the **Sweep:** line"
 case "$out" in *"LVI-002  gamma  left"*) bad "a not-library issue is not a decision" ;; *) ok "a not-library issue is not a decision" ;; esac
 # LVI-065: a on the decide screen opens a Claude session in the coordinator on
@@ -243,8 +245,26 @@ COORD_DIR="$saved_coord"
 out=$(LV_SWEEP_STATE="$STATE" LV_LIBRARY_DIR="$LIB" LV_RACK_LIB= bash "$BOARD" --decide 2>&1)
 has "--decide prints the same listing" "$out" "DECIDE  1 issue(s)"
 has "with the question" "$out" "Which?"
+# Nothing to decide, but issues are stuck: the line names the highest state
+# (attend > close > unsure > held > blocked), and Enter opens the same screen.
+STUB_LEFT="$(printf 'coord\tLVI-078\theld\t2026-12-15T00:00:00Z\tuntil the decision of record\ncoord\tLVI-079\theld\t2026-12-15T00:00:00Z\tuntil a real client\ngamma\tLVI-003\tblocked\t2026-12-15T00:00:00Z\tLVI-004 — first')"
+refresh_library_count
+ck "no decision is counted for a hold" "$(cat "$STATE/decide")" "0"
+ck "the top stuck state is recorded" "$(cat "$STATE/stuck")" "held 2"
+has "the line names it instead of decide" "$(library_sweep_line)" " · held (2) · heal (2)"
+case "$(library_sweep_line)" in *decide*) bad "holds alone show no decide" ;; *) ok "holds alone show no decide" ;; esac
+out=$(decide_list)
+has "the screen says nothing needs a decision" "$out" "DECIDE  0 issue(s) need a decision"
+has "and counts each state" "$out" "held 2 · blocked 1"
+has "held comes before blocked" "$(printf '%s' "$out" | grep -E '^(held|blocked) \(' | tr '\n' ' ')" "held (2)  on hold until a trigger you named: answer under its note to release it blocked (1)"
+printf 'a ' | LV_ATTEND_CMD="$FIX/fake-claude" decide_screen > "$FIX/decide2.out" 2>&1
+case "$(cat "$FIX/decide2.out")" in *"answer them in a Claude session"*) bad "no session is offered with nothing to decide" ;; *) ok "no session is offered with nothing to decide" ;; esac
+STUB_LEFT="$(printf 'coord\tLVI-079\theld\t2026-12-15T00:00:00Z\tx\ncoord\tLVI-076\tneeds-attended\t2026-12-15T00:00:00Z\tbuild it')"
+refresh_library_count
+ck "attend outranks held" "$(cat "$STATE/stuck")" "attend 1"
 unset STUB_LEFT; refresh_library_count
 case "$(library_sweep_line)" in *decide*) bad "nothing left: no decide" ;; *) ok "nothing left: no decide" ;; esac
+ck "nothing left: no stuck state" "$(cat "$STATE/stuck" 2>/dev/null)" ""
 has "and decide_list says so" "$(decide_list)" "nothing waits on a decision"
 printf '%s\n' "$LIVE" > "$STATE/pid"
 has "a live sweep reads as hearts" "$(library_sweep_line)" "♡♡♡"
