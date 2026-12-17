@@ -188,7 +188,13 @@ A coordinator is where one person oversees several pipelines (LVI-014). Beyond f
   the next sweep's `--sweepable` listing leave it out. Anything written under it, normally the
   operator's answer, makes it sweepable again. An edit above the note does not count. The line
   shows the needs-operator ones as `decide (N)`; Enter, or `lv-rack.sh --decide`, lists each
-  with its id, client and question. An operator holding an issue by
+  with its id, client and question. Everything else that waits is a stuck state, not a
+  decision, ranked by how soon the operator can move it: `attend` (needs-attended: decided,
+  build it in an attended session), `close` (not-library), `unsure`, `held` (waits on a trigger
+  the operator named; an entry whose Status was set to held by hand counts here too) and
+  `blocked` (`blocked: LVI-087, LVI-089 — why`, lifted by itself once every id it names is
+  resolved in that file). With nothing to decide, the line names the highest stuck state that
+  has any, such as `held (2)`, and Enter opens the same screen, which counts every state. An operator holding an issue by
   hand runs the same `--note`: that commit says "held by the operator", a sweep's says "left by a
   blind sweep" (LVI-091). Its projects come from the `project-registry` hook: the owner's pack, else
   the library's `deployments.txt` (found through `.claude/workflow-source`), else this

@@ -6,6 +6,19 @@ commits.
 
 ## Unreleased
 
+## 16.58.0 — 2026-12-17
+
+- The rack's `decide (N)` counts only issues that need a decision. Everything else a sweep leaves
+  is a stuck state, ranked attend > close > unsure > held > blocked: `needs-attended` (decided,
+  build it in an attended session), `not-library`, `unsure`, `held` (waits on a trigger the
+  operator named) and `blocked` (`blocked: LVI-087, LVI-089 — why`, swept again by itself once
+  every id it names is resolved). With nothing to decide the library line names the highest stuck
+  state, such as `held (2)`, and Enter opens the decide screen, which now counts every state and
+  says what moves each. Entries whose Status was set to held by hand show there as held instead of
+  vanishing. Blind sweeps may now leave an issue as `needs-attended`, `held` or `blocked`. On
+  2026-12-17 two of the four decisions on a board were holds whose own note said no reply was
+  needed (the coordinator's LVI-094).
+
 ## 16.57.0 — 2026-12-17
 
 - `orchestrator.models` in `levain.yml` now decides the model of attended runs too: `install.sh`

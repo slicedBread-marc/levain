@@ -1765,6 +1765,29 @@ assert_fails "a resolved entry is not noted" "$LIB_ROOT/sweep-issues.sh" --note 
 assert_eq "and its file is untouched" "$before" "$(cat "$SWEEP_B/WORKFLOW-ISSUES.md")"
 assert_fails "an unknown id is not noted" "$LIB_ROOT/sweep-issues.sh" --note WFI-404 --client client-b "unsure: x"
 
+# Decide states (2026-12-17): held and blocked are not decisions. A blocked
+# note lifts by itself once every id it names is resolved in the same file;
+# an entry whose Status was set to held by hand is listed as held, never swept.
+mk_issue "$SWEEP_B" WFI-005 open
+printf '\n**Sweep:** left 2026-12-17T00:00:00Z — blocked: WFI-002 — needs the fix in WFI-002\n' >> "$SWEEP_B/WORKFLOW-ISSUES.md"
+mk_issue "$SWEEP_B" WFI-006 open
+printf '\n**Sweep:** left 2026-12-17T00:00:00Z — blocked: WFI-001, WFI-002 — needs both\n' >> "$SWEEP_B/WORKFLOW-ISSUES.md"
+mk_issue "$SWEEP_B" WFI-007 "held — 2026-12-14 — until the coordinator closes its issue 006"
+mk_issue "$SWEEP_B" WFI-008 open
+printf '\n**Sweep:** left 2026-12-17T00:00:00Z — held: until the feedback loop runs with a real client\n' >> "$SWEEP_B/WORKFLOW-ISSUES.md"
+mk_issue "$SWEEP_B" WFI-009 open
+printf '\n**Sweep:** left 2026-12-17T00:00:00Z — blocked: WFI-404 — an id nobody holds\n' >> "$SWEEP_B/WORKFLOW-ISSUES.md"
+assert_eq "a block whose ids are all resolved lifts by itself" "" "$(sweep --left | grep 'WFI-005')"
+assert_eq "and is sweepable again" "1" "$(sweep --sweepable 2>/dev/null | grep -c '^## WFI-005 ' | xargs)"
+assert_eq "a block with one id still open waits as blocked" "blocked" "$(sweep --left | grep 'WFI-006' | cut -f3)"
+assert_eq "with its ids and why" "WFI-001, WFI-002 — needs both" "$(sweep --left | grep 'WFI-006' | cut -f5)"
+assert_eq "a block on an unknown id keeps waiting" "blocked" "$(sweep --left | grep 'WFI-009' | cut -f3)"
+assert_eq "a Status: held entry is listed as held" "held" "$(sweep --left | grep 'WFI-007' | cut -f3)"
+assert_eq "with what its status line says" "2026-12-14 — until the coordinator closes its issue 006" "$(sweep --left | grep 'WFI-007' | cut -f5)"
+assert_eq "but never swept" "0" "$(sweep --sweepable 2>/dev/null | grep -c '^## WFI-007 ' | xargs)"
+assert_eq "a held note is classed held" "held" "$(sweep --left | grep 'WFI-008' | cut -f3)"
+git -C "$SWEEP_B" checkout -q -- WORKFLOW-ISSUES.md
+
 # --resolve exits 0 when the entry ends resolved and committed, already-resolved
 # included, and 1 otherwise. It used to fall through to the open count and exit 1
 # every time, so lv-library-sweep.sh resolve-pending kept every entry it had just

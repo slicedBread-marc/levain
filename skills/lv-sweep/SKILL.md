@@ -33,7 +33,8 @@ script refuses anything unsafe on its own.
    `SWEEP_LEFT` lines of the log named in `latest`:
    - what was fixed, which client each issue came from, and how many are left
    - the version deployed, and whether it was published
-   - what was left, its class (`needs-operator`, `not-library` or `unsure`) and why. The sweep
+   - what was left, its class (`needs-operator`, `needs-attended`, `not-library`, `held`,
+     `blocked` or `unsure`) and why. The sweep
      writes each one onto the issue as a `**Sweep:** left` line, and later sweeps skip it until
      somebody writes an answer under that line
    - **decide (N):** run `scripts/lv-exec.sh lv-rack.sh --decide` and give its count. When N is
