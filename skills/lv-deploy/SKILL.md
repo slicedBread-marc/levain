@@ -544,8 +544,10 @@ Before starting, confirm E2E passed on release:
 15. **Reclaim the plans' Docker images, then unclaim and display success:**
     ```bash
     scripts/lv-exec.sh lv-docker-cleanup.sh --images || true
+    scripts/lv-exec.sh lv-worktree-reap.sh <each PLN-NNN this deploy marked complete in step 9> || true
     scripts/lv-exec.sh lv-unclaim.sh DEPLOY
     ```
+    `lv-worktree-reap.sh` removes the feature worktrees of exactly the plans you name, and nothing else; it keeps, and reports, one with uncommitted work, untracked files, git-ignored sources or a line in `.levain/worktree-keep.txt`, and never deletes an unmerged branch (a client's LVI-075). Name no plan and it would sweep every finished one — not this step's call. Quote its lines in the summary.
     The cleanup removes only what finished plans' compose projects built, dangling images, and build cache beyond the operator's floor; it never touches an image a container uses, and with no Docker running it does nothing. Quote its `Docker: reclaimed …` line in the summary. Its exit never changes this deploy's outcome (a client's LVI-076).
     ```
     ✓ Release promoted to main

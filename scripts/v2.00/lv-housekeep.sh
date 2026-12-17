@@ -28,6 +28,8 @@
 #            symlink, never one whose contents changed in the last two days, and
 #            never lv-apps-* (the harness's record of apps it is running).
 #            LV_TMP_SWEEP_DIRS replaces the two directories (LVI-077)
+#   worktrees lv-worktree-reap.sh: finished plans' feature worktrees, 24 hours
+#            after their state changed (LVI-075)
 #   logs     --logs: .claude/orchestrator/logs and spawns-* older than
 #            orchestrator.logRetentionDays (default 14), keeping whatever their
 #            age: the newest suite receipt per stage, receipts an open plan's
@@ -177,6 +179,7 @@ run_all() {
   echo "housekeeping $(wf_now)"
   step docker "$SELF_DIR/lv-docker-cleanup.sh" --images
   "$0" --tmp || echo "tmp: exit $?"
+  step worktrees "$SELF_DIR/lv-worktree-reap.sh"
   "$0" --logs || echo "logs: exit $?"
 }
 

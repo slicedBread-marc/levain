@@ -6,6 +6,20 @@ commits.
 
 ## Unreleased
 
+## 16.64.0 — 2026-12-17
+
+- Finished plans' worktrees are now removed. The new `lv-worktree-reap.sh [--dry-run] [ID...]`
+  removes each `feature-branches/*` worktree whose plan or bug is complete or abandoned: it runs
+  `lv-worktree-preserve.sh` first, `git worktree remove` (forced only when all that is left is
+  gitignored output), then `git branch -d`, never `-D`. It keeps, and says why, a worktree with
+  uncommitted tracked changes, untracked files that are not ignored, git-ignored sources, or a
+  line in `.levain/worktree-keep.txt` (`<path or ID> # reason`). `release-branches/`, detached
+  worktrees and ones naming no plan are only reported. `/lv-test` runs it for the plan it ships,
+  `/lv-deploy` for the plans it completes, and the daily tick for every finished plan 24 hours
+  after its state changed. The first run in a project is a dry run. `/lv-tray` counts the
+  reclaimable worktrees. One machine held ~50 GB in worktrees of complete plans (a client's
+  LVI-075).
+
 ## 16.63.0 — 2026-12-17
 
 - Orchestrator logs are now kept for a bounded time. The daemon's daily tick

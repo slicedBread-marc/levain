@@ -930,8 +930,15 @@ render() {
         END { if (r != "") printf "  docker      reclaimable: %s (as of %s)", r, at }' "$ORCH/docker-reclaimable")
       [ -n "$dline" ] && mlines="${mlines:+$mlines$'\n'}$dline"
     fi
+    # Finished plans' worktrees still on disk (LVI-075). A count, no sizes:
+    # measuring them is lv-worktree-reap.sh --dry-run's job, not a frame's.
+    local wn
+    wn=$("$SELF_DIR/lv-worktree-reap.sh" --count 2>/dev/null || echo 0)
+    if [ "${wn:-0}" -gt 0 ] 2>/dev/null; then
+      mlines="${mlines:+$mlines$'\n'}  worktrees   $wn of finished plans reclaimable (lv-worktree-reap.sh --dry-run)"
+    fi
     if [ -n "$mlines" ]; then
-      printf '%s\n' "${B}MACHINE${R} ${DIM}— shared by every project here${R}"
+      printf '%s\n' "${B}MACHINE${R} ${DIM}— suite slots, and disk to give back${R}"
       printf '%s\n' "$mlines"
       printf '\n'
     fi
