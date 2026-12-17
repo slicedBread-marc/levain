@@ -339,6 +339,12 @@ Before starting, confirm E2E passed on release:
    ```
    The `-X theirs` option automatically accepts release's version of any conflicting files in `plans/`.
 
+   **Then check that the merge left `main`'s tree equal to `release`'s** — step 8 reuses release's pass only for that exact tree (a client's LVI-071):
+   ```bash
+   if [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'release^{tree}')" ]; then echo "TREE=matches release"; else echo "TREE=differs from release:"; git diff --name-only release HEAD; fi
+   ```
+   Put the result in the deploy report: `TREE=matches release`, or the paths that differ. A difference changes nothing else in this run — step 8 then runs the suite for real — but it says why the deploy paid for a full suite.
+
    `release` here is the *local* ref, which is only the validated batch because step 2a made it
    equal `origin/release` — the merge does not re-check that (client-a WFI-258). If you reached
    this step without a clean `lv-release-sync.sh`, go back; a stale tree merges and tests green.
@@ -365,7 +371,7 @@ Before starting, confirm E2E passed on release:
 
    **Under `testMode: relaxed` (pre-launch only) the same command runs the build and `smoke_command` instead**, and says so on stderr; step 2c already read the full suite's verdict. The script decides that, not you. Run the command as written, quote its lines, and call the result a smoke test, never the full suite.
 
-   **`--reuse-stage deploy` reuses a receipt only when `levain.yml` says `suiteReuse: deploy`** — the default (`release`) and `none` always run the suite here (LVI-035). When it does reuse, the receipt is for this exact tree, command, toolchain and Levain version on a clean tree, and `SUITE_RESULT=pass (reused …)` says so: report it as reused, naming the run.
+   **`--reuse-stage deploy` reuses release's pass when `main`'s tree is the tree release passed** — `suiteReuse: deploy` is the default (a client's LVI-071); `release` and `none` opt a project out and always run the suite here. When it does reuse, the receipt is for this exact tree, command, toolchain and Levain version on a clean tree, and `SUITE_RESULT=pass (reused …)` says so: report it as reused, naming the run. The script prints `Deploy: tree matches release pass <log>`, or the reason it does not; quote that line in the deploy report.
 
    **On a pass, and only then, disarm the guard and clear any recorded failure:**
    ```bash

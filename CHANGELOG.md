@@ -6,6 +6,17 @@ commits.
 
 ## Unreleased
 
+## 16.59.0 — 2026-12-17
+
+- `suiteReuse:` now defaults to `deploy`. A deploy whose merged `main` is the exact tree release
+  just passed reuses that pass instead of running the same suite again; the key is unchanged
+  (tree, commands, toolchain, Levain version, `suiteKeyEnv`), so any difference still runs it.
+  `lv-suite-run.sh --reuse-stage deploy` prints `Deploy: tree matches release pass <log>` or why
+  not, and `/lv-deploy` step 7 now reports whether the promote merge left `main`'s tree equal to
+  `release`'s, naming the paths that differ. `release` and `none` remain as opt-downs. One client
+  had logged 61 deploy suites, each repeating a release pass on the same content (a client's
+  LVI-071).
+
 ## 16.58.0 — 2026-12-17
 
 - Full test suites now take turns on the machine. `lv-suite-run.sh` waits for a machine-wide

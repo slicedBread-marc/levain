@@ -41,8 +41,9 @@
 #                    of running (see REUSE below)
 #   --reuse-stage release|deploy
 #                    --reuse, but only if levain.yml `suiteReuse:` lets that
-#                    promotion stage reuse: none | release (default) | deploy
-#                    (deploy implies release)
+#                    promotion stage reuse: none | release | deploy (default;
+#                    deploy implies release). The deploy stage says whether
+#                    main's tree matches a release pass, and if not, why
 #   --no-reuse       never reuse, whatever else was passed; so does
 #                    LV_SUITE_REUSE=0 in the environment — for chasing a flake
 #
@@ -471,17 +472,45 @@ receipt_is_full() {
   mv -f "$LOG.meta.tmp" "$LOG.meta"
 }
 
+# deploy_miss_reason — why the deploy stage found no release pass to reuse,
+# against the newest passing release receipt (a client's LVI-071). The usual
+# answer is that main's tree is not release's: something on main that release
+# lacks, which the promote merge's own tree check names path by path.
+deploy_miss_reason() {
+  local st meta rtree
+  for st in $(ls -t "$LOG_DIR"/suite-release-*.status 2>/dev/null); do
+    meta="${st%.status}.meta"
+    [ "$(field "$st" SUITE_RESULT)" = "pass (exit 0)" ] || continue
+    [ -z "$(field "$meta" SUITE_REUSED_FROM)" ] || continue
+    rtree=$(field "$meta" SUITE_TREE)
+    if [ "$rtree" != "$K_TREE" ]; then
+      echo "Deploy: tree does not match release pass ${st%.status} — main's tree ${K_TREE:0:12}, release passed ${rtree:0:12}."
+    else
+      echo "Deploy: tree matches release pass ${st%.status}, but its command, build, toolchain, Levain version or suiteKeyEnv differ — or it ran on a dirty tree."
+    fi
+    return 0
+  done
+  echo "Deploy: no passing release receipt to compare against."
+}
+
 # ── Reuse ─────────────────────────────────────────────────────────────────
 
 if [ -z "$child" ]; then
   compute_key
 
   if [ -n "$reuse_stage" ]; then
+    # Default `deploy` (a client's LVI-071). With `release`, a deploy whose
+    # merged main is the very tree release just passed ran the whole suite
+    # again: 61+ deploy suites in one client, each repeating a release pass on
+    # the same content. The key is unchanged — tree, commands, toolchain,
+    # Levain version, suiteKeyEnv — so a deploy reuses only that exact tree,
+    # and a governed project's full suite still ran on it, at release.
     policy=$(wf_cfg suiteReuse)
-    policy="${policy:-release}"
+    policy="${policy:-deploy}"
     case "$policy:$reuse_stage" in
       release:release|deploy:release|deploy:deploy) reuse=true ;;
-      none:*|release:deploy) ;;
+      none:*|release:deploy)
+        [ "$reuse_stage" = "deploy" ] && echo "Deploy: suiteReuse: $policy — not reusing a release pass; running the suite." >&2 ;;
       *) echo "lv-suite-run: suiteReuse: '$policy' / --reuse-stage '$reuse_stage' not understood — running the suite." >&2 ;;
     esac
   fi
@@ -493,6 +522,7 @@ if [ -z "$child" ]; then
     elif [ "$K_CLEAN" != "1" ]; then
       echo "Reuse: the tree has uncommitted or untracked changes — running the suite." >&2
     elif orig=$(find_receipt "$REQ_KEY"); then
+      [ "$reuse_stage" = "deploy" ] && echo "Deploy: tree matches release pass $orig" >&2
       ost="$orig.status"
       ended=$(field "$ost" SUITE_ENDED)
       otip=$(field "$ost" SUITE_TIP); otip="${otip:0:9}"
@@ -529,6 +559,7 @@ if [ -z "$child" ]; then
       exit 0
     else
       echo "Reuse: no passing receipt for this tree, command and toolchain — running the suite." >&2
+      [ "$reuse_stage" = "deploy" ] && deploy_miss_reason >&2
     fi
   fi
 fi

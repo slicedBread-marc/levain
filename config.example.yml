@@ -73,9 +73,14 @@ postMergeCheck: full
 # identical suite again. A fail, a dirty tree (untracked files included) or a
 # filtered run is never reused; --no-reuse or LV_SUITE_REUSE=0 forces a run.
 #
-# Which promotion stages may reuse too: none | release (default) | deploy
-# (deploy implies release).
-suiteReuse: release
+# Which promotion stages may reuse too: none | release | deploy (default;
+# deploy implies release). With `deploy`, a deploy whose merged main is the
+# exact tree release just passed reuses that pass instead of running the same
+# suite again (a client's LVI-071); any difference in the tree, the commands,
+# the toolchain or the Levain version still runs it. Opt down to `release` if
+# you want every deploy to run its own suite regardless, or `none` to never
+# reuse at a promotion stage (e.g. while chasing a flaky suite).
+suiteReuse: deploy
 #
 # Full suites take a MACHINE-WIDE slot (lv-suite-run.sh, a client's LVI-070):
 # one at a time by default, every project on the machine queued together,

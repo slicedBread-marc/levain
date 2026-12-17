@@ -176,18 +176,30 @@ section "Release and deploy reuse only what suiteReuse allows"
 "$RUN" --label release --build >/dev/null 2>&1      # 18
 "$RUN" --label release --build --reuse-stage release >/dev/null 2>&1
 assert_eq "release reuses by default" "18" "$(runs)"
-"$RUN" --label deploy --build --reuse-stage deploy >/dev/null 2>&1
-assert_eq "deploy does not by default" "19" "$(runs)"
+out=$("$RUN" --label deploy --build --reuse-stage deploy 2>&1)
+assert_eq "so does deploy, on the tree release passed (LVI-071)" "18" "$(runs)"
+has "and says the tree matches that release pass" "$out" "Deploy: tree matches release pass .*suite-release-"
+echo "main only" > main-only.txt; git add main-only.txt; git commit -qm "main differs"
+out=$("$RUN" --label deploy --build --reuse-stage deploy 2>&1)
+assert_eq "a deploy on a differing tree runs the suite" "19" "$(runs)"
+has "and says why it could not reuse" "$out" "Deploy: tree does not match release pass .*main's tree"
+git rm -q main-only.txt; git commit -qm "back to release's tree"
+
+write_cfg "" "suiteReuse: release"; git commit -qam release-reuse
+"$RUN" --label t --build >/dev/null 2>&1            # 20
+out=$("$RUN" --label deploy --build --reuse-stage deploy 2>&1)
+assert_eq "suiteReuse: release opts deploy out" "21" "$(runs)"
+has "and says so" "$out" "Deploy: suiteReuse: release"
 
 write_cfg "" "suiteReuse: deploy"; git commit -qam deploy-reuse
-"$RUN" --label t --build >/dev/null 2>&1            # 20
+"$RUN" --label t --build >/dev/null 2>&1            # 22
 "$RUN" --label deploy --build --reuse-stage deploy >/dev/null 2>&1
-assert_eq "suiteReuse: deploy lets deploy reuse" "20" "$(runs)"
+assert_eq "suiteReuse: deploy lets deploy reuse" "22" "$(runs)"
 
 write_cfg "" "suiteReuse: none"; git commit -qam none-reuse
-"$RUN" --label t --build >/dev/null 2>&1            # 21
+"$RUN" --label t --build >/dev/null 2>&1            # 23
 "$RUN" --label release --build --reuse-stage release >/dev/null 2>&1
-assert_eq "suiteReuse: none makes release run" "22" "$(runs)"
+assert_eq "suiteReuse: none makes release run" "24" "$(runs)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "Detached runs leave the same receipt, and a detached reuse is waited for"
@@ -196,11 +208,11 @@ write_cfg; git commit -qam detached
 out=$("$RUN" --label release --build --detach 2>&1)
 h=$(printf '%s' "$out" | sed -n 's/^SUITE_HANDLE=//p')
 "$SD/lv-suite-wait.sh" "$h" --timeout 30 >/dev/null 2>&1
-assert_eq "(the detached run passed)" "0:23" "$?:$(runs)"
+assert_eq "(the detached run passed)" "0:25" "$?:$(runs)"
 out=$("$RUN" --label deploy --build --detach --reuse 2>&1)
 h=$(printf '%s' "$out" | sed -n 's/^SUITE_HANDLE=//p')
 w=$("$SD/lv-suite-wait.sh" "$h" --timeout 30 2>&1); rc=$?
-assert_eq "a detached reuse is collected by lv-suite-wait.sh as a pass" "0:23" "$rc:$(runs)"
+assert_eq "a detached reuse is collected by lv-suite-wait.sh as a pass" "0:25" "$rc:$(runs)"
 has "labelled as reused" "$w" "^SUITE_RESULT=pass \(reused "
 
 ab=$("$SD/lv-suite-receipts.sh" --abandoned --min-age 0 2>/dev/null || true)
