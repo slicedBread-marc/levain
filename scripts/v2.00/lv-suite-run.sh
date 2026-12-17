@@ -57,6 +57,19 @@
 #   SUITE_RESULT=pass (reused <log>, <tip>, <ended>)   — on a reuse hit, with
 #   SUITE_REUSED_FROM=<the original log>, which holds the real output
 #
+#   SUITE_QUEUED=<seconds>  — before those, on a full-suite run: how long it
+#                    waited for the machine-wide suite slot (SUITE SLOTS below)
+#
+# SUITE SLOTS (a client's LVI-070)
+#
+# An unfiltered run waits for one of the machine's suite slots before its
+# build: ${XDG_CACHE_HOME:-~/.cache}/levain/suite-slots, shared by every
+# project on the machine. One slot by default; LV_SUITE_SLOTS, or `suite:
+# slots:` in the operator's ~/.config/levain/config.yml, raises it. Deploy
+# goes first, then release, then the rest, first come first served within a
+# class; a dead holder is reclaimed. Waiting prints "SUITE_QUEUED behind
+# <project> <stage> since <time>" every minute. A filtered run never queues.
+#
 # RELAXED TEST MODE (the coordinator's LVI-074, phase 2)
 #
 # While wf_test_mode answers `relaxed` (pre-launch only), a run asked for with
@@ -565,9 +578,99 @@ printf 'SUITE_PID=%s\n' "$$" >> "$LOG.meta"
 # `trap` rather than a line at the bottom: a child killed mid-suite must leave
 # a verdict that says so, not an absent file that reads as "still running"
 # forever.
-if [ -n "$child" ]; then
-  trap 'printf "SUITE_LOG=%s\nSUITE_RESULT=fail (the suite process died before it finished — see the log)\n" "$LOG" > "$LOG.status"' EXIT INT TERM
-fi
+#
+# The same exit path gives back the machine-wide suite slot (LVI-070): a run
+# that dies holding it would otherwise queue every suite on the machine behind
+# a dead pid until somebody reaped it.
+finished=false
+on_exit() {
+  if [ -n "$child" ] && ! $finished; then
+    printf "SUITE_LOG=%s\nSUITE_RESULT=fail (the suite process died before it finished — see the log)\n" "$LOG" > "$LOG.status"
+  fi
+  slot_release
+}
+trap on_exit EXIT
+trap 'exit 143' INT TERM
+
+# ── Suite slots (a client's LVI-070) ─────────────────────────────────────
+#
+# A full suite waits for a machine-wide slot (lv-orch-lib.sh, wf_slot_*) before
+# its build starts. Several at once on one machine took a ~7-minute suite to
+# 30-60 minutes, and the host-start timeouts that contention causes failed
+# runs that were then run whole again. A filtered feature-branch run does not
+# queue; it is small, and holding it behind a deploy would cost more than the
+# contention it avoids.
+#
+# The queue is FIFO by request time within a class: deploy first, then
+# release, then everything else. Waiting prints SUITE_QUEUED every minute, and
+# is not part of the run: the receipt records it as SUITE_QUEUED=<seconds>
+# (queued=<seconds> in the log), and lv-suite-wait.sh reports a detached run
+# still waiting for its slot as `queued`, not `running`.
+SLOT_HELD=""
+QUEUE_ENTRY=""
+QUEUED_S=0
+slot_release() {
+  [ -n "$QUEUE_ENTRY" ] && rm -f "$QUEUE_ENTRY"
+  [ -n "$SLOT_HELD" ] && rm -rf "$SLOT_HELD"
+  rm -f "$LOG.queued"
+  QUEUE_ENTRY=""; SLOT_HELD=""
+}
+slot_project() {
+  local p
+  p=$(wf_cfg project_slug)
+  printf '%s' "${p:-$(basename "$DEVELOP_ROOT")}"
+}
+slot_acquire() {
+  [ -z "$SLOT_HELD" ] || return 0
+  local dir n stage prio t0 now last=0 rank free i e holder ahead
+  dir=$(wf_slot_dir)
+  n=$(wf_slot_count)
+  stage="${reuse_stage:-$label}"
+  prio=$(wf_slot_priority "$stage")
+  mkdir -p "$dir/queue" 2>/dev/null || return 0
+  t0=$(date +%s)
+  QUEUE_ENTRY=$(printf '%s/queue/%s-%010d-%s' "$dir" "$prio" "$t0" "$$")
+  printf 'project=%s\nstage=%s\nsince=%s\n' "$(slot_project)" "$stage" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$QUEUE_ENTRY"
+  while :; do
+    wf_slot_reap
+    rank=0
+    for e in $(ls "$dir/queue" 2>/dev/null | sort); do
+      [ "$dir/queue/$e" = "$QUEUE_ENTRY" ] && break
+      rank=$((rank + 1))
+    done
+    free=0
+    for ((i = 0; i < n; i++)); do [ -d "$dir/slot-$i" ] || free=$((free + 1)); done
+    if [ "$rank" -lt "$free" ]; then
+      for ((i = 0; i < n; i++)); do
+        if mkdir "$dir/slot-$i" 2>/dev/null; then
+          printf 'pid=%s\nproject=%s\nstage=%s\nstarted=%s\n' "$$" "$(slot_project)" \
+            "$stage" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/slot-$i/info"
+          SLOT_HELD="$dir/slot-$i"
+          rm -f "$QUEUE_ENTRY" "$LOG.queued"; QUEUE_ENTRY=""
+          QUEUED_S=$(( $(date +%s) - t0 ))
+          echo "  slot:   queued=${QUEUED_S}s (slot $i of $n)" | tee -a "$LOG"
+          return 0
+        fi
+      done
+    fi
+    now=$(date +%s)
+    if [ $((now - last)) -ge "${LV_SUITE_QUEUE_NOTICE:-60}" ]; then
+      last=$now
+      holder=$(cat "$dir"/slot-*/info 2>/dev/null | awk -F= '
+        $1 == "project" { p = $2 } $1 == "stage" { s = $2 }
+        $1 == "started" { if (!t || $2 < t) { t = $2; out = p " " s " since " $2 } }
+        END { print out }')
+      if [ -z "$holder" ]; then
+        ahead=$(ls "$dir/queue" 2>/dev/null | sort | head -1)
+        [ -n "$ahead" ] && holder=$(awk -F= '$1=="project"{p=$2} $1=="stage"{s=$2} $1=="since"{t=$2} END{print p " " s " since " t}' "$dir/queue/$ahead" 2>/dev/null)
+      fi
+      echo "SUITE_QUEUED behind ${holder:-another suite}" | tee -a "$LOG"
+      printf 'SUITE_QUEUED=behind %s\nQUEUED_SINCE=%s\n' "${holder:-another suite}" "$t0" > "$LOG.queued"
+    fi
+    sleep "${LV_SUITE_SLOT_POLL:-2}"
+  done
+}
 
 # Runs where the caller is standing, on purpose: /lv-release tests the local
 # merge inside release-branches/release, /lv-deploy tests merged `main` inside
@@ -584,6 +687,7 @@ rc=0
 # identical receipt whether it ran the suite inline or waited for one.
 finish() {
   local result="$1" cmd="$2" clean_end=0
+  [ -n "$SLOT_HELD" ] && printf 'SUITE_QUEUED=%s\n' "$QUEUED_S"
   printf 'SUITE_CMD=%s\nSUITE_LOG=%s\nSUITE_RESULT=%s\n' "$cmd" "$LOG" "$result"
   # Still the tree it started on, still clean? A commit or an edit made
   # during the run means the pass measured something no longer standing here,
@@ -602,7 +706,7 @@ finish() {
       echo "  Ignore what the suite writes (.gitignore) to make its passes reusable."
     } | tee -a "$LOG" >&2
   fi
-  [ -n "$child" ] && trap - EXIT
+  finished=true
   # The tip is stamped into the verdict, not left to be inferred from the
   # log's first lines. A green run whose caller vanished is re-usable only by
   # someone who can prove it measured the tree in front of them (WFI-266).
@@ -613,6 +717,7 @@ finish() {
       "$(git rev-parse HEAD 2>/dev/null || echo unknown)" \
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$clean_end"
     [ "${INCONCLUSIVE:-0}" = "1" ] && printf 'SUITE_INCONCLUSIVE=1\n'
+    [ -n "$SLOT_HELD" ] && printf 'SUITE_QUEUED=%s\n' "$QUEUED_S"
   } > "$LOG.status"
   # Inline, the verdict reached its caller on stdout just now — so it is
   # collected, and lv-suite-receipts.sh --abandoned must not list it.
@@ -626,6 +731,10 @@ if [ -n "$scope_error" ]; then
   finish "fail ($scope_error; no test ran)" "$TEST_RUN"
   exit 1
 fi
+
+# Only the full suite queues for a slot; a scope that falls back to it queues
+# at that point (below).
+[ "$SCOPE" = "full" ] && slot_acquire
 
 if [ -n "$BUILD_CMD" ]; then
   echo "  build:  $BUILD_CMD" | tee -a "$LOG"
@@ -754,6 +863,7 @@ if $full_if_none && [ "$rc" -eq 0 ] && no_tests_ran "$from"; then
   } | tee -a "$LOG"
   TEST_RUN="$TEST_CMD"
   receipt_is_full
+  slot_acquire
   from=$(( $(wc -l < "$LOG") + 1 ))
   eval "$TEST_RUN" < /dev/null 2>&1 | tee -a "$LOG"
   rc=${PIPESTATUS[0]}

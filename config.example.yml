@@ -77,6 +77,16 @@ postMergeCheck: full
 # (deploy implies release).
 suiteReuse: release
 #
+# Full suites take a MACHINE-WIDE slot (lv-suite-run.sh, a client's LVI-070):
+# one at a time by default, every project on the machine queued together,
+# deploy first, then release, then the rest. The count is the machine's, so it
+# lives in the operator's ~/.config/levain/config.yml, not here:
+#
+#   suite:
+#     slots: 1
+#
+# LV_SUITE_SLOTS overrides it for one shell.
+#
 # What "the toolchain" means. Default: `<tool> --version` for each of dotnet,
 # node, npm, python3, go, rustc and java found on PATH, plus DOTNET_ROOT and
 # JAVA_HOME. List probe commands here to replace that set.

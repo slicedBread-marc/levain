@@ -106,7 +106,7 @@ Order of work:
 | Step 3 | The app logs that it serves no data, or works only with an override, path fix or restart the start command does not do | [AUTO] | `STARTUP_RESULT=fail`, a product bug with `lv-bug-new.sh`, the findings exit. Never pass criteria on the workaround; `lv-issue.sh` only for a fault in `lv-docker-up.sh` itself (LVI-042) |
 | Step 3c | `lv-headless-layout.sh` FAIL on a route the plan touches | [AUTO] | Record the `LAYOUT_RESULT …=fail` line with its offending elements and take the findings exit, one finding per element (LVI-044) |
 | Step 5 | Deferring a criterion | [AUTO] | Defer `(external)` and `(soak)` criteria — that is mechanical. Never defer anything else; an `unbuilt` deferral is a human's call, in `/lv-accept` |
-| Testing step 4 | `lv-suite-wait.sh` exits 3 | [AUTO] | Call it again with the same handle. Never end the turn on a running suite |
+| Testing step 4 | `lv-suite-wait.sh` exits 3 (running, or `queued` for the suite slot) | [AUTO] | Call it again with the same handle. Never end the turn on a running or queued suite |
 | Testing step 4 | Suite verdict is `pass (reused …)` | [AUTO] | Record it as reused under step 3a's `TREE` stamp, totals from `SUITE_REUSED_FROM=`. Do not re-run it to "confirm" |
 | Step 6 | Whether a human is needed (`testing → accept`) | [AUTO] | `lv-manual-gate.sh` decides, and `lv-registry-update.sh` checks it again. Do not second-guess it in either direction |
 | Completion | "All criteria pass — proceed?" | [AUTO] | Proceed when every criterion is PASS on the current build |

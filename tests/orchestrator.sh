@@ -63,6 +63,7 @@ assert_fails() {
 
 setup_repo() {
   TEST_DIR=$(mktemp -d)
+  export XDG_CACHE_HOME="$TEST_DIR/xdg-cache"   # suite slots are machine-wide (LVI-070)
   cd "$TEST_DIR" || exit 1
   git init -q
   git config user.email "test@test.com"

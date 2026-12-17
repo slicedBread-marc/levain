@@ -1108,8 +1108,27 @@ wf_cfg() {
   local path="$1" default="${2:-}" cfg val
   lv_config_into cfg "${LV_CFG_ROOT:-$(wf_develop_root)}"
   if [ ! -f "$cfg" ]; then printf '%s' "$default"; return 0; fi
+  val=$(_wf_cfg_scalar "$cfg" "$path")
+  if [ -z "$val" ]; then printf '%s' "$default"; else printf '%s' "$val"; fi
+}
 
-  val=$(awk -v path="$path" "$_WF_YSCALAR_AWK"'
+# wf_operator_cfg <dotted.path> [default]
+# Reads a scalar from the OPERATOR's machine-wide config, not a project's:
+# ${LV_OPERATOR_CONFIG:-${XDG_CONFIG_HOME:-~/.config}/levain/config.yml}. For
+# a value that belongs to the machine every client shares — how many full
+# suites it runs at once, how much Docker build cache it keeps (a client's
+# LVI-070, LVI-076) — where one project's levain.yml cannot speak for the rest.
+# Same parser and limits as wf_cfg.
+wf_operator_cfg() {
+  local f="${LV_OPERATOR_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/levain/config.yml}" val=""
+  [ -f "$f" ] && val=$(_wf_cfg_scalar "$f" "$1")
+  if [ -z "$val" ]; then printf '%s' "${2:-}"; else printf '%s' "$val"; fi
+}
+
+# _wf_cfg_scalar <file> <dotted.path> — the scalar reader both of the above use.
+_wf_cfg_scalar() {
+  local cfg="$1" path="$2"
+  awk -v path="$path" "$_WF_YSCALAR_AWK"'
     BEGIN { n = split(path, want, "."); level = 0 }
     {
       line = $0; sub(/\r$/, "", line)
@@ -1142,9 +1161,7 @@ wf_cfg() {
       }
       level++
     }
-  ' "$cfg")
-
-  if [ -z "$val" ]; then printf '%s' "$default"; else printf '%s' "$val"; fi
+  ' "$cfg"
 }
 
 # wf_cfg_block <dotted.path>
@@ -3160,4 +3177,77 @@ wf_stop_native() {
   rm -f "$pidf" "$portf"
   echo "App $name stopped${port:+ (port $port free)}"
   return 0
+}
+
+# ── Suite slots (a client's LVI-070) ──────────────────────────────────────
+#
+# Nothing serialised full suites, across workers or across projects: a client's
+# ~900-test suite took ~7 minutes alone and 30-60 when several ran at once, and
+# 19 of its logs ended in "Timed out waiting for the entry point to build the
+# IHost after 00:05:00" — each a 40-minute run that failed for contention and
+# was run again. So an unfiltered suite takes a MACHINE-WIDE slot first: the
+# directory lives in the user's cache, not in any project, because the CPU
+# being fought over is the machine's.
+#
+#   <dir>/slot-<n>/info       pid, project, stage, started — one per holder
+#   <dir>/queue/<p>-<t>-<pid> a waiter: priority class, request time, pid
+#
+# mkdir is the lock: atomic on every filesystem this runs on. A slot or a queue
+# entry whose pid is dead is reclaimed by whoever looks next, so a killed suite
+# never holds the machine.
+
+wf_slot_dir() { printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/levain/suite-slots"; }
+
+# wf_slot_count — LV_SUITE_SLOTS, else the operator's suite.slots, else 1.
+wf_slot_count() {
+  local n="${LV_SUITE_SLOTS:-}"
+  [ -n "$n" ] || n=$(wf_operator_cfg suite.slots 1)
+  case "$n" in ''|*[!0-9]*|0) n=1 ;; esac
+  printf '%s' "$n"
+}
+
+# wf_slot_priority <stage> — 0 deploy, 1 release, 2 everything else. Sorts
+# before the request time in a queue entry's name, so `sort` is the schedule.
+wf_slot_priority() {
+  case "$1" in deploy*) echo 0 ;; release*) echo 1 ;; *) echo 2 ;; esac
+}
+
+_wf_pid_live() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
+
+# wf_slot_reap — drop every slot and queue entry whose process is gone. A slot
+# with no info yet is somebody between mkdir and write; give it a minute.
+wf_slot_reap() {
+  local d s pid e
+  d=$(wf_slot_dir)
+  for s in "$d"/slot-*; do
+    [ -d "$s" ] || continue
+    if [ -f "$s/info" ]; then
+      pid=$(sed -n 's/^pid=//p' "$s/info" | head -1)
+      _wf_pid_live "$pid" || rm -rf "$s"
+    elif [ $(( $(date +%s) - $(wf_file_mtime "$s") )) -gt 60 ]; then
+      rm -rf "$s"
+    fi
+  done
+  for e in "$d"/queue/*; do
+    [ -f "$e" ] || continue
+    pid=${e##*-}
+    _wf_pid_live "$pid" || rm -f "$e"
+  done
+}
+
+# wf_slot_status — one line per holder, "holder<TAB>project<TAB>stage<TAB>
+# started<TAB>pid", then "queued<TAB><n>". Read-only apart from reaping the dead.
+wf_slot_status() {
+  local d s n=0 e
+  d=$(wf_slot_dir)
+  [ -d "$d" ] || { printf 'queued\t0\n'; return 0; }
+  wf_slot_reap
+  for s in "$d"/slot-*; do
+    [ -f "$s/info" ] || continue
+    printf 'holder\t%s\t%s\t%s\t%s\n' \
+      "$(sed -n 's/^project=//p' "$s/info")" "$(sed -n 's/^stage=//p' "$s/info")" \
+      "$(sed -n 's/^started=//p' "$s/info")" "$(sed -n 's/^pid=//p' "$s/info")"
+  done
+  for e in "$d"/queue/*; do [ -f "$e" ] && n=$((n + 1)); done
+  printf 'queued\t%s\n' "$n"
 }

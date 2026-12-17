@@ -23,7 +23,8 @@
 #                         (default 540 = 9 minutes)
 #
 # Exit 0 the suite passed, 1 it failed, 2 the handle names nothing, 3 it is
-# still running — CALL AGAIN. 3 is not a failure and not a pass; a caller that
+# still running, or still queued for a suite slot (SUITE_RESULT=queued …,
+# LVI-070) — CALL AGAIN. 3 is not a failure and not a pass; a caller that
 # treats it as either is the bug this script exists to make impossible.
 
 set -uo pipefail
@@ -35,7 +36,7 @@ timeout=540
 while [ $# -gt 0 ]; do
   case "$1" in
     --timeout) timeout="${2:-540}"; shift 2 ;;
-    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^$/p' "$0"; exit 0 ;;
     *) echo "lv-suite-wait.sh: unknown option '$1'" >&2; exit 2 ;;
   esac
 done
@@ -83,6 +84,14 @@ while [ ! -f "$status" ]; do
   sleep "$left"
 done
 
+if [ ! -f "$status" ] && [ -f "$handle.queued" ]; then
+  # Waiting for a machine-wide suite slot (a client's LVI-070): not started,
+  # so not "running", and its queue time is not part of the run. Still exit 3.
+  echo "SUITE_LOG=$handle"
+  echo "SUITE_RESULT=queued ($(sed -n 's/^SUITE_QUEUED=//p' "$handle.queued" | head -1); ${waited}s waited in this call)"
+  echo "Queued for a suite slot. Call lv-suite-wait.sh $handle again — do not report a result."
+  exit 3
+fi
 if [ ! -f "$status" ]; then
   echo "SUITE_LOG=$handle"
   echo "SUITE_RESULT=running (${waited}s waited in this call, no verdict yet)"

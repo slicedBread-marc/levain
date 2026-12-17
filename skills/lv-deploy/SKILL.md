@@ -389,7 +389,7 @@ Before starting, confirm E2E passed on release:
    scripts/lv-exec.sh lv-suite-run.sh --label deploy --build --reuse-stage deploy --detach   # prints SUITE_HANDLE=
    scripts/lv-exec.sh lv-suite-wait.sh <SUITE_HANDLE>                   # blocks up to 9 minutes
    ```
-   `lv-suite-wait.sh` exits **0 pass, 1 fail, 3 still running**. On `3`, call it again with the same handle, as many times as it takes. Each call is its own foreground command, safely under the cap, and every one of them is a tool call that keeps the session alive.
+   `lv-suite-wait.sh` exits **0 pass, 1 fail, 3 still running** (`SUITE_RESULT=queued …` is a 3 too: it waits for the machine-wide suite slot, LVI-070). On `3`, call it again with the same handle, as many times as it takes. Each call is its own foreground command, safely under the cap, and every one of them is a tool call that keeps the session alive.
 
    **`3` is not a pass and not a failure, and this is the step where that has actually gone wrong.** WFI-255 is a worker that backgrounded the suite, announced it was awaiting results, and exited rc=0 sixty seconds later with `main` merged and the suite red. Under `LV_UNATTENDED=1` there is no session to come back to: a headless run ends the moment it stops producing output and takes every background job with it. So no `run_in_background`, no "I'll check the log later", and no verdict reported that `lv-suite-wait.sh` did not return.
 

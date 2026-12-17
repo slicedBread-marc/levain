@@ -6,6 +6,19 @@ commits.
 
 ## Unreleased
 
+## 16.58.0 — 2026-12-17
+
+- Full test suites now take turns on the machine. `lv-suite-run.sh` waits for a machine-wide
+  slot (`~/.cache/levain/suite-slots`, shared by every project) before an unfiltered suite's
+  build: one at a time by default, deploy first, then release, then everything else, first come
+  first served within each. Raise it with `suite: slots:` in `~/.config/levain/config.yml` or
+  `LV_SUITE_SLOTS`. A waiting run prints `SUITE_QUEUED behind <project> <stage> since <time>`
+  every minute and records `SUITE_QUEUED=<seconds>` in its receipt; a detached one reads as
+  `SUITE_RESULT=queued` from `lv-suite-wait.sh` (still exit 3). A slot whose process died is
+  reclaimed. Filtered feature-branch runs do not queue. `/lv-tray` shows the holder and the
+  queue. Several suites at once had taken a 7-minute suite to 30-60 minutes and failed runs on
+  host-start timeouts (a client's LVI-070).
+
 ## 16.57.0 — 2026-12-17
 
 - `orchestrator.models` in `levain.yml` now decides the model of attended runs too: `install.sh`

@@ -14,6 +14,9 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0
 FAIL=0
 TEST_DIR=$(cd "$(mktemp -d)" && pwd -P)
+# Suite slots are machine-wide (LVI-070); a test must never queue behind, or
+# hold up, a real suite on this machine.
+export XDG_CACHE_HOME="$TEST_DIR/xdg-cache"
 trap 'rm -rf "$TEST_DIR"' EXIT
 
 ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
