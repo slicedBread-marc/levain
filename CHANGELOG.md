@@ -6,6 +6,17 @@ commits.
 
 ## Unreleased
 
+## 16.69.0 — 2026-12-17
+
+- Fresh accounts per criterion. The new optional `test_account_fresh_command` in `levain.yml` is
+  run by the new `lv-fresh-account.sh <suffix>` with `FEATURE_PORT` and `ACCOUNT_SUFFIX` exported,
+  and prints one sign-in identifier (`FRESH_ACCOUNT`, plus `FRESH_SIGNIN_URL` from
+  `test_signin_url`). `lv-test` and `/lv-accept` call it, suffix `c<N>-<build sha>`, for each
+  criterion that changes what an account holds. Unset, they use `test_account_note`'s accounts and
+  record `fresh accounts unavailable` once; it is never an error. `lv-merge-develop.sh
+  --if-recipe-stale` counts the new key as part of the recipe. A client's accepting session made a
+  fresh account by hand after a reused one had finished its evaluation (a client's LVI-063).
+
 ## 16.68.0 — 2026-12-17
 
 - `lv-test` now stamps every `test-progress.md` row it writes with `levain: <version>`, and cites

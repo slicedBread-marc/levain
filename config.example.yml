@@ -450,6 +450,19 @@ testScopeFullSuiteGlobs: []
 test_account_command: ""
 test_account_note: ""
 
+# A fresh account per criterion (a client's LVI-063). One shared account carries
+# state from criterion to criterion — an evaluation finished, a draft saved —
+# and a criterion can then pass or fail for reasons that have nothing to do with
+# the build. When set, lv-fresh-account.sh <suffix> evals this with FEATURE_PORT
+# and ACCOUNT_SUFFIX exported (suffix c<N>-<build short sha>), and it must print
+# ONE line on stdout: the sign-in identifier, usable as test_signin_url's
+# {account}. lv-test, its level 2 and /lv-accept call it for each criterion that
+# changes what an account holds. Unset: they use test_account_note's accounts,
+# record "fresh accounts unavailable" once in test-progress.md, and carry on.
+# e.g. against a dev route that creates an account on request:
+#   test_account_fresh_command: "curl -fsS -X POST http://localhost:$FEATURE_PORT/dev/accounts?name=t-$ACCOUNT_SUFFIX"
+test_account_fresh_command: ""
+
 # A URL that signs a test account in with one GET, so /lv-accept can open the
 # app for the human already signed in as the account a criterion needs, instead
 # of a login page and a list to choose from (lv-open-url.sh). {account} is

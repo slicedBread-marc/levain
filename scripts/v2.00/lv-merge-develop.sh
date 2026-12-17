@@ -6,7 +6,7 @@
 #
 # lv-merge-develop.sh --if-recipe-stale
 #   Merges only when the branch is older than develop's test recipe: when any
-#   of test_account_note, test_account_command or test_signin_url in the
+#   of test_account_note, test_account_command, test_account_fresh_command or test_signin_url in the
 #   branch's own levain.yml differs from develop's. Otherwise prints
 #   "Test recipe current" and touches nothing.
 #
@@ -34,7 +34,7 @@ branch=$(git branch --show-current)
 if [ "${1:-}" = "--if-recipe-stale" ]; then
   _here=$(git rev-parse --show-toplevel)
   _stale=""
-  for _k in test_account_note test_account_command test_signin_url; do
+  for _k in test_account_note test_account_command test_account_fresh_command test_signin_url; do
     if [ "$(wf_cfg_text "$_k" "" 2>/dev/null)" != "$(LV_CFG_ROOT="$_here" wf_cfg_text "$_k" "" 2>/dev/null)" ]; then
       _stale="$_stale $_k"
     fi
