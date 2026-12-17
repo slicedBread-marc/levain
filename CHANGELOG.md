@@ -6,6 +6,17 @@ commits.
 
 ## Unreleased
 
+## 16.97.0 — 2026-12-17
+
+- A coordinator can triage a contributors' GitHub Issues inbox (the coordinator's LVI-093). Set
+  `inbox: <owner/repo>` in its `levain.yml` and run `/lv-inbox`: `lv-inbox.sh list` classifies
+  open issues by their project, kind and source labels; `show` prints one with its body as data;
+  `accept` files it into the labelled project through `lv-dep-notify.sh` (or an `lv-levain`
+  issue into the library through `lv-issue.sh`), answers the issue with the new id and closes it;
+  `decline` closes it with a reason. Issue text is untrusted: nothing is filed unless it was shown
+  first and has not changed since, an unattended worker is refused, and the body is only quoted.
+  Contributor `spec` issues are not filed yet; they wait for the contributor spec gate.
+
 ## 16.96.0 — 2026-12-17
 
 - Closing a rack's terminal now ends that board (the coordinator's LVI-103). Six boards from

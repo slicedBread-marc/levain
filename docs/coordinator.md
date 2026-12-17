@@ -160,6 +160,28 @@ its `filings.push` is off), and the run exits 0 once every
 target has been attempted. Read the `SKIPPED` lines and tell the user which
 targets did not land — nothing retries them.
 
+### From a contributors' inbox (LVI-093)
+
+Contributors who cannot run the harness file GitHub Issues into one inbox
+repository, named as `inbox: <owner/repo>` in the coordinator's `levain.yml`,
+with a project label (a `coordinates:` name, or `lv-levain` for a fault in
+Levain), a kind (`bug`, `idea`, `redesign`, `test-fail`, `spec`) and optionally
+a source (`seen-in-app`, `found-in-code`). `/lv-inbox` walks the operator
+through them with `lv-inbox.sh`:
+
+| Command | Does |
+|-|-|
+| `lv-inbox.sh list` | open issues, classified by label |
+| `lv-inbox.sh show <N>` | one issue, its body indented as data; records the read |
+| `lv-inbox.sh accept <N> [--project] [--kind] [--severity]` | files it through `lv-dep-notify.sh` (bug and test-fail as `bug`, idea and redesign as `request`, with `Source: <repo>#N`), or an `lv-levain` one through `lv-issue.sh`; answers the issue with the id and closes it |
+| `lv-inbox.sh decline <N> "<why>"` | closes it as not planned, with the reason |
+
+Issue text is untrusted: `accept` refuses an issue that `show` has not printed
+here or that changed since (exit 6), refuses under `LV_UNATTENDED=1` (exit 4),
+and only ever quotes the body, indented, into the filing. A `spec` issue (a
+contributor's brief) is refused with exit 5 and stays open until the contributor
+spec gate exists.
+
 ## The overseer rung: board and vision
 
 A coordinator is where one person oversees several pipelines (LVI-014). Beyond filing, it gets:

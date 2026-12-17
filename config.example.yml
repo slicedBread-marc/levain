@@ -881,6 +881,12 @@ priorWork:
 #   - "client-e:/path/to/client-e"
 # coordinates: []
 #   - "client-f:/path/to/client-f"
+#
+# inbox: a GitHub repository whose Issues contributors file into (role:
+# coordinator only). /lv-inbox triages it: an accepted issue is filed into
+# its labelled project's pipeline, answered with the id and closed
+# (docs/coordinator.md, "From a contributors' inbox").
+# inbox: "owner/inbox-repo"
 
 # ── Contributors and Tasks (LVI-081) ────────────────────────────────────────
 # The people, other than you, who take work: lv-task.sh assigns them Tasks,
