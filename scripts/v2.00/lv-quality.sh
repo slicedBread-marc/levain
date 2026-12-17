@@ -25,6 +25,8 @@
 #                         per plan, per stage (role) and per model. Spawned
 #                         workers only: interactive sessions are not counted.
 #                         --summary adds the month-to-date est. spend
+#   escapes by stage      escape.md `**Missed by:**` of bugs filed in the window
+#                         (lv-escape.sh --summary, a client's LVI-082)
 #   signal-met rate       `## Outcome` entries lv-outcome-check.sh appended to
 #                         findings.md in the window: met ÷ (met + not met)
 #
@@ -182,6 +184,9 @@ sig=$(for f in plans/*/findings.md; do
 done | awk '{ m += $1; nm += $2 } END { printf "%d %d", m, nm }')
 sig_met=${sig% *}; sig_not=${sig#* }
 
+by_stage=$("$SELF_DIR/lv-escape.sh" --summary --from "$from" --to "$to" 2>/dev/null \
+  | awk -F'\t' '{ printf "%s%s %s", (n++ ? " · " : ""), $1, $2 }')
+
 pct() { if [ "$2" -gt 0 ]; then awk -v a="$1" -v b="$2" 'BEGIN { printf "%d%%", (a * 100) / b + 0.5 }'; else printf 'n/a'; fi; }
 ratio() { if [ "$2" -gt 0 ]; then awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f", a / b }'; else printf 'n/a'; fi; }
 
@@ -210,6 +215,7 @@ render() {
   printf '| Security escape rate (`security:` bugs) | %s |\n' "$sec_rate"
   printf '| Fix cycles per plan (`active` after first `verify`) | %s |\n' "$fix_cycles"
   printf '| Verify clean-pass rate | %s |\n' "$clean_rate"
+  printf '| Escapes by stage that missed them | %s |\n' "${by_stage:-none reviewed}"
   printf '| Success signals met (`## Outcome`) | %s |\n' "$(pct "$sig_met" $((sig_met + sig_not))) ($sig_met/$((sig_met + sig_not)))"
   printf '| Workers cost (spawned workers only) | $%s est.%s |\n' "$cost_total" \
     "$([ "$cost_unknown" -gt 0 ] && printf ' + %s run(s) with no transcript' "$cost_unknown")"

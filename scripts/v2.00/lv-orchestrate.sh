@@ -127,6 +127,7 @@ cfg_cap_consistency=$(wf_cfg orchestrator.max_concurrent.consistency 1)
 cfg_cap_release=1
 cfg_cap_deploy=1
 cfg_cap_security_audit=1
+cfg_cap_escape_review=1
 
 # testMode: relaxed moves the full suite out of the stages and into one
 # scheduled run (lv-regress.sh, the coordinator's LVI-074).
@@ -144,7 +145,7 @@ cfg_test_mode=$(wf_test_mode)
 max_concurrent() {
   local var="cfg_cap_${1//-/_}"
   case "$1" in
-    release|deploy|security-audit) printf '%s' "${!var:-}" ;;
+    release|deploy|security-audit|escape-review) printf '%s' "${!var:-}" ;;
     *)              wf_surge_cap "${!var:-}" ;;
   esac
 }
@@ -549,10 +550,14 @@ dispatch() {
   local role="$1" artifact="$2"
   local id; id=$(bare_id "$artifact")
 
+  # An escape review runs beside the bug's fix (a client's LVI-082): the bug's
+  # gates and holds guard the fix, not the review.
+  local side=false; [ "$role" = escape-review ] && side=true
+
   # A consistency pass may run while spec-approval is parked — it checks the
   # very fit between plans the human is being asked to approve, and answers
   # nothing (LVI-033; lv-spawn.sh's gate guard says the same).
-  if gate_open "$id"; then
+  if ! $side && gate_open "$id"; then
     if ! { [ "$role" = consistency ] && [ "$(open_gate_name "$id")" = "spec-approval" ]; }; then
       skip_note "$role" "$id" "gate open"
       return 1
@@ -561,7 +566,7 @@ dispatch() {
 
   # An overseer's hold (lv-direct.sh) stops every role on the plan.
   local held
-  if held=$(held_by "$id"); then
+  if ! $side && held=$(held_by "$id"); then
     skip_note "$role" "$id" "held by directive $held — lv-direct.sh release-hold resumes it" held
     return 1
   fi
@@ -894,6 +899,14 @@ candidates_security_audit() {
   return 0
 }
 
+# Escape review (a client's LVI-082): a bug filed with --regresses PLN-NNN and
+# no escape.md yet. A daemon role, beside the bug's own fix — one at a time,
+# never on a one-off --sweep.
+candidates_escape_review() {
+  [ "$mode" = daemon ] || [ "${LV_ESCAPE_TICK:-}" = 1 ] || return 0
+  "$SELF_DIR/lv-escape.sh" --candidates 2>/dev/null || true
+}
+
 candidates_spec() {
   # Sectioned output: "# replanning" rows are plan names, "# bugs" and
   # "# briefs" rows lead with BUG-NNN / BRF-NNN.
@@ -917,7 +930,7 @@ candidates_spec() {
 # `consistency` sits ahead of `implement`: a cross-plan contradiction caught
 # while both plans are still documents is an amendment; caught after one is
 # built, it is a migration.
-SWEEP_ROLES="release deploy verify test consistency implement spec security-audit"
+SWEEP_ROLES="release deploy verify test consistency implement spec security-audit escape-review"
 
 # ── A parked approval whose premise moved is withdrawn (LVI-033) ──────────
 #

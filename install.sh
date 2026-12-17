@@ -875,6 +875,7 @@ skill_model_role() {
         lv-accept) echo accept ;;      lv-consistency) echo consistency ;;
         lv-release) echo release ;;    lv-deploy) echo deploy ;;
         lv-security-audit) echo securityAudit ;;
+        lv-escape-review) echo escapeReview ;;
     esac
 }
 

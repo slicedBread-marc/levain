@@ -6,6 +6,21 @@ commits.
 
 ## Unreleased
 
+## 16.89.0 — 2026-12-17
+
+- Every bug that escaped a shipped plan is reviewed for which stage should have caught it (a
+  client's LVI-082). A new `escape-review` daemon role, on `orchestrator.models.escapeReview`
+  (default sonnet, rendered by install.sh), is dispatched for each bug filed with
+  `--regresses PLN-NNN` that has no `escape.md`; concurrency 1, daemon only, beside the bug's own
+  fix (its own claim; the bug's claim, gates and holds do not stop it, and it never blocks the
+  fix). The new `lv-escape-review` skill reads the bug, the plan, findings, progress and receipts
+  and writes `escape.md` (`Missed by: spec | verify | test | catalogue | none-foreseeable`, Why,
+  Change that would have caught it). New `lv-escape.sh --file` then files an lv-issue against
+  that skill (catalogue: against lv-test, proposing an entry; none-foreseeable: nothing), unless
+  an open issue with the same source and class exists — then `**Covered by:** LVI-NNN` — and
+  commits `escape.md` as `escape(BUG-NNN)`. It never edits code, plans or findings; no gate at any
+  tier. `lv-quality.sh` reports escapes by the stage that missed them.
+
 ## 16.88.0 — 2026-12-17
 
 - A worker the daemon spawned no longer holds a model session open while a long suite runs (a

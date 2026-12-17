@@ -46,9 +46,10 @@ Three properties worth stating, because they're the reason it's cheap and safe:
 | — (`release` has commits `main` doesn't) | release | haiku | Merge/E2E, no judgment once authorized |
 | — (`main` has commits `release` doesn't) | deploy | haiku | Promotion, no judgment once authorized |
 | — (an audit is due: every `security.auditEveryDays`, default 30; once in the 14 days before `live_from`; or `lv-orchestrate.sh --security-audit`) | security-audit | opus (`securityAudit`) | A whole-project review per-plan review cannot do. Writes only bugs (`--source agent:security-review`, after grepping `bugs/` for a match) and `plans/security-audits/YYYY-MM-DD.md`; never source. Production gets passive GETs only. One run per window, under the spawn budget; daemon only (a client's LVI-080) |
+| — (a bug filed with `--regresses PLN-NNN` has no `escape.md`) | escape-review | sonnet (`escapeReview`) | Which stage — spec, verify, test, catalogue or none-foreseeable — should have caught the escaped bug, and the change that would have. Writes only `escape.md`; `lv-escape.sh --file` files an lv-issue (or names the open one that covers it). Beside the bug's fix, never blocking it; concurrency 1; daemon only (a client's LVI-082) |
 
 Sweep order is **release → deploy → verify → test → consistency → implement →
-spec → security-audit**: drain the furthest-along work first so WIP doesn't pile up behind
+spec → security-audit → escape-review**: drain the furthest-along work first so WIP doesn't pile up behind
 freshly specced plans, and release/deploy are logically past `complete` — a
 plan can finish and be promoted within the same sweep. `consistency` sits
 immediately ahead of `implement`, and a plan still owing a pass is filtered out

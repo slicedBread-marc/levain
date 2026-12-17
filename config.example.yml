@@ -926,6 +926,9 @@ orchestrator:
     securityReview: sonnet
     # The security-audit daemon role's worker (a client's LVI-080).
     securityAudit: opus
+    # The escape-review daemon role (a client's LVI-082): for each bug filed with
+    # --regresses PLN-NNN, which stage should have caught it. Writes escape.md only.
+    escapeReview: sonnet
     # accept: sonnet
     # release: haiku
     # deploy: haiku

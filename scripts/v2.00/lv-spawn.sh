@@ -11,6 +11,7 @@
 #
 #   role      spec | implement | verify | test | consistency | release | deploy
 #             | security-audit (artifact SECAUDIT, a client's LVI-080)
+#             | escape-review (artifact BUG-NNN; beside the bug's fix, a client's LVI-082)
 #   artifact  PLN-NNN[-slug], or BUG-NNN / BRF-NNN for the spec role.
 #             release/deploy take the fixed literal RELEASE / DEPLOY instead —
 #             they promote a batch across plans, not one artifact.
@@ -75,8 +76,8 @@ if [ -n "$resume_sid" ] && $foreground; then
 fi
 
 case "$role" in
-  spec|implement|verify|test|consistency|release|deploy|security-audit) ;;
-  *) echo "Usage: $0 <spec|implement|verify|test|consistency|release|deploy|security-audit> <artifact> [--foreground] [--dry-run] [--model NAME]" >&2; exit 1 ;;
+  spec|implement|verify|test|consistency|release|deploy|security-audit|escape-review) ;;
+  *) echo "Usage: $0 <spec|implement|verify|test|consistency|release|deploy|security-audit|escape-review> <artifact> [--foreground] [--dry-run] [--model NAME]" >&2; exit 1 ;;
 esac
 
 # release/deploy carry the fixed literal (RELEASE/DEPLOY) as their own id —
@@ -159,9 +160,20 @@ default_model() {
     securityReview) echo "sonnet" ;;
     # The whole-project security audit (a client's LVI-080).
     security-audit|securityAudit) echo "opus" ;;
+    # The escape review of a bug that regressed a plan (a client's LVI-082).
+    escape-review|escapeReview) echo "sonnet" ;;
   esac
 }
 model_key="$role"; [ "$role" = security-audit ] && model_key=securityAudit
+[ "$role" = escape-review ] && model_key=escapeReview
+# escape-review runs BESIDE the bug's own fix (a client's LVI-082): it takes
+# its own claim, and none of the bug's claim, state, gate, hold or park
+# checks apply to it — they guard the fix, which it never touches.
+side=false
+if [ "$role" = escape-review ]; then
+  side=true
+  [[ "$id" =~ ^($LV_BUG_RE)-[0-9]+$ ]] || { echo "Error: escape-review takes a $LV_BUG id, not '$artifact'" >&2; exit 1; }
+fi
 model="${model_override:-$(wf_cfg "orchestrator.models.$model_key" "$(default_model "$role")")}"
 
 # ── Already-running guard ─────────────────────────────────────────────────
@@ -235,7 +247,7 @@ fi
 # when the suite has a verdict. Anything else spawned for the item meanwhile
 # would start the same work over.
 parkfile=""
-for _pf in "$ORCH/parked/${num}-"*.park; do
+$side || for _pf in "$ORCH/parked/${num}-"*.park; do
   [ -f "$_pf" ] && { parkfile="$_pf"; break; }
 done
 if [ -n "$parkfile" ] && [ -z "$resume_sid" ]; then
@@ -243,8 +255,12 @@ if [ -n "$parkfile" ] && [ -z "$resume_sid" ]; then
   exit 2
 fi
 
-claim_dir=$(wf_claim_dir "$artifact")
-if wf_claim_held "$artifact"; then
+if $side; then
+  claim_dir="$ORCH/claims/escape-$num"; mkdir -p "$claim_dir"
+else
+  claim_dir=$(wf_claim_dir "$artifact")
+fi
+if ! $side && wf_claim_held "$artifact"; then
   holder=$(sed -n '2p' "$LV_CLAIM_HELD_DIR/.wf-claim" 2>/dev/null || true)
 
   # ── Our own claim: queue, do not decline ────────────────────────────────
@@ -292,7 +308,7 @@ fi
 # One promotion lock across RELEASE and DEPLOY (a client's LVI-063) — the
 # dispatcher must not launch a deploy while a release run holds `release`, or
 # the other way round. Same exit as a held claim, so the sweep defers it.
-if wf_promote_sibling_held "$artifact"; then
+if ! $side && wf_promote_sibling_held "$artifact"; then
   echo "lv-spawn: the promotion lock is held by a $LV_PROMOTE_SIBLING run (PID ${LV_CLAIM_HOLDER_PID:-?}) — not spawning $role" >&2
   echo "          claim at ${LV_CLAIM_HELD_DIR:-?}/.wf-claim" >&2
   exit 2
@@ -369,7 +385,8 @@ $dry_run || rm -f "$ORCH/pending/${num}-${role}.spawn" 2>/dev/null || true
 registry="$ROOT/plans/REGISTRY.md"
 state_id=""
 id_kind=""
-if [[ "$id" =~ ^($LV_PLN_RE)- ]]; then id_kind=plan
+if $side; then id_kind=""
+elif [[ "$id" =~ ^($LV_PLN_RE)- ]]; then id_kind=plan
 elif [[ "$id" =~ ^($LV_BUG_RE|$LV_BRF_RE)- ]]; then id_kind=source; fi   # not RELEASE and kin
 case "$id_kind" in
   plan) state_id="${id%%-*}-$num" ;;
@@ -448,7 +465,7 @@ fi
 # question is parked is the point. It answers nothing — a finding withdraws the
 # question (lv-gate-close.sh --withdraw), and a clean pass leaves it open.
 consistency_at_approval=false
-for gated in "$id" "$state_id"; do
+$side || for gated in "$id" "$state_id"; do
   [ -n "$gated" ] || continue
   if "$SELF_DIR/lv-list-gates.sh" "$gated" >/dev/null 2>&1; then
     if [ "$role" = "consistency" ]; then
@@ -481,6 +498,7 @@ if ! [[ "$_hold_id" =~ ^($LV_PLN_RE)-[0-9]+$ ]]; then
   _hold_id=""
   [[ "$id" =~ ^($LV_WORK_RE)-[0-9]+$ ]] && _hold_id=$(wf_plan_id_for_num "${id##*-}" 2>/dev/null || true)
 fi
+$side && _hold_id=""
 if [ -n "$_hold_id" ] && _held=$(wf_plan_held "$_hold_id"); then
   echo "lv-spawn: $_hold_id is held by directive $_held — nothing is dispatched until release-hold; not spawning" >&2
   wf_event skip "$id" "$role: held by $_held before launch"
