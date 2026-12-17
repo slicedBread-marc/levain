@@ -77,6 +77,12 @@
 #     (wf_prelaunch): open eyes criteria go to the post-ship checklist with
 #     `lv-lane.sh answer <PLN> manual-test`, for the end-state review
 #     (a client's LVI-034). Takes precedence over every rule below the lane.
+#   HANDOFF_REASONS='unreached-state=N needs-human=N setup-failed=N
+#     disputed-fail=N' — why what is left would reach a person (a client's
+#     LVI-058). From each Chrome-Assisted row's `reason: <category>` note, or
+#     read from its other words when the row has none; open Manual eyes
+#     criteria count as needs-human
+#   HANDOFF_LIST='Chrome-Assisted N=<category>; ...' — the same, per criterion
 #   LANE='express|normal|none' — lv-lane.sh's verdict. Under `express`, open
 #     `#### Manual` eyes criteria do not gate: /lv-test moves them to the plan's
 #     post-ship checklist with `lv-lane.sh answer <PLN> manual-test` (LVI-025).
@@ -396,6 +402,21 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
     }
     return 0
   }
+  # Why a criterion that goes to a person went there (a client LVI-058):
+  # unreached-state | needs-human | setup-failed | disputed-fail. lv-test
+  # writes it as `reason: <category>` in Notes; a row that predates the tag
+  # is read from its other words, so the counts cover old plans too.
+  function category(n,   l, m) {
+    l = tolower(n)
+    if (match(l, /reason: *(unreached-state|needs-human|setup-failed|disputed-fail)/)) {
+      m = substr(l, RSTART, RLENGTH); sub(/reason: */, "", m); return m
+    }
+    if (l ~ /disagree/ || (l ~ /headless:? *(pass|fail)/ && l ~ /prior/)) return "disputed-fail"
+    if (l ~ /needs: *(oauth|device|extension|profile)/ || l ~ /eyes:/ || l ~ /ambiguous/) return "needs-human"
+    if (l ~ /needs: *data/) return "unreached-state"
+    if (l ~ /install|no network|could not start|app (is )?down|connection refused|econnrefused|sign-in failed|429/) return "setup-failed"
+    return "unreached-state"
+  }
   # The Build cell names the build in hand: any hex run of 7+ characters that
   # is a prefix of it, the same rule as wf_test_progress_passes_of.
   function current(b,   n, i, parts) {
@@ -490,7 +511,10 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
     k = lookup(norm(text))
     if (k != "" && settled(k)) print "S\t" label text
     else if (k != "" && cosskip(text, NOTE[k])) print "R\t" label text
-    else if (k != "" && reasoned(NOTE[k])) print (erroronly(NOTE[k]) ? "X" : "R") "\t" label text
+    else if (k != "" && reasoned(NOTE[k])) {
+      print (erroronly(NOTE[k]) ? "X" : "R") "\t" label text
+      print "T\t" ci "\t" category(NOTE[k])
+    }
     else if (k != "" && NOTE[k] != "") print "E\t" label text
     else print "U\t" label text
   }
@@ -507,6 +531,19 @@ chrome_excuses=$(printf '%s\n' "$chrome_out" | sed -n 's/^E	//p' | cut -c1-80 | 
 chrome_reasoned=$(printf '%s\n' "$chrome_out" | sed -n 's/^[RX]	//p' | cut -c1-80 | paste -sd';' - | sed 's/;/; /g')
 chrome_ticked=$(printf '%s\n' "$chrome_out" | grep -c '^K	' || true)
 chrome_ticks=$(printf '%s\n' "$chrome_out" | sed -n 's/^K	//p' | cut -c1-80 | paste -sd';' - | sed 's/;/; /g')
+# Typed handoff reasons (LVI-058): "Chrome-Assisted N=<category>; ..." for
+# every criterion handed on with a reason, and the Manual eyes criteria still
+# open, which go to a person as needs-human by definition.
+handoff_list=$(printf '%s\n' "$chrome_out" | awk -F'\t' '$1 == "T" { printf "%sChrome-Assisted %s=%s", sep, $2, $3; sep = "; " }')
+handoff_counts() {
+  local c out="" n
+  for c in unreached-state needs-human setup-failed disputed-fail; do
+    n=$(printf '%s\n' "$chrome_out" | awk -F'\t' -v c="$c" '$1 == "T" && $3 == c' | grep -c . || true)
+    [ "$c" = needs-human ] && n=$((n + ${MANUAL_OPEN_BLOCKING:-0} + ${MANUAL_OPEN_COSMETIC:-0} + ${MANUAL_OPEN_UNTAGGED:-0}))
+    out="$out${out:+ }$c=$n"
+  done
+  printf '%s' "$out"
+}
 
 # ── How many open criteria actually count toward gating ───────────────────
 open_count="$MANUAL_OPEN_BLOCKING"
@@ -704,6 +741,8 @@ wf_emit PROGRESS_TREE        "$tree_stamp"
 wf_emit PROGRESS_TREE_STALE  "$tree_stale"
 wf_emit LANE                 "$LANE"
 wf_emit PRELAUNCH            "$PRELAUNCH"
+wf_emit HANDOFF_REASONS      "$(handoff_counts)"
+wf_emit HANDOFF_LIST         "$handoff_list"
 
 if $explain; then
   {
@@ -716,5 +755,6 @@ if $explain; then
     echo "  surface: requireRenderingSurface=$cfg_require_surface hit=${surface_hit:-none}"
     echo "  chrome-assisted open: $chrome_open (unrecorded: $chrome_unrecorded, untested with reason: $chrome_untested)"
     echo "  lane: $LANE${LANE_REASONS:+ — $LANE_REASONS}"
+    echo "  handoff reasons: $(handoff_counts)${handoff_list:+ ($handoff_list)}"
   } >&2
 fi

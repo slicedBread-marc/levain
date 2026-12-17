@@ -1017,6 +1017,13 @@ render() {
         printf '  %s%-9s %s%s\n' "$DIM" "deploy" "$deploy_pending" "$R"
       fi
     fi
+    # Why plans went to a person, last 30 days (a client's LVI-058).
+    local handoffs
+    handoffs=$("$SELF_DIR/lv-handoff-report.sh" 2>/dev/null || true)
+    case "$handoffs" in
+      *": 0 plans"*|"") ;;
+      *) printf '  %s%s%s\n' "$DIM" "$handoffs" "$R" ;;
+    esac
   else
     printf '  %sno REGISTRY.md%s\n' "$DIM" "$R"
   fi

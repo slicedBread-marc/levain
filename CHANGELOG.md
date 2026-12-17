@@ -6,6 +6,16 @@ commits.
 
 ## Unreleased
 
+## 16.67.0 — 2026-12-17
+
+- Every criterion that reaches a person now carries a typed reason: `unreached-state`,
+  `needs-human`, `setup-failed` or `disputed-fail`. `lv-test` starts each `—` row's Notes with
+  `reason: <category>`; `lv-manual-gate.sh` reports `HANDOFF_REASONS` and `HANDOFF_LIST` (an
+  untagged row's category is read from its words); `testing → accept` logs a `handoff` event; and
+  the new `lv-handoff-report.sh [--days N]` counts them, shown in `/lv-tray` as
+  `handoffs (30d): …`. Before this the reasons were prose that could only be grepped
+  (a client's LVI-058).
+
 ## 16.66.1 — 2026-12-17
 
 - `lv-suite-run.sh --reuse` no longer keys a receipt on the Levain version. It keys on a hash of

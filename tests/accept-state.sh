@@ -181,6 +181,9 @@ sed -i.bak "s/ $old41 / $new41 /" plans/PLN-041-ui/test-progress.md && rm -f pla
 out=$("$S/lv-registry-update.sh" PLN-041 testing accept 2>&1); rc=$?
 assert_eq "a rendering diff with open eyes criteria is allowed" 0 "$rc"
 assert_eq "…and the row reads accept" accept "$(state_of PLN-041)"
+# A client's LVI-058: the move records why, typed, for lv-handoff-report.sh.
+ev41=$(awk -F'\t' '$2 == "handoff" && $3 == "PLN-041" { print $4 }' .claude/orchestrator/events.log 2>/dev/null)
+assert_has "…and records a typed handoff event" "needs-human=" "$ev41"
 
 # A client's LVI-031: the tester's testing -> accept was refused, and it
 # opened manual-test anyway, leaving a plan in testing asking a human.

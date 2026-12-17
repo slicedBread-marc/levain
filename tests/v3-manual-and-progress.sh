@@ -470,6 +470,26 @@ assert_eq "one run, one untested with a reason: nothing unrecorded" "0" "$CHROME
 assert_eq "so the record is complete" "false" "$PROGRESS_INCOMPLETE"
 assert_eq "but the untested one still reaches a human" "true" "$GATE"
 assert_contains "named, as untested" "untested (reason in test-progress.md): Chrome-Assisted 2: /collage — dragging" "$GATE_REASON"
+# A client's LVI-058: why a criterion reaches a person is a typed category,
+# not prose to grep. An untagged row's category is read from its words.
+assert_eq "an untagged headless ERROR reads as unreached-state" "Chrome-Assisted 2=unreached-state" "$HANDOFF_LIST"
+assert_contains "counted with the category" "unreached-state=1" "$HANDOFF_REASONS"
+cp plans/PLN-007-ui/test-progress.md "$TEST_DIR/tp058"
+sed -i.bak 's/| headless: ERROR waitForSelector #photo-2 timed out |/| reason: setup-failed — headless: ERROR browserType.launch: no network |/' plans/PLN-007-ui/test-progress.md && rm -f plans/PLN-007-ui/test-progress.md.bak
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_eq "a reason: tag names the category" "Chrome-Assisted 2=setup-failed" "$HANDOFF_LIST"
+assert_contains "and is counted as such" "setup-failed=1" "$HANDOFF_REASONS"
+sed -i.bak 's/| reason: setup-failed — headless: ERROR browserType.launch: no network |/| Disagreement: a FAIL was recorded on 1f76729, headless now reads the grid reordered |/' plans/PLN-007-ui/test-progress.md && rm -f plans/PLN-007-ui/test-progress.md.bak
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_eq "a disagreement reads as disputed-fail" "Chrome-Assisted 2=disputed-fail" "$HANDOFF_LIST"
+cp "$TEST_DIR/tp058" plans/PLN-007-ui/test-progress.md
+mkdir -p .claude/orchestrator
+printf '%s\thandoff\tPLN-001\tunreached-state=2 needs-human=1 setup-failed=0 disputed-fail=0 | Chrome-Assisted 1=unreached-state\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> .claude/orchestrator/events.log
+printf '%s\thandoff\tPLN-002\tunreached-state=0 needs-human=1 setup-failed=1 disputed-fail=0\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> .claude/orchestrator/events.log
+printf '2020-01-01T00:00:00Z\thandoff\tPLN-003\tunreached-state=9 needs-human=0 setup-failed=0 disputed-fail=0\n' >> .claude/orchestrator/events.log
+assert_eq "lv-handoff-report.sh counts the last 30 days by category" \
+  "handoffs (30d): 2 plans — unreached-state 2, needs-human 2, setup-failed 1, disputed-fail 0" \
+  "$("$SCRIPT_DIR/lv-handoff-report.sh")"
 
 sed -i.bak '/dragging a photo/s/| — | — | headless.*|$/| Aug 01 09:15 ('"$ui_sha"') | PASS | |/' plans/PLN-007-ui/test-progress.md && rm -f plans/PLN-007-ui/test-progress.md.bak
 eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"

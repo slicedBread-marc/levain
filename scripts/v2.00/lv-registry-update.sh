@@ -897,6 +897,20 @@ elif ! $no_commit; then
   fi
 fi
 
+# --- Why it went to a person (a client's LVI-058) ---
+#
+# One `handoff` event per typed reason, from the gate verdict the guard above
+# read, so lv-handoff-report.sh can count them per project over time without
+# grepping prose. Only on the real transition; an override still records.
+if [ "$from_state" = "testing" ] && [ "$to_state" = "accept" ]; then
+  if [ -z "${HANDOFF_REASONS:-}" ]; then
+    HANDOFF_REASONS=""; HANDOFF_LIST=""
+    ho_out=$("$SELF_DIR/lv-manual-gate.sh" "$plan_id" 2>/dev/null) || ho_out=""
+    [ -n "$ho_out" ] && eval "$ho_out"
+  fi
+  wf_event handoff "$plan_id" "${HANDOFF_REASONS:-unknown}${HANDOFF_LIST:+ | $HANDOFF_LIST}" 2>/dev/null || true
+fi
+
 # --- A finished plan gives its port back ---
 #
 # dev-port leases a port per plan, and a lease taken from the develop root has
