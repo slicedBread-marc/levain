@@ -238,6 +238,21 @@ project_slug: ""
 production_logs_url: ""
 production_url: ""
 
+# After /lv-deploy pushes main, lv-post-deploy.sh checks the deploy ran and production is healthy
+# (a client's LVI-076): it watches the GitHub Actions run for the pushed commit (20 minutes), waits
+# for production_url + health_path to answer 2xx (5 minutes), and runs post_deploy_smoke with
+# PRODUCTION_URL exported. A red result opens a `deploy-health` gate listing the batch's plans and
+# their Rollback sections; nothing rolls back on its own. With none of these set the deploy report
+# says `post-deploy: not configured`. A pack's `post-deploy-check` hook receives the verdict.
+#   health_path:       appended to production_url (default /health)
+#   post_deploy_smoke: a command run against the live site, e.g. "curl -fsS $PRODUCTION_URL/"
+#   deploy.workflow:   the workflow file or name to watch, when no workflow has a push trigger on
+#                      main that the harness can find by itself
+health_path: "/health"
+post_deploy_smoke: ""
+#   deploy:
+#     workflow: "deploy.yml"
+
 # Where `main` is deployed, when pushing it does not do so. Blank (the usual case): a CI workflow
 # on push to main is the deploy, and the harness runs none. Set it for a target no hosted CI
 # runner can reach — a server on the owner's own network, say — and /lv-deploy step 14a runs

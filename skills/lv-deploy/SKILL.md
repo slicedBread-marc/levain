@@ -546,6 +546,22 @@ Before starting, confirm E2E passed on release:
     Otherwise, never run it when this run did not push: an unpushed `main` is refused anyway, and
     a human who pushes by hand runs it themselves (step 15 tells them to).
 
+14b. **Whenever this run pushes `main`, confirm the deploy ran and production is healthy** (a
+    client's LVI-076) — after step 14a, with the `origin/main` you pushed over as the base:
+    ```bash
+    scripts/lv-exec.sh lv-post-deploy.sh --sha "$(git rev-parse main)" --base <origin/main before the push>
+    ```
+    It watches the GitHub Actions run for the pushed commit when the project deploys that way
+    (`deploy.workflow`, or a workflow with a push trigger on `main`; 20 minutes at most), waits for
+    `production_url` + `health_path` to answer (5 minutes), and runs `post_deploy_smoke` with
+    `PRODUCTION_URL` exported. Quote its `POSTDEPLOY_*` lines in the completion message.
+    - `POSTDEPLOY=green` — say so.
+    - `POSTDEPLOY=not configured` — write `post-deploy: not configured` in the report. Not an error.
+    - `POSTDEPLOY=red` (exit 1) — it has opened a `deploy-health` gate on the batch's first plan,
+      listing every plan's Rollback section, and logged the event. **Do not roll back, revert or
+      re-push.** The push stands; a human decides at `/lv-attend`. Report the red lines and the
+      gate. That gate is never self-answered, pre-launch included.
+
 15. **Reclaim the plans' Docker images, then unclaim and display success:**
     ```bash
     scripts/lv-exec.sh lv-docker-cleanup.sh --images || true

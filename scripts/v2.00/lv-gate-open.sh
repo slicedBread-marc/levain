@@ -88,6 +88,11 @@
 #                     answer promotes it, the fix has to land on `release`, and
 #                     doing so moves the tip and clears the memo. Parked so a
 #                     human sees the failing test instead of three more suites.
+#   deploy-health     lv-post-deploy.sh found production red after a push to
+#                     main (CI run failed, health check or post_deploy_smoke
+#                     failed). Opened on the batch's first plan with every
+#                     plan's Rollback section as context. Never self-answered,
+#                     and nothing rolls back on its own (a client's LVI-076).
 #
 # Re-opening an existing gate is a no-op (keeps the original timestamp), so a
 # retried worker doesn't reset the queue position.

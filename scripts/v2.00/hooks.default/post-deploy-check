@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# kind: observe
+#
+# post-deploy-check — the verdict of the post-deploy check after a push to main
+# (a client's LVI-076): notify a channel, page someone, record it.
+#
+# Args: <verdict> <sha> <project_slug>. <verdict> is green, red or
+# not-configured. Stdin: the check's receipt (POSTDEPLOY_* lines).
+# lv-post-deploy.sh calls it; a failure here never changes the verdict.
+#
+# This default does nothing.
+exit 0

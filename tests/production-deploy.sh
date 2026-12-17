@@ -115,5 +115,57 @@ o=$(cd "$C" && "$SCRIPTS/lv-list-deploy.sh" 2>/dev/null); [ -z "$o" ] && ok "…
 grep -q 'lv-production-deploy.sh --retry' "$REPO_ROOT/skills/lv-attend/SKILL.md" \
   && ok "/lv-attend's stuck retry runs --retry for DEPLOY" || bad "/lv-attend's stuck retry runs --retry for DEPLOY"
 
+echo "── 7. post-deploy check (a client's LVI-076) ──"
+P="$T/pd2"; git init -q -b develop "$P"; git -C "$P" config user.email t@t; git -C "$P" config user.name t
+mkdir -p "$P/plans/PLN-005-pay" "$P/src" "$P/.lv-local/hooks" "$T/site" "$T/ghbin"
+printf '# Plan Registry\n\n| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |\n|-|-|-|-|-|-|-|-|-|\n| PLN-005 | pay | complete | — | — | 2026-12-01 | 16.0.0 | — | — |\n\n<!-- Counter: 9 -->\n' > "$P/plans/REGISTRY.md"
+printf '# Pay\n\n## Goal\nPay.\n\n## Rollback\nRevert the pay commit; the migration is additive, leave it.\n\n## Notes\nx\n' > "$P/plans/PLN-005-pay/plan.md"
+printf 'project_slug: "pd2"\n' > "$P/levain.yml"; printf '.claude/\n.lv-local/\n' > "$P/.gitignore"
+git -C "$P" add -A; git -C "$P" commit -qm init; git -C "$P" branch main
+BASE=$(git -C "$P" rev-parse main)
+printf 'pay\n' > "$P/src/pay.cs"; git -C "$P" add -A; git -C "$P" commit -qm "implement(PLN-005-pay): pay"
+git -C "$P" branch -f main develop
+post() { (cd "$P" && "$SCRIPTS/lv-post-deploy.sh" --base "$BASE" "$@") 2>&1; }
+o=$(post); rc=$?
+[ "$rc" -eq 0 ] && printf '%s' "$o" | grep -q "^POSTDEPLOY=not configured" && printf '%s' "$o" | grep -q "post-deploy: not configured" \
+  && ok "nothing configured: 'post-deploy: not configured', exit 0" || bad "not configured" "rc=$rc out=$o"
+printf 'ok\n' > "$T/site/health"
+printf 'project_slug: "pd2"\nproduction_url: "file://%s/site"\npost_deploy_smoke: "test -n \\"$PRODUCTION_URL\\""\n' "$T" > "$P/levain.yml"
+o=$(post); rc=$?
+[ "$rc" -eq 0 ] && printf '%s' "$o" | grep -q "^POSTDEPLOY_HEALTH=pass" && printf '%s' "$o" | grep -q "^POSTDEPLOY_SMOKE=pass" && printf '%s' "$o" | grep -q "^POSTDEPLOY=green" \
+  && ok "healthy production_url + health_path and a passing smoke (PRODUCTION_URL exported): green" || bad "green" "rc=$rc out=$o"
+cat > "$T/ghbin/gh" <<'G'
+#!/bin/sh
+case "$1 $2" in
+  "run list") echo 4242 ;;
+  "run watch") sleep "${GH_WATCH_SLEEP:-0}"; exit "${GH_WATCH_RC:-0}" ;;
+  "run view") echo failure ;;
+esac
+G
+chmod +x "$T/ghbin/gh"
+mkdir -p "$P/.github/workflows"; printf 'on:\n  push:\n    branches: [main]\njobs: {}\n' > "$P/.github/workflows/deploy.yml"
+o=$(PATH="$T/ghbin:$PATH" post); rc=$?
+[ "$rc" -eq 0 ] && printf '%s' "$o" | grep -q "^POSTDEPLOY_CI=pass" && ok "a push-to-main workflow is watched with gh run watch: pass" || bad "ci pass" "rc=$rc out=$o"
+printf '#!/usr/bin/env bash\necho "$1 $2" > "%s/hook.args"\n' "$T" > "$P/.lv-local/hooks/post-deploy-check"; chmod +x "$P/.lv-local/hooks/post-deploy-check"
+o=$(PATH="$T/ghbin:$PATH" GH_WATCH_RC=1 post); rc=$?
+[ "$rc" -eq 1 ] && printf '%s' "$o" | grep -q "^POSTDEPLOY_CI=fail (failure, run 4242)" && printf '%s' "$o" | grep -q "^POSTDEPLOY=red" \
+  && ok "a failed run is red (exit 1)" || bad "ci red" "rc=$rc out=$o"
+printf '%s' "$o" | grep -q "^POSTDEPLOY_GATE=PLN-005" && ok "…and opens a deploy-health gate on the batch's plan" || bad "gate opened" "$o"
+g=$(cat "$P"/.claude/orchestrator/gates/PLN-005* 2>/dev/null; cat "$P"/.claude/orchestrator/gates/deploy-health-*.md 2>/dev/null)
+printf '%s' "$g" | grep -q "deploy-health" && printf '%s' "$g" | grep -q "the migration is additive" \
+  && ok "…whose context carries the plan's Rollback section" || bad "rollback in context" "$g"
+grep -q "deploy-health	PLN-005	red after push" "$P/.claude/orchestrator/events.log" && ok "…and logs the event" || bad "event logged"
+[ "$(cat "$T/hook.args" 2>/dev/null)" = "red $(git -C "$P" rev-parse main)" ] && ok "the post-deploy-check hook gets the verdict" || bad "hook verdict" "$(cat "$T/hook.args" 2>&1)"
+[ "$(git -C "$P" rev-parse main)" = "$(git -C "$P" rev-parse develop)" ] && ok "nothing rolled back" || bad "no rollback"
+(cd "$P" && "$SCRIPTS/lv-gate-close.sh" PLN-005 "seen" >/dev/null 2>&1)
+o=$(PATH="$T/ghbin:$PATH" GH_WATCH_SLEEP=5 LV_POSTDEPLOY_CI_TIMEOUT=2 post); rc=$?
+[ "$rc" -eq 1 ] && printf '%s' "$o" | grep -q "^POSTDEPLOY_CI=timeout" && ok "a run past the timeout is red" || bad "ci timeout" "rc=$rc out=$o"
+(cd "$P" && "$SCRIPTS/lv-gate-close.sh" PLN-005 "seen" >/dev/null 2>&1)
+rm "$T/site/health"
+o=$(PATH="$T/ghbin:$PATH" LV_POSTDEPLOY_HEALTH_TIMEOUT=1 LV_HEALTH_INTERVAL=1 post); rc=$?
+[ "$rc" -eq 1 ] && printf '%s' "$o" | grep -q "^POSTDEPLOY_HEALTH=fail" && ok "an unhealthy production_url is red" || bad "health red" "rc=$rc out=$o"
+grep -q "deploy-health" "$SCRIPTS/lv-gate-open.sh" && ! printf '%s' "$(bash -c "source '$SCRIPTS/lv-orch-lib.sh'; echo \$LV_GATE_SELF_ANSWERABLE")" | grep -q deploy-health \
+  && ok "deploy-health is documented and never self-answerable" || bad "deploy-health not self-answerable"
+
 echo ""; echo "Passed: $PASS   Failed: $FAIL"
 [ "$FAIL" -eq 0 ]

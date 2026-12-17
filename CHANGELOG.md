@@ -6,6 +6,19 @@ commits.
 
 ## Unreleased
 
+## 16.82.0 — 2026-12-17
+
+- After /lv-deploy pushes `main`, the harness confirms the deploy ran and production is healthy (a
+  client's LVI-076). New `lv-post-deploy.sh` watches the GitHub Actions run for the pushed commit
+  (`gh run watch`, 20 minutes) when the project deploys through Actions (`deploy.workflow`, or a
+  workflow with a push trigger on `main`), waits for `production_url` + `health_path` (new key,
+  default `/health`) to answer for 5 minutes (`lv-wait-healthy.sh --url`), and runs
+  `post_deploy_smoke` (new key) with `PRODUCTION_URL` exported. A red result opens a new
+  `deploy-health` gate, never self-answered, listing the batch's plans and their Rollback
+  sections, and logs the event; there is no automatic rollback. Nothing configured reports
+  `post-deploy: not configured`, not an error. An optional `post-deploy-check` pack hook gets the
+  verdict.
+
 ## 16.81.0 — 2026-12-17
 
 - Each bug can say which shipped plan it escaped from, and the pipeline reports its own quality (a
