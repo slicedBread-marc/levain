@@ -849,8 +849,27 @@ candidates_implement() {
   return 0
 }
 
+# A release waits for its batch (a client's LVI-074): one plan each, a client
+# promoted ~6 times in 36 hours, and every promotion paid for the release,
+# deploy and post-merge suites. lv-release-batch.sh decides when; an explicit
+# /lv-release or `lv-orchestrate.sh RELEASE` never comes through here.
 candidates_release() {
-  "$SELF_DIR/lv-list-release.sh" 2>/dev/null || true
+  local out why peek=""
+  out=$("$SELF_DIR/lv-list-release.sh" 2>/dev/null) || true
+  [ -n "$out" ] || return 0
+  $dry_run && peek="--peek"
+  if why=$("$SELF_DIR/lv-release-batch.sh" --due $peek 2>/dev/null); then
+    # Clear only our own note: the same latch carries dispatch()'s reasons
+    # (autonomy, budget), which must still be said once, not every sweep.
+    case "$(wf_read1 "$ORCH/skips/release.RELEASE" 2>/dev/null)" in
+      "held for its batch"*) skip_clear release RELEASE ;;
+    esac
+    printf '%s\n' "$out"
+  else
+    # Without the minutes: the note is re-logged only when it changes.
+    skip_note release RELEASE "held for its batch $(printf '%s' "$why" | grep -oE '\([0-9]+ waiting\)')" batch
+  fi
+  return 0
 }
 
 candidates_deploy() {

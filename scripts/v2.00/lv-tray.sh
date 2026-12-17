@@ -1002,7 +1002,10 @@ render() {
     printf '  %s%-11s %s%s\n' "$DIM" "abandoned" "$st_abandoned" "$R"
     if [ "$release_pending" -ge 0 ] 2>/dev/null; then
       if [ "$release_pending" -gt 0 ]; then
-        printf '  %s%-9s %s%s\n' "$YEL" "release" "$release_pending" "$R"
+        # When the daemon will release them (a client's LVI-074).
+        local rb
+        rb=$("$SELF_DIR/lv-release-batch.sh" --status 2>/dev/null || true)
+        printf '  %s%-9s %s%s%s\n' "$YEL" "release" "$release_pending" "$R" "${rb:+  $DIM$rb$R}"
       else
         printf '  %s%-9s %s%s\n' "$DIM" "release" "$release_pending" "$R"
       fi

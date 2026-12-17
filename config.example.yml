@@ -81,6 +81,17 @@ postMergeCheck: full
 # you want every deploy to run its own suite regardless, or `none` to never
 # reuse at a promotion stage (e.g. while chasing a flaky suite).
 suiteReuse: deploy
+
+# When the daemon dispatches a release (lv-release-batch.sh, a client's
+# LVI-074): once the oldest complete-but-unreleased plan has waited
+# batchWindowMinutes, or batchMax are waiting, whichever comes first, so plans
+# finishing close together ship in one release and pay for one full suite. A
+# fix for a High or Critical bug goes at once, and so does an explicit
+# /lv-release or `lv-orchestrate.sh RELEASE`. 0 turns batching off.
+#
+#   release:
+#     batchWindowMinutes: 120
+#     batchMax: 4
 #
 # Full suites take a MACHINE-WIDE slot (lv-suite-run.sh, a client's LVI-070):
 # one at a time by default, every project on the machine queued together,

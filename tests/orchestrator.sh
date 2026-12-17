@@ -3037,7 +3037,9 @@ mkdir -p "$AUTH/plans" "$AUTH/.claude"
 # what a project that took those gates back gets. The WFI-006 default, where
 # neither needs a grant, is asserted first on its own.
 auth_cfg() {   # auth_cfg <mode> [standing_for...]
-  { printf 'project_slug: "auth-demo"\norchestrator:\n  enabled: true\n  autonomy:\n    attended_for:\n      - release\n      - deploy\n    mode: %s\n' "$1"
+  # release.batchWindowMinutes: 0 — these test autonomy, not when a batch is
+  # due (LVI-074, tests/release-batch.sh).
+  { printf 'project_slug: "auth-demo"\nrelease:\n  batchWindowMinutes: 0\norchestrator:\n  enabled: true\n  autonomy:\n    attended_for:\n      - release\n      - deploy\n    mode: %s\n' "$1"
     if [ "$1" = standing ]; then
       printf '    granted_by: "A Tester"\n    granted_on: 2026-01-01\n    expires_on: 2099-01-01\n    max_per_day: 4\n    standing_for:\n'
       shift; for a in "$@"; do printf '      - %s\n' "$a"; done
@@ -3058,7 +3060,7 @@ auth_dispatches_release() {
 
 # coordinator WFI-006: with no autonomy config at all, release (and a local deploy)
 # needs no grant — only production-push reaches users.
-printf 'project_slug: "auth-demo"\norchestrator:\n  enabled: true\n' > "$AUTH/levain.yml"
+printf 'project_slug: "auth-demo"\nrelease:\n  batchWindowMinutes: 0\norchestrator:\n  enabled: true\n' > "$AUTH/levain.yml"
 assert_eq "by default, release is dispatched with no grant" "true" "$(auth_dispatches_release)"
 
 # attended_for takes the gate back — every listed promotion stops for a human,

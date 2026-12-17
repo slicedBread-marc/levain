@@ -6,6 +6,17 @@ commits.
 
 ## Unreleased
 
+## 16.65.0 — 2026-12-17
+
+- The daemon now batches releases. It dispatches `RELEASE` once the oldest complete-but-unreleased
+  plan has waited `release.batchWindowMinutes` (default 120) or `release.batchMax` (default 4)
+  are waiting, whichever comes first. A plan fixing a High or Critical bug, an unfinished release
+  (local `release` ahead of `origin/release`), an explicit `/lv-release` or
+  `lv-orchestrate.sh RELEASE`, and `batchWindowMinutes: 0` all go at once. `/lv-tray` shows
+  `next release in Nm (K waiting)` beside the release count. How a release is built is
+  unchanged, and a governed project keeps its deploy gate. One client promoted about six times in
+  36 hours, one plan each, each paying for three full suites (a client's LVI-074).
+
 ## 16.64.0 — 2026-12-17
 
 - Finished plans' worktrees are now removed. The new `lv-worktree-reap.sh [--dry-run] [ID...]`
