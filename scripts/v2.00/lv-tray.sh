@@ -917,11 +917,19 @@ render() {
     # What this machine is doing for every project, not only this one: who
     # holds the full-suite slot and how many wait for it (a client's LVI-070).
     # Printed only when there is something to say.
-    local mlines="" slot_st
+    local mlines="" slot_st dline
     slot_st=$(wf_slot_status 2>/dev/null)
     mlines=$(printf '%s\n' "$slot_st" | awk -F'\t' '
       $1 == "holder" { printf "  suite slot  %s %s since %s (pid %s)\n", $2, $3, $4, $5; h++ }
       $1 == "queued" && ($2 > 0 || h) { printf "  suite queue %s waiting\n", $2 }')
+    # Docker reclaimable, as lv-docker-cleanup.sh last measured it — never a
+    # docker call per frame (LVI-076).
+    if [ -f "$ORCH/docker-reclaimable" ]; then
+      dline=$(awk -F= '$1 == "AT" { at = $2; next }
+        $2 != "" && $2 !~ /^0B/ { gsub(/_/, " ", $2); r = r sep $1 " " $2; sep = ", " }
+        END { if (r != "") printf "  docker      reclaimable: %s (as of %s)", r, at }' "$ORCH/docker-reclaimable")
+      [ -n "$dline" ] && mlines="${mlines:+$mlines$'\n'}$dline"
+    fi
     if [ -n "$mlines" ]; then
       printf '%s\n' "${B}MACHINE${R} ${DIM}— shared by every project here${R}"
       printf '%s\n' "$mlines"

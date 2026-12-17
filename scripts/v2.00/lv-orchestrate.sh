@@ -1367,6 +1367,10 @@ case "$mode" in
         exit 5
       fi
       sweep
+      # Once a day, the disk the pipeline leaves behind: plan images and build
+      # cache, and the rest lv-housekeep.sh lists. Detached, so it never holds
+      # up a sweep (a client's LVI-076).
+      "$SELF_DIR/lv-housekeep.sh" --tick || true
       if [ "$SWEPT" -gt 0 ]; then
         echo "$(wf_now)  dispatched $SWEPT"
         rm -f "$ORCH/stalled"          # next stall is a fresh one, announce it

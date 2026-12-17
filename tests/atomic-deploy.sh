@@ -38,6 +38,7 @@ assert_eq() {
 }
 
 TEST_DIR=$(mktemp -d)
+export LV_HOUSEKEEP=0   # the daemon's daily tick must not prune the real machine (LVI-076)
 CLIENT="$TEST_DIR/client"
 
 new_client() {

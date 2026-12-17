@@ -36,9 +36,6 @@ live_script_dir() {
 }
 
 TEST_DIR=""
-# Suite slots are machine-wide (LVI-070); a test must never queue behind, or
-# hold up, a real suite on this machine.
-export XDG_CACHE_HOME="$TEST_DIR/xdg-cache"
 PASS=0
 FAIL=0
 
@@ -110,6 +107,10 @@ registry_state() {
 
 # ═══════════════════════════════════════════════════════════════════════
 TEST_DIR=$(mktemp -d)
+# Suite slots are machine-wide (LVI-070); a test must never queue behind, or
+# hold up, a real suite on this machine. Nor may the daily tick prune its
+# Docker (LVI-076).
+export XDG_CACHE_HOME="$TEST_DIR/xdg-cache" LV_HOUSEKEEP=0
 mkdir -p "$TEST_DIR/main"
 cd "$TEST_DIR/main" || exit 1
 git init -q -b develop

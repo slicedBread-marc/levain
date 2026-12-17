@@ -21,9 +21,6 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPTS="$REPO_ROOT/scripts/v2.00"
 TEST_DIR=""
-# Suite slots are machine-wide (LVI-070); a test must never queue behind, or
-# hold up, a real suite on this machine.
-export XDG_CACHE_HOME="$TEST_DIR/xdg-cache"
 PASS=0
 FAIL=0
 
@@ -38,6 +35,9 @@ assert_eq() {
 }
 
 TEST_DIR=$(mktemp -d)
+# Suite slots are machine-wide (LVI-070); a test must never queue behind, or
+# hold up, a real suite on this machine.
+export XDG_CACHE_HOME="$TEST_DIR/xdg-cache"
 UPSTREAM="$TEST_DIR/upstream.git"
 CLIENT="$TEST_DIR/client"
 

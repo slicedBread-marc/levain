@@ -1,14 +1,39 @@
 #!/usr/bin/env bash
-# lv-docker-cleanup.sh
+# lv-docker-cleanup.sh [--images]
 # Removes orphaned Docker containers, and native app runs, from completed plans.
 # Scans for {{project_slug}}-pln* compose projects and tears down any whose
-# plan is no longer in testing/verify/active state.
+# plan is no longer in testing/verify/active state — with `down -v --rmi
+# local`, so the images its compose project built go with it.
+#
+#   --images   also reclaim the disk Docker keeps after that (a client's
+#              LVI-076): images built by a {{project_slug}}-pln* compose
+#              project whose plan is not active, verify, testing or accept;
+#              dangling images; and build cache beyond the operator's
+#              docker.buildCacheKeepGB (default 5) in ~/.config/levain/config.yml.
+#              Never an image a container uses, and never one no plan's
+#              compose project built. Prints what it reclaimed, and records
+#              what Docker still calls reclaimable for /lv-tray.
+#
+# WHY --images. `down -v` keeps images and nothing else removed them: one
+# client measured 33 images, 22.5 GB (20.5 GB reclaimable, ~570 MB per plan
+# image) and 20.2 GB of build cache with nothing in use. /lv-deploy runs this
+# after a green deploy, /lv-test on its ship path, and the daemon once a day
+# (lv-housekeep.sh). With no Docker daemon it is a silent no-op.
 #
 # {{project_slug}} is baked in by install.sh at deploy time.
 #
 # Safe to run anytime — only removes containers for finished plans.
 
 set -euo pipefail
+
+images=false
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --images) images=true; shift ;;
+    -h|--help) sed -n '2,/^$/p' "$0"; exit 0 ;;
+    *) echo "lv-docker-cleanup.sh: unknown option '$1'" >&2; exit 2 ;;
+  esac
+done
 
 # shellcheck source=lv-orch-lib.sh
 source "$(dirname "$0")/lv-orch-lib.sh"
@@ -57,19 +82,74 @@ done
 projects=$(docker compose ls --format json 2>/dev/null \
   | PREFIX="$prefix" python3 -c "import os,sys,json; p=os.environ['PREFIX']; [print(x['Name']) for x in json.load(sys.stdin) if x['Name'].startswith(p)]" 2>/dev/null) || true
 
-if [ -z "$projects" ]; then
-  [ "$cleaned" -gt 0 ] && echo "Removed $cleaned orphaned app(s)" >&2
-  exit 0
-fi
-
 while IFS= read -r proj; do
+  [ -n "$proj" ] || continue
   keep_state "$proj" && continue
 
-  # Plan is complete/draft/missing — tear down
-  docker compose -p "$proj" down --remove-orphans -v 2>/dev/null || true
+  # Plan is complete/draft/missing — tear down, and drop the images its compose
+  # project built (LVI-076): `down -v` alone left ~570 MB per plan behind.
+  docker compose -p "$proj" down --remove-orphans -v --rmi local 2>/dev/null || true
   echo "Cleaned up $proj (plan state: ${state:-not found})"
   cleaned=$((cleaned + 1))
 done <<< "$projects"
 
 [ "$cleaned" -gt 0 ] && echo "Removed $cleaned orphaned container(s)/app(s)" >&2
+$images || exit 0
+
+# ── --images (a client's LVI-076) ─────────────────────────────────────────
+
+# No daemon, nothing to reclaim, and nothing worth saying.
+docker info >/dev/null 2>&1 || exit 0
+
+bytes_of() {   # "1.5GB" / "570MB" / "12kB" / "0B" → bytes, for a total
+  awk -v v="$1" 'BEGIN {
+    n = v + 0; u = v; sub(/^[0-9.]+/, "", u); u = toupper(u)
+    m = 1
+    if (u == "KB") m = 1e3; else if (u == "MB") m = 1e6; else if (u == "GB") m = 1e9; else if (u == "TB") m = 1e12
+    printf "%.0f", n * m }'
+}
+human() { awk -v b="$1" 'BEGIN { split("B kB MB GB TB", u, " "); i = 1; while (b >= 1000 && i < 5) { b /= 1000; i++ } printf (i == 1 ? "%d%s" : "%.1f%s"), b, u[i] }'; }
+
+reclaimed=0
+
+# Images a plan's compose project built are named <project>-<service>:
+# {{project_slug}}-plnNNN-web. Only those, only for a plan that is finished,
+# and never one a container (running or stopped) still uses.
+while IFS=$'\t' read -r ref id size; do
+  [ -n "$ref" ] || continue
+  proj=$(printf '%s' "${ref%%:*}" | sed -nE "s/^(${prefix}[0-9]+)-.*/\1/p")
+  [ -n "$proj" ] || continue
+  keep_state "$proj" && continue
+  [ -z "$(docker ps -a -q --filter "ancestor=$id" 2>/dev/null)" ] || continue
+  if docker image rm "$ref" >/dev/null 2>&1; then
+    echo "Removed image $ref (plan state: ${state:-not found})"
+    reclaimed=$((reclaimed + $(bytes_of "$size")))
+  fi
+done < <(docker images --format '{{.Repository}}:{{.Tag}}	{{.ID}}	{{.Size}}' 2>/dev/null | grep "^$prefix" || true)
+
+# Dangling images: `prune` without -a removes only those, and never one in use.
+out=$(docker image prune -f 2>/dev/null || true)
+r=$(printf '%s\n' "$out" | sed -n 's/^Total reclaimed space: *//p' | tail -1)
+[ -n "$r" ] && reclaimed=$((reclaimed + $(bytes_of "$r")))
+
+# Build cache, keeping the newest docker.buildCacheKeepGB. Newer Docker calls
+# the floor --reserved-space; older Docker, --keep-storage.
+keep=$(wf_operator_cfg docker.buildCacheKeepGB 5)
+case "$keep" in ''|*[!0-9]*) keep=5 ;; esac
+if docker builder prune --help 2>/dev/null | grep -q -- '--reserved-space'; then
+  out=$(docker builder prune -f --reserved-space "${keep}gb" 2>/dev/null || true)
+else
+  out=$(docker builder prune -f --keep-storage "${keep}gb" 2>/dev/null || true)
+fi
+r=$(printf '%s\n' "$out" | sed -nE 's/^Total( reclaimed space)?:[[:space:]]*//p' | tail -1)
+[ -n "$r" ] && reclaimed=$((reclaimed + $(bytes_of "$r")))
+
+echo "Docker: reclaimed $(human "$reclaimed")"
+
+# What Docker still calls reclaimable, for /lv-tray, which must not call
+# docker on every frame.
+{
+  printf 'AT=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  docker system df --format '{{.Type}}={{.Reclaimable}}' 2>/dev/null | tr ' ' '_'
+} > "$(wf_orch_dir)/docker-reclaimable" 2>/dev/null || true
 exit 0

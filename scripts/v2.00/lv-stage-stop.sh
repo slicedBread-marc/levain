@@ -72,7 +72,9 @@ if [ "$running" = "0" ]; then
   exit 0
 fi
 
-if ! docker compose -f "$compose_file" -p "$project" down -v >&2; then
+# --rmi local: the images this compose project built go with it (a client's
+# LVI-076). `down -v` alone kept every one, and nothing else removed them.
+if ! docker compose -f "$compose_file" -p "$project" down -v --rmi local >&2; then
   echo "lv-stage-stop: compose down failed — the stack may still be up. Check:" >&2
   echo "        docker compose -f $compose_file -p $project ps" >&2
   exit 1
@@ -80,5 +82,5 @@ fi
 
 wf_emit STAGE_PROJECT "$project"
 wf_emit STAGE_WAS_RUNNING "true"
-echo "lv-stage-stop: $project stopped, volumes removed (staging data is disposable by design)." >&2
+echo "lv-stage-stop: $project stopped, volumes and built images removed (staging data is disposable by design)." >&2
 exit 0

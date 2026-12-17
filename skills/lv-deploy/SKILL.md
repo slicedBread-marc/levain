@@ -541,10 +541,12 @@ Before starting, confirm E2E passed on release:
     Otherwise, never run it when this run did not push: an unpushed `main` is refused anyway, and
     a human who pushes by hand runs it themselves (step 15 tells them to).
 
-15. **Unclaim, then display success:**
+15. **Reclaim the plans' Docker images, then unclaim and display success:**
     ```bash
+    scripts/lv-exec.sh lv-docker-cleanup.sh --images || true
     scripts/lv-exec.sh lv-unclaim.sh DEPLOY
     ```
+    The cleanup removes only what finished plans' compose projects built, dangling images, and build cache beyond the operator's floor; it never touches an image a container uses, and with no Docker running it does nothing. Quote its `Docker: reclaimed …` line in the summary. Its exit never changes this deploy's outcome (a client's LVI-076).
     ```
     ✓ Release promoted to main
     ✓ Plans marked complete

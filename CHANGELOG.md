@@ -6,6 +6,19 @@ commits.
 
 ## Unreleased
 
+## 16.61.0 — 2026-12-17
+
+- Finished plans' Docker images and surplus build cache are now given back.
+  `lv-docker-cleanup.sh` and `lv-stage-stop.sh` take compose projects down with
+  `down -v --rmi local`, and the new `lv-docker-cleanup.sh --images` removes images built by a
+  finished plan's compose project (never one a container uses, never one no plan built), dangling
+  images, and build cache beyond `docker.buildCacheKeepGB` (default 5) in the operator's
+  `~/.config/levain/config.yml`. It prints `Docker: reclaimed <size>` and is silent with no
+  Docker running. `/lv-deploy` runs it after a deploy, `/lv-test` on its ship path, and the daemon
+  once a day through the new `lv-housekeep.sh` (`LV_HOUSEKEEP=0` turns that off). `/lv-tray`
+  shows what Docker still calls reclaimable. One client measured 22.5 GB of images and 20.2 GB of
+  build cache with nothing in use (a client's LVI-076).
+
 ## 16.60.0 — 2026-12-17
 
 - A full suite that fails on 1 to 20 tests now reruns only those, once, before it is called red.

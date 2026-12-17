@@ -1082,7 +1082,9 @@ Steps below run from **project root** — use absolute path `cd /absolute/path/t
    ```bash
    git worktree remove feature-branches/PLN-NNN-<slug> --force 2>/dev/null || true
    git branch -d "$CURRENT_BRANCH" 2>/dev/null || true
+   scripts/lv-exec.sh lv-docker-cleanup.sh --images || true
    ```
+   The last line gives back the images this plan's compose project built (about 570 MB each), dangling images and surplus build cache. It touches nothing a container uses and nothing no plan built, and is silent with no Docker running; its exit never changes the outcome (a client's LVI-076).
 7. Clean up test progress and commit REGISTRY/bug changes:
 
    **Write the summary into `progress.md` before deleting the file it came
