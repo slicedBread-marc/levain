@@ -39,11 +39,15 @@
 #   plus every MANUAL_* count from lv-manual-lint.sh --counts, including
 #   MANUAL_RESOLVED_RECORD — criteria left unchecked in plan.md that
 #   test-progress.md already recorded PASS against this very build, or against
-#   an earlier one when no renderingSurfaces path changed in between
+#   an earlier one when nothing since touched a file the plan's own commits
+#   changed (and, with renderingSurfaces configured, that is a surface) —
+#   a client's LVI-060
 #   MANUAL_CARRIED — how many of those came from an earlier build
+#   MANUAL_CARRIED_LIST — '<criterion, 60 chars> @ <build>; …', each carried
+#     PASS and the build it was walked on: lv-test records them as carried
 #   SURFACE_MOVED / SURFACE_MOVED_FROM — when an earlier PASS did NOT carry,
-#     the renderingSurfaces path that changed since and the build it passed
-#     on. This, not SURFACE_HIT, is what a re-ask names (LVI-021)
+#     the plan's own (surface) file that changed since and the build it
+#     passed on. This, not SURFACE_HIT, is what a re-ask names (LVI-021)
 #   CHROME_OPEN — unchecked `#### Chrome-Assisted` criteria
 #   CHROME_UNRECORDED — how many of those test-progress.md holds no result
 #     or reason for (never run, or the record was never written)
@@ -268,8 +272,14 @@ fi
 # when git diff touched no CSS at all. The human was re-asked on a false premise.
 #
 # So an older PASS carries when the diff from its build to this one touches no
-# renderingSurfaces path. Only with surfaces configured (none = unknowable) and
-# only for a build git can still resolve here; everything else stays unsettled.
+# file THIS PLAN'S OWN commits changed (a client's LVI-060, the operator's
+# "replay only" decision): a develop merge that moved the build re-walks
+# nothing unless it touched the plan's own files. Plans were accepted whole,
+# four times over, for merges of other plans' work. With renderingSurfaces
+# configured, a plan file that is no rendering surface does not stop the carry
+# either (LVI-006's rule, kept). Saved headless checks are replayed regardless
+# (lv-headless-replay.sh, LVI-061); this decides only what a PERSON re-walks.
+# Only for a build git can still resolve here; everything else stays unsettled.
 carried=0
 carried_from=""
 # The first earlier PASS that did NOT carry, and the surface path that stopped
@@ -290,7 +300,14 @@ carry_source() {
     cat "$progress_md"
   fi
 }
-if [ -n "$surfaces" ] && [ -n "$build_sha" ] && [ -f "$progress_md" ]; then
+# The files the plan's own commits changed — merges excluded, so what a
+# develop merge brought in is not the plan's.
+plan_files=""
+if [ -n "$worktree" ]; then
+  plan_files=$(git -C "$worktree" log --no-merges --format= --name-only develop..HEAD 2>/dev/null | grep . | sort -u || true)
+fi
+carried_list=""
+if [ -n "$build_sha" ] && [ -f "$progress_md" ] && { [ -n "$plan_files" ] || [ -n "$surfaces" ]; }; then
   while IFS=$'\t' read -r crit cell; do
     [ -n "$crit" ] || continue
     old=""
@@ -300,12 +317,21 @@ if [ -n "$surfaces" ] && [ -n "$build_sha" ] && [ -f "$progress_md" ]; then
     done
     [ -n "$old" ] && [ "$old" != "$build_sha" ] || continue
     between=$(git -C "$worktree" diff --name-only "$old" "$build_sha" 2>/dev/null) || continue
+    # Narrow to the plan's own files first; no own commits readable → the
+    # surfaces rule alone, as before.
+    if [ -n "$plan_files" ]; then
+      between=$(printf '%s\n' "$between" | grep -xF -f <(printf '%s\n' "$plan_files") || true)
+    fi
     moved=""
-    while IFS= read -r pattern; do
-      [ -n "$pattern" ] || continue
-      moved=$(printf '%s\n' "$between" | grep -E "$(glob_to_regex "$pattern")" | head -1 || true)
-      [ -n "$moved" ] && break
-    done <<< "$surfaces"
+    if [ -z "$surfaces" ]; then
+      moved=$(printf '%s\n' "$between" | grep . | head -1 || true)
+    else
+      while IFS= read -r pattern; do
+        [ -n "$pattern" ] || continue
+        moved=$(printf '%s\n' "$between" | grep -E "$(glob_to_regex "$pattern")" | head -1 || true)
+        [ -n "$moved" ] && break
+      done <<< "$surfaces"
+    fi
     if [ -n "$moved" ]; then
       [ -n "$moved_path" ] || { moved_path="$moved"; moved_from="${old:0:7}"; }
       continue
@@ -319,6 +345,7 @@ if [ -n "$surfaces" ] && [ -n "$build_sha" ] && [ -f "$progress_md" ]; then
     printf '%s\n' "$crit" >> "$resolved_file"
     carried=$((carried + 1))
     carried_from="${old:0:7}"
+    carried_list="${carried_list:+$carried_list; }${crit:0:60} @ ${old:0:7}"
   done < <(awk -F'|' '
     function trim(x) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", x); return x }
     NF < 6 { next }
@@ -778,13 +805,13 @@ fi
 # a second look.
 if [ "${MANUAL_RESOLVED_RECORD:-0}" -gt 0 ]; then
   if [ "$carried" -gt 0 ]; then
-    reason="$reason; ${MANUAL_RESOLVED_RECORD} already PASS in test-progress.md ($carried carried from build $carried_from — no renderingSurfaces path changed since)"
+    reason="$reason; ${MANUAL_RESOLVED_RECORD} already PASS in test-progress.md ($carried carried from build $carried_from — nothing since touched a file this plan changed$([ -n "$surfaces" ] && printf ' that is a renderingSurfaces path'))"
   else
     reason="$reason; ${MANUAL_RESOLVED_RECORD} already PASS on this build in test-progress.md"
   fi
 fi
 if [ -n "$moved_path" ]; then
-  reason="$reason; a PASS on build $moved_from did not carry: $moved_path (a renderingSurfaces path) changed between that build and this one"
+  reason="$reason; a PASS on build $moved_from did not carry: $moved_path ($([ -n "$plan_files" ] && printf 'a file this plan changed' || printf 'a renderingSurfaces path')) changed between that build and this one"
 fi
 
 wf_emit GATE         "$gate"
@@ -798,6 +825,7 @@ wf_emit MANUAL_OPEN_COSMETIC "$MANUAL_OPEN_COSMETIC"
 wf_emit MANUAL_OPEN_UNTAGGED "${MANUAL_OPEN_UNTAGGED:-0}"
 wf_emit MANUAL_RESOLVED_RECORD "${MANUAL_RESOLVED_RECORD:-0}"
 wf_emit MANUAL_CARRIED       "$carried"
+wf_emit MANUAL_CARRIED_LIST  "$carried_list"
 wf_emit MANUAL_EXTERNAL      "$MANUAL_EXTERNAL"
 wf_emit MANUAL_SOAK          "$MANUAL_SOAK"
 wf_emit MANUAL_SCHEMA        "$MANUAL_SCHEMA"

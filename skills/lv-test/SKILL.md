@@ -344,7 +344,7 @@ For a criterion step 3c could not settle that matches a recurring auto-testable 
 
 ### Completion gate
 
-**The skill only proceeds to the "all pass" exit path when every criterion shows PASS with the current build identifier, or is settled by a tick (deferred, cosmetic-filed, or scoped out by a human in `/lv-accept`).** The one exception: under `GATE='false'`, an `(eyes:cosmetic)` criterion no run could settle stays at `—` and does not hold the exit (step 6). This is the single rule that drives the system. An earlier build's PASS counts only where `lv-manual-gate.sh` carried it (`MANUAL_CARRIED`); anything else is re-run by step 3c or, failing that, goes to `accept:manual`.
+**The skill only proceeds to the "all pass" exit path when every criterion shows PASS with the current build identifier, or is settled by a tick (deferred, cosmetic-filed, or scoped out by a human in `/lv-accept`).** The one exception: under `GATE='false'`, an `(eyes:cosmetic)` criterion no run could settle stays at `—` and does not hold the exit (step 6). This is the single rule that drives the system. An earlier build's PASS counts only where `lv-manual-gate.sh` carried it (`MANUAL_CARRIED`, listed in `MANUAL_CARRIED_LIST`): since that build, nothing touched a file this plan's own commits changed, so a develop merge of other work re-walks nothing (a client's LVI-060). Record those rows as carried ([Saving test progress](reference/progress.md#saving-test-progress)); anything else is re-run by step 3c or, failing that, goes to `accept:manual`.
 
 ### Completion confirmation
 

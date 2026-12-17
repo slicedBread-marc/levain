@@ -411,6 +411,30 @@ assert_eq "with the build the PASS was on" "${ui_sha:0:7}" "$SURFACE_MOVED_FROM"
 assert_contains "and the reason says that path, not the plan's whole diff" \
   "did not carry: src/App/wwwroot/app.js" "$GATE_REASON"
 
+# A client's LVI-060 ("replay only"): a develop merge that moved the build
+# re-walks nothing unless it touched a file the plan's own commits changed —
+# a rendering surface brought in from another plan carries the PASS; one the
+# plan itself changed does not.
+ui_sha=$(git -C feature-branches/PLN-007-ui rev-parse --short HEAD)
+sed -i.bak "s/([0-9a-f]\{7\})/($ui_sha)/g" plans/PLN-007-ui/test-progress.md && rm -f plans/PLN-007-ui/test-progress.md.bak
+mkdir -p src/App/wwwroot && printf 'a\nb\nc\nd\ne\nf\n' > src/App/wwwroot/base.css
+git add src/App/wwwroot/base.css && git commit -qm "another plan's css" -- src/App/wwwroot/base.css
+( cd feature-branches/PLN-007-ui && git merge -q --no-edit develop >/dev/null 2>&1 )
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_eq "a develop merge touching only another plan's surface carries every PASS" "false 4" "$GATE $MANUAL_CARRIED"
+assert_contains "each carried PASS is listed with the build it was walked on" "/timer — usable one-handed on a phone @ $ui_sha" "$MANUAL_CARRIED_LIST"
+assert_contains "and the reason says why" "nothing since touched a file this plan changed" "$GATE_REASON"
+( cd feature-branches/PLN-007-ui && sed -i.bak '1s/a/A/' src/App/wwwroot/base.css && rm -f src/App/wwwroot/base.css.bak && git commit -qam "plan edits base.css" )
+ui_sha=$(git -C feature-branches/PLN-007-ui rev-parse --short HEAD)
+sed -i.bak "s/([0-9a-f]\{7\})/($ui_sha)/g" plans/PLN-007-ui/test-progress.md && rm -f plans/PLN-007-ui/test-progress.md.bak
+sed -i.bak '6s/f/F/' src/App/wwwroot/base.css && rm -f src/App/wwwroot/base.css.bak
+git commit -qm "develop edits base.css too" -- src/App/wwwroot/base.css
+( cd feature-branches/PLN-007-ui && git merge -q --no-edit develop >/dev/null 2>&1 )
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_eq "a develop merge touching a file the plan changed re-walks" "true 0" "$GATE $MANUAL_CARRIED"
+assert_eq "…and names that file" "src/App/wwwroot/base.css" "$SURFACE_MOVED"
+assert_contains "…as the plan's own" "base.css (a file this plan changed)" "$GATE_REASON"
+
 # A client's LVI-040: an unattended tester left every Chrome-Assisted criterion
 # unrun and gated on the one Manual criterion — the question never named the
 # rest. The gate accounts for Chrome-Assisted criteria itself now.

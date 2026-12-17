@@ -6,6 +6,19 @@ commits.
 
 ## Unreleased
 
+## 16.94.0 — 2026-12-17
+
+- A develop merge that moves a plan's build no longer has a person re-walk its criteria unless
+  it touched the plan's own files (a client's LVI-060, the operator's "replay only" decision).
+  `lv-manual-gate.sh` now carries a PASS from an earlier build when the diff since touches no file
+  the plan's own (non-merge) commits changed — and, with `renderingSurfaces` configured, no such
+  file that is a surface. Before, any surface path moved by a merge of other work re-asked every
+  criterion, and a plan was accepted whole four times. It works without `renderingSurfaces` too.
+  New `MANUAL_CARRIED_LIST` names each carried criterion with the build it was walked on;
+  `/lv-test` records those rows as carried, keeping that build, and `/lv-accept` does not ask
+  them again. `SURFACE_MOVED` now names the plan's own file that blocked a carry. Saved headless
+  checks are still replayed (`lv-headless-replay.sh`).
+
 ## 16.93.0 — 2026-12-17
 
 - Dependencies and runtimes are kept current on a schedule (a client's LVI-086). New
