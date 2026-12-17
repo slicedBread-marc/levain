@@ -22,20 +22,42 @@
 #   --timeout <seconds>   how long THIS call waits, in wall-clock seconds
 #                         (default 540 = 9 minutes)
 #
+#   --park                a worker the daemon spawned parks instead of waiting
+#                         (a client's LVI-073, below)
+#
 # Exit 0 the suite passed, 1 it failed, 2 the handle names nothing, 3 it is
 # still running, or still queued for a suite slot (SUITE_RESULT=queued …,
 # LVI-070) — CALL AGAIN. 3 is not a failure and not a pass; a caller that
 # treats it as either is the bug this script exists to make impossible.
+# 4 (--park only) SUITE_PARKED: end the turn now and exit cleanly.
+#
+# PARKING (a client's LVI-073)
+#
+# A 30-60 minute suite waited for in 9-minute slices keeps a model session
+# alive and re-prompting for the whole run. A worker the daemon spawned in the
+# background (lv-spawn.sh exports LV_WORKER_SESSION, its CLI session id) may
+# instead call this with --park: a verdict already in is returned as usual;
+# a suite still running or queued writes .claude/orchestrator/parked/
+# <num>-<role>.park, prints `SUITE_PARKED <handle>` and exits 4. The worker
+# then ends its turn with the item left in its current state. Each daemon
+# sweep checks the handle with --timeout 0 (no model) and, on a verdict,
+# resumes the same session (`claude -p --resume <session-id>`) with
+# "Suite <handle> finished: <SUITE_RESULT line>" — or, if the resume fails,
+# starts a fresh worker of the same role with the handle and the receipt.
+# Without LV_WORKER_SESSION (attended sessions, drive-one runs) --park is
+# ignored and the call waits its slice as before.
 
 set -uo pipefail
 
 handle="${1:-}"
 [ -n "$handle" ] && shift
 timeout=540
+park=false
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --timeout) timeout="${2:-540}"; shift 2 ;;
+    --park) park=true; shift ;;
     -h|--help) sed -n '2,/^$/p' "$0"; exit 0 ;;
     *) echo "lv-suite-wait.sh: unknown option '$1'" >&2; exit 2 ;;
   esac
@@ -68,7 +90,15 @@ fi
 # running on a sleeping Mac makes no progress either. `caffeinate -i -w $$`
 # holds an idle-sleep assertion only for this process's lifetime, so it ends
 # with the call — no leaked keep-awake. Absent off macOS; best-effort.
-if command -v caffeinate >/dev/null 2>&1 && [ -z "${LV_SUITE_WAIT_NO_CAFFEINATE:-}" ]; then
+# Parked: no wait at all — a verdict already in is returned below; anything
+# else is handed to the daemon (LVI-073).
+if $park && [ -n "${LV_WORKER_SESSION:-}" ] && [ -n "${LV_ROLE:-}" ] && [ -n "${LV_ARTIFACT:-}" ]; then
+  timeout=0
+else
+  park=false
+fi
+
+if ! $park && command -v caffeinate >/dev/null 2>&1 && [ -z "${LV_SUITE_WAIT_NO_CAFFEINATE:-}" ]; then
   caffeinate -i -w $$ >/dev/null 2>&1 &
 fi
 
@@ -83,6 +113,31 @@ while [ ! -f "$status" ]; do
   [ "$left" -gt 5 ] && left=5
   sleep "$left"
 done
+
+if [ ! -f "$status" ] && $park; then
+  # shellcheck source=lv-orch-lib.sh
+  source "$(cd "$(dirname "$0")" && pwd)/lv-orch-lib.sh"
+  case "$LV_ARTIFACT" in
+    RELEASE|DEPLOY|SECAUDIT) pnum="$LV_ARTIFACT" ;;
+    *) pnum=$(printf '%s' "$LV_ARTIFACT" | grep -oE '[0-9]+' | head -1) ;;
+  esac
+  pdir="$(wf_orch_dir)/parked"; mkdir -p "$pdir"
+  # Absolute, so the daemon can check it from the develop checkout.
+  case "$handle" in /*) ahandle="$handle" ;; *) ahandle="$(pwd)/$handle" ;; esac
+  {
+    printf 'PARK_HANDLE=%s\n' "$ahandle"
+    printf 'PARK_SESSION=%s\n' "$LV_WORKER_SESSION"
+    printf 'PARK_ROLE=%s\n' "$LV_ROLE"
+    printf 'PARK_ARTIFACT=%s\n' "$LV_ARTIFACT"
+    printf 'PARK_MODEL=%s\n' "${LV_WORKER_MODEL:-}"
+    printf 'PARK_AT=%s\n' "$(date +%s)"
+  } > "$pdir/$pnum-$LV_ROLE.park"
+  wf_event parked "$LV_ARTIFACT" "$LV_ROLE parked on suite $ahandle"
+  echo "SUITE_PARKED $ahandle"
+  echo "Parked. End your turn now and exit cleanly, with the item left as it is: the daemon checks the suite"
+  echo "and resumes this same session with its verdict. Do not wait, poll or report a result."
+  exit 4
+fi
 
 if [ ! -f "$status" ] && [ -f "$handle.queued" ]; then
   # Waiting for a machine-wide suite slot (a client's LVI-070): not started,

@@ -650,6 +650,21 @@ render() {
     worker_pids="$worker_pids$pid "
   done
 
+  # ── Parked on a suite (a client's LVI-073) ──────────────────────────
+  # A worker that handed its suite wait to the daemon: no process, no model
+  # session, resumed when the suite has a verdict. Shown with how long it has
+  # waited; it counts as running, since the item is mid-flight.
+  local pkf part prole pat
+  for pkf in "$ORCH/parked"/*.park; do
+    [ -f "$pkf" ] || continue
+    part=$(sed -n 's/^PARK_ARTIFACT=//p' "$pkf" | head -1)
+    prole=$(sed -n 's/^PARK_ROLE=//p' "$pkf" | head -1)
+    pat=$(sed -n 's/^PARK_AT=//p' "$pkf" | head -1)
+    running_lines+=("$(printf '  %s%-11s%s %-34s %s  %sparked on suite%s' \
+      "$CYN" "$prole" "$R" "$part" "$(wf_human_age $(( now - ${pat:-$now} )))" "$DIM" "$R")")
+    running_n=$((running_n + 1))
+  done
+
   # ── Attended claims ─────────────────────────────────────────────────
   # Work a human session is doing right now: a live claim whose holder is not
   # one of the daemon's workers above. `running` counts only those workers, so

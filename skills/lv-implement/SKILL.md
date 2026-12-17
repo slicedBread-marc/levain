@@ -416,6 +416,8 @@ and must be discarded, not reported.
     ```bash
     $DEVELOP_ROOT/scripts/lv-exec.sh lv-suite-wait.sh <SUITE_HANDLE>   # 0 pass, 1 fail, 3 still running
     ```
+    **Spawned by the daemon? Park instead of looping** (a client's LVI-073). When `LV_WORKER_SESSION` is set in your environment, call `lv-suite-wait.sh <SUITE_HANDLE> --park` instead. Exit 0/1 is the verdict, as above. Exit **4** prints `SUITE_PARKED <handle>`: the daemon now owns the wait — end your turn at once and exit cleanly, changing nothing (no state transition, no gate, no findings, no report). It resumes this same session with `Suite <handle> finished: SUITE_RESULT=…`; then call `lv-suite-wait.sh <SUITE_HANDLE>` once to read the full verdict and carry on from this step. That is the one sanctioned end of turn with a suite running. Without `LV_WORKER_SESSION` (attended, or a drive-one run) `--park` changes nothing and the loop above is the wait.
+
     **On `3`, call it again with the same handle, as many times as it takes.**
     `3` is neither a pass nor a failure. Never end the turn while it is `3`.
     Never use `run_in_background` or a scheduled wake-up for this. Backgrounding

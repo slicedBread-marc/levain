@@ -31,6 +31,13 @@
 # lv-usage.sh turns its transcript into a `usage` event (tokens, est. USD).
 # LV_TEST_SESSION_ID fixes the uuid (tests only).
 #
+# --resume <session-id> --resume-prompt <text>   (a client's LVI-073)
+#   The daemon's call for a worker that parked on a suite (lv-suite-wait.sh
+#   --park): `claude -p --resume <session-id> <text>` in the background. If the
+#   resume fails, a fresh worker of the same role starts with the usual prompt
+#   plus <text>. While a park record exists for the artifact, nothing else is
+#   spawned for it.
+#
 # Exit codes:
 #   0   spawned (background) or worker succeeded (foreground)
 #   1   bad usage / worker failed
@@ -49,15 +56,23 @@ shift 2 2>/dev/null || true
 foreground=false
 dry_run=false
 model_override=""
+resume_sid=""
+resume_prompt=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --resume)     resume_sid="${2:?--resume requires a session id}"; shift 2 ;;
+    --resume-prompt) resume_prompt="${2:?--resume-prompt requires text}"; shift 2 ;;
     --foreground) foreground=true; shift ;;
     --dry-run)    dry_run=true; shift ;;
     --model)      model_override="${2:?--model requires a name}"; shift 2 ;;
     *) echo "Unknown option: $1" >&2; exit 1 ;;
   esac
 done
+
+if [ -n "$resume_sid" ] && $foreground; then
+  echo "lv-spawn: --resume runs in the background only" >&2; exit 1
+fi
 
 case "$role" in
   spec|implement|verify|test|consistency|release|deploy|security-audit) ;;
@@ -215,6 +230,19 @@ fi
 # The claim keys on the artifact NUMBER rather than the plan folder, so a spec
 # worker dispatched onto a BRF/BUG — which has no plan folder until it writes
 # one — is claimed from spawn like every other role (client-c WFI-004).
+# ── Parked on a suite (a client's LVI-073) ───────────────────────────────
+# A worker that parked exited with its item mid-flight; the daemon resumes it
+# when the suite has a verdict. Anything else spawned for the item meanwhile
+# would start the same work over.
+parkfile=""
+for _pf in "$ORCH/parked/${num}-"*.park; do
+  [ -f "$_pf" ] && { parkfile="$_pf"; break; }
+done
+if [ -n "$parkfile" ] && [ -z "$resume_sid" ]; then
+  echo "lv-spawn: $id is parked on a suite ($(basename "$parkfile" .park)) — the daemon resumes it; not spawning $role" >&2
+  exit 2
+fi
+
 claim_dir=$(wf_claim_dir "$artifact")
 if wf_claim_held "$artifact"; then
   holder=$(sed -n '2p' "$LV_CLAIM_HELD_DIR/.wf-claim" 2>/dev/null || true)
@@ -497,7 +525,7 @@ session_id="${LV_TEST_SESSION_ID:-$(uuidgen 2>/dev/null | tr 'A-Z' 'a-z')}"
 [ -n "$session_id" ] || session_id=$(python3 -c 'import uuid; print(uuid.uuid4())' 2>/dev/null || true)
 sessionfile="$ORCH/logs/${num}-${role}.session"
 if [ -n "$session_id" ]; then
-  printf '%s\t%s\t%s\t%s\n' "$session_id" "$model" "$artifact" "$ROOT" > "$sessionfile"
+  printf '%s\t%s\t%s\t%s\n' "${resume_sid:-$session_id}" "$model" "$artifact" "$ROOT" > "$sessionfile"
   session_args=(--session-id "$session_id")
 else
   rm -f "$sessionfile"; session_args=()
@@ -536,6 +564,17 @@ fi
 # it is multi-line and would need three levels of quoting otherwise.
 export LV_PROMPT="$prompt"
 export LV_UNATTENDED=1 LV_ROLE="$role" LV_ARTIFACT="$artifact"
+# A background worker may park on a suite (lv-suite-wait.sh --park, LVI-073):
+# these tell it which session the daemon will resume.
+export LV_WORKER_SESSION="${resume_sid:-$session_id}" LV_WORKER_MODEL="$model"
+if [ -n "$resume_sid" ]; then
+  export LV_RESUME_PROMPT="$resume_prompt"
+  export LV_PROMPT="$prompt
+$resume_prompt
+An earlier worker for ${id} parked on that suite and could not be resumed. Collect the verdict with scripts/lv-exec.sh lv-suite-wait.sh on the handle above (it returns at once) and carry on from where ${id} stands."
+  rm -f "$parkfile"
+  wf_event resume "$id" "$role resumes session $resume_sid"
+fi
 # The worker's LAST act is to log its exit, and it runs hours after this line.
 # Baking an absolute generation path into that command assumes the path still
 # exists when the worker finishes, and a deploy in the meantime makes it not:
@@ -566,18 +605,33 @@ nohup bash -c "
     : > '$started_marker'
     cd '$ROOT'
     export LV_CLAIM_PID=\$\$
-    claude -p ${session_id:+--session-id '$session_id'} --model '$model' --dangerously-skip-permissions \"\$LV_PROMPT\"
-    rc=\$?
+    fresh=1
+    if [ -n '$resume_sid' ]; then
+      fresh=0
+      claude -p --resume '$resume_sid' --model '$model' --dangerously-skip-permissions \"\$LV_RESUME_PROMPT\"
+      rc=\$?
+      if [ \"\$rc\" -ne 0 ]; then
+        fresh=1
+        export LV_WORKER_SESSION='$session_id'
+        if [ -x '$event_sh' ]; then '$event_sh' error '$id' \"$role resume of $resume_sid failed rc=\$rc — starting a fresh worker\"; fi
+      fi
+    fi
+    if [ \"\$fresh\" = 1 ]; then
+      claude -p ${session_id:+--session-id '$session_id'} --model '$model' --dangerously-skip-permissions \"\$LV_PROMPT\"
+      rc=\$?
+    fi
     rm -f '$pidfile'
     # What it cost (LVI-081). Never fails the worker; pinned path, then the
     # dispatcher, for the same reason as the refund below.
-    if [ -n '$session_id' ]; then
+    for sid in '$resume_sid' '$session_id'; do
+      [ -n \"\$sid\" ] || continue
+      [ \"\$sid\" = '$session_id' ] && [ \"\$fresh\" != 1 ] && continue
       if [ -x '$usage_sh' ]; then
-        '$usage_sh' '$session_id' '$ROOT' --id '$id' --role '$role' --model '$model' >/dev/null 2>&1 || true
+        '$usage_sh' \"\$sid\" '$ROOT' --id '$id' --role '$role' --model '$model' >/dev/null 2>&1 || true
       else
-        '$event_fallback' lv-usage.sh '$session_id' '$ROOT' --id '$id' --role '$role' --model '$model' >/dev/null 2>&1 || true
+        '$event_fallback' lv-usage.sh \"\$sid\" '$ROOT' --id '$id' --role '$role' --model '$model' >/dev/null 2>&1 || true
       fi
-    fi
+    done
     [ -n '$claimfile' ] && rm -f '$claimfile'
     # Before the exit event, so the refund is on the record above the rc that
     # explains it. The marker check below only proves \`bash -c\` began; a

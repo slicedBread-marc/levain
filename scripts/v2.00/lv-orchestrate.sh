@@ -1148,6 +1148,56 @@ security_tick() {
   "$SELF_DIR/lv-security-daily.sh" --tick || true
 }
 
+# parked_tick — workers parked on a suite (lv-suite-wait.sh --park, a client's
+# LVI-073). Each sweep checks every park record's handle with --timeout 0, which
+# costs no model. On a verdict the same session is resumed (lv-spawn.sh
+# --resume) with "Suite <handle> finished: <SUITE_RESULT line>"; lv-spawn.sh
+# starts a fresh worker of the role if the resume fails. A record older than
+# LV_PARK_MAX_SECS (3 hours) files an lv-issue and is dropped, freeing the item.
+# Parked items count as live work, so the daemon does not report a stall.
+PARKED_LIVE=0
+parked_tick() {
+  local pf handle sid role art at age out rc line maxs
+  PARKED_LIVE=0
+  maxs="${LV_PARK_MAX_SECS:-10800}"
+  for pf in "$ORCH/parked/"*.park; do
+    [ -f "$pf" ] || continue
+    handle=$(sed -n 's/^PARK_HANDLE=//p' "$pf" | head -1)
+    sid=$(sed -n 's/^PARK_SESSION=//p' "$pf" | head -1)
+    role=$(sed -n 's/^PARK_ROLE=//p' "$pf" | head -1)
+    art=$(sed -n 's/^PARK_ARTIFACT=//p' "$pf" | head -1)
+    at=$(sed -n 's/^PARK_AT=//p' "$pf" | head -1)
+    age=$(( $(date +%s) - ${at:-0} ))
+    rc=0
+    out=$(LV_SUITE_WAIT_NO_CAFFEINATE=1 "$SELF_DIR/lv-suite-wait.sh" "$handle" --timeout 0 2>&1) || rc=$?
+    if [ "$rc" -eq 3 ]; then
+      if [ "$age" -ge "$maxs" ]; then
+        if $dry_run; then echo "would drop the park of $art ($role): suite still running after ${age}s"; continue; fi
+        "$SELF_DIR/lv-issue.sh" --source lv-orchestrate.sh \
+          --expected "a suite a parked $role worker detached reaches a verdict within $((maxs / 3600)) hour(s)" \
+          --actual "suite $handle still running after ${age}s; the park was dropped and $art freed" \
+          --context "$art, role $role, session $sid" >/dev/null 2>&1 || true
+        rm -f "$pf"
+        wf_event parked "$art" "$role park dropped after ${age}s — suite never finished; item freed"
+        continue
+      fi
+      PARKED_LIVE=$((PARKED_LIVE + 1))
+      continue
+    fi
+    line=$(printf '%s\n' "$out" | grep '^SUITE_RESULT=' | tail -1 || true)
+    [ "$rc" -eq 2 ] && line="SUITE_RESULT=missing (the handle names no suite run)"
+    if $dry_run; then echo "would resume $role for $art: Suite $handle finished: $line"; continue; fi
+    if [ -z "$sid" ] || [ -z "$role" ] || [ -z "$art" ]; then
+      rm -f "$pf"; wf_event parked "${art:-—}" "unreadable park record dropped"; continue
+    fi
+    # Resumed, the worker is live; refused, the record stays for the next
+    # sweep. Either way it is work in flight.
+    "$SELF_DIR/lv-spawn.sh" "$role" "$art" --resume "$sid" \
+      --resume-prompt "Suite $handle finished: $line" >/dev/null 2>&1 || true
+    PARKED_LIVE=$((PARKED_LIVE + 1))
+  done
+}
+
 sweep() {
   local spawned=0 role cap running artifact
 
@@ -1174,6 +1224,8 @@ sweep() {
     SWEEP_LIVE=$(workers_live)
     return 0
   fi
+
+  parked_tick
 
   withdraw_moot_approvals
   withdraw_moot_push_gates
@@ -1206,6 +1258,8 @@ sweep() {
     # seven roles a line later, walking every pidfile a second time per tick.
     SWEEP_LIVE=$((SWEEP_LIVE + running))
   done
+  # A parked worker is work in flight, not a stall (LVI-073).
+  SWEEP_LIVE=$((SWEEP_LIVE + PARKED_LIVE))
 
   # Only a sweep that did something is worth an event. A daemon writes one
   # sweep per interval whether or not anything moved, so at the shipped 60s

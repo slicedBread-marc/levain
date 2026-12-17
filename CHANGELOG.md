@@ -6,6 +6,22 @@ commits.
 
 ## Unreleased
 
+## 16.88.0 — 2026-12-17
+
+- A worker the daemon spawned no longer holds a model session open while a long suite runs (a
+  client's LVI-073). `lv-suite-wait.sh --park`, under a background worker (`LV_WORKER_SESSION`,
+  exported by `lv-spawn.sh`), returns a verdict that is already in and otherwise writes
+  `.claude/orchestrator/parked/<num>-<role>.park`, prints `SUITE_PARKED <handle>` and exits 4;
+  the worker ends its turn with the item as it was. Each sweep checks every parked handle with
+  `--timeout 0` (no model) and, on a verdict, resumes the same session (`lv-spawn.sh --resume`,
+  `claude -p --resume <session-id>`) with `Suite <handle> finished: <SUITE_RESULT line>`; a
+  failed resume starts a fresh worker of the role with the handle and receipt. Nothing else is
+  spawned for a parked item; one parked over 3 hours files an lv-issue and is freed. `/lv-tray`
+  lists parked workers with their wait. `lv-release`, `lv-deploy`, `lv-test` and `lv-implement`
+  park when spawned by the daemon; attended sessions and drive-one runs still wait in slices.
+  `lv-usage.sh` counts each message once ever, so a resumed session is charged only for what it
+  adds.
+
 ## 16.87.0 — 2026-12-17
 
 - Every unattended worker's cost is recorded (a client's LVI-081, part A). `lv-spawn.sh` starts

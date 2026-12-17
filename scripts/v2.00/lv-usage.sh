@@ -21,7 +21,10 @@
 # counted — only workers lv-spawn.sh started.
 #
 # The CLI writes one transcript line per streamed content block, each carrying
-# the message's whole usage, so lines are counted once per message id.
+# the message's whole usage, so lines are counted once per message id — and
+# once ever: ids already counted are kept in .claude/orchestrator/usage/
+# <uuid>.seen, so a session resumed after parking on a suite (LVI-073) is
+# charged only for what it added.
 # Cache writes to the 1-hour cache are priced at twice the input price (the
 # published multiplier); the 5-minute ones at the table's cache-write price.
 #
@@ -86,7 +89,8 @@ unknown() {
 [ -r "$main" ] || unknown
 command -v python3 >/dev/null 2>&1 || unknown
 
-lines=$(LV_OVERRIDES="$overrides" python3 - "$main" "$dir/$uuid" <<'PY' 2>/dev/null
+seenf="$(wf_orch_dir)/usage/$uuid.seen"; mkdir -p "$(dirname "$seenf")"
+lines=$(LV_OVERRIDES="$overrides" python3 - "$main" "$dir/$uuid" "$seenf" <<'PY' 2>/dev/null
 import json, os, sys, glob
 
 # USD per MTok: input, output, cache write (5m), cache read.
@@ -133,7 +137,10 @@ def price(m):
     return None
 
 files = [sys.argv[1]] + sorted(glob.glob(os.path.join(sys.argv[2], "**", "*.jsonl"), recursive=True))
-seen = set(); tot = {}
+seenf = sys.argv[3]
+try: before = set(l.strip() for l in open(seenf))
+except OSError: before = set()
+seen = set(before); tot = {}; new = []
 for f in files:
     try: fh = open(f)
     except OSError: continue
@@ -147,7 +154,7 @@ for f in files:
             if not isinstance(u, dict): continue
             key = msg.get("id") or d.get("requestId") or d.get("uuid")
             if key in seen: continue
-            seen.add(key)
+            seen.add(key); new.append(str(key))
             m = msg.get("model") or "?"
             if m == "<synthetic>": continue
             t = tot.setdefault(m, [0, 0, 0, 0, 0])   # in out cw5m cw1h cr
@@ -159,6 +166,8 @@ for f in files:
             t[3] += min(h1, cw)
             t[2] += cw - min(h1, cw)
             t[4] += u.get("cache_read_input_tokens", 0) or 0
+if new:
+    with open(seenf, "a") as fh: fh.write("\n".join(new) + "\n")
 for m, t in sorted(tot.items()):
     p = price(m)
     if p is None:

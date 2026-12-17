@@ -403,6 +403,8 @@ Before starting, confirm E2E passed on release:
 
    **And no scheduled wake-up.** It has now happened three times in five days across two roles — WFI-255 here, WFI-265 here again ("Test suite is progressing. System will check again in 90 seconds", then 22 hours of nothing with `main` merged locally and the guard armed), and WFI-266 twice in one morning in /lv-release. Every one of them announced a wait that no mechanism was going to honour. **The `lv-suite-wait.sh` loop is the only wait that exists. Ending the turn is abandoning the run.**
 
+   **Spawned by the daemon? Park instead of looping** (a client's LVI-073). When `LV_WORKER_SESSION` is set in your environment, call `lv-suite-wait.sh <SUITE_HANDLE> --park` instead. Exit 0/1 is the verdict, as above. Exit **4** prints `SUITE_PARKED <handle>`: the daemon now owns the wait — end your turn at once and exit cleanly, changing nothing (no state transition, no gate, no findings, no report). It resumes this same session with `Suite <handle> finished: SUITE_RESULT=…`; then call `lv-suite-wait.sh <SUITE_HANDLE>` once to read the full verdict and carry on from this step. That is the one sanctioned end of turn with a suite running. Without `LV_WORKER_SESSION` (attended, or a drive-one run) `--park` changes nothing and the loop above is the wait.
+
    **Before spending the suite, ask whether its answer already exists:**
    ```bash
    scripts/lv-exec.sh lv-suite-receipts.sh --for main

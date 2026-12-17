@@ -64,10 +64,13 @@ assert_eq "exits 0" "0" "$rc"
 assert_has "one count per message id, priced from the table" "usage PLN-001 implement claude-sonnet-5-5 in=1000000 out=100000 cw=1000000 cr=1000000 usd=5.60" "$out"
 assert_has "subagent transcripts are summed under their own model" "claude-haiku-5-5 in=1000000 out=1000000 cw=0 cr=0 usd=0.60" "$out"
 assert_has "…and written as usage events" "usage	PLN-001	implement claude-sonnet-5-5 in=1000000" "$(cat "$EV")"
-msg h1 claude-opus-5-5 0 0 1000000 0 1000000 > "$P/$U.jsonl"; rm -rf "$P/$U"
-assert_has "a 1h cache write is priced at twice the input price" "usd=8.00" "$("$S/lv-usage.sh" "$U" "$C" --print)"
+msg m3 claude-sonnet-5-5 1000000 0 0 0 >> "$P/$U.jsonl"
+assert_has "a resumed session is charged only for what it added" "claude-sonnet-5-5 in=1000000 out=0 cw=0 cr=0 usd=2.00" "$("$S/lv-usage.sh" "$U" "$C" --print)"
+U2=22222222-2222-3333-4444-555555555555; U3=33333333-2222-3333-4444-555555555555
+msg h1 claude-opus-5-5 0 0 1000000 0 1000000 > "$P/$U2.jsonl"; cp "$P/$U2.jsonl" "$P/$U3.jsonl"
+assert_has "a 1h cache write is priced at twice the input price" "usd=8.00" "$("$S/lv-usage.sh" "$U2" "$C" --print)"
 printf 'project_slug: "us"\norchestrator:\n  enabled: true\n  prices:\n    opus: "1 1 1 1"\n' > levain.yml
-assert_has "orchestrator.prices.<family> overrides the table (1h write = 2 × input)" "usd=2.00" "$("$S/lv-usage.sh" "$U" "$C" --print)"
+assert_has "orchestrator.prices.<family> overrides the table (1h write = 2 × input)" "usd=2.00" "$("$S/lv-usage.sh" "$U3" "$C" --print)"
 printf 'project_slug: "us"\norchestrator:\n  enabled: true\n' > levain.yml
 out=$("$S/lv-usage.sh" 99999999-0000-0000-0000-000000000000 "$C" --id PLN-002 --role test --model haiku --print); rc=$?
 assert_eq "a missing transcript never fails…" "0" "$rc"
