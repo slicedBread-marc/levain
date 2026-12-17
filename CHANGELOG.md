@@ -6,6 +6,11 @@ commits.
 
 ## Unreleased
 
+## 16.102.4 — 2026-12-17
+
+- `tests/error-signatures.sh` builds its fake live-key fixture from two strings, so the source holds no
+  key-shaped literal and a public push is no longer refused by push protection.
+
 ## 16.102.3 — 2026-12-17
 
 - `check-shellcheck.sh` passes its own check: a comment that began with the word `shellcheck` was

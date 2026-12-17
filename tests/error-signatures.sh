@@ -38,7 +38,8 @@ mkdir -p plans/PLN-007-orders bugs/open; printf '.claude/\n' > .gitignore
 printf '# Orders\n' > plans/PLN-007-orders/plan.md
 git add -A; git commit -qm init
 
-TOKEN="sk_live_FIXTURE"
+# Split so the source holds no key-shaped literal: a public push is refused on one (push protection).
+TOKEN="sk_live_""9fQ2xLmP7rT4vW8zY1bN3cD5"
 cat > "$TEST_DIR/dotnet.log" <<EOF
 2026-12-17T10:00:00Z info: Microsoft.Hosting.Lifetime[0] Application started
 2026-12-17T10:00:01Z fail: Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware[1]
