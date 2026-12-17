@@ -3,9 +3,13 @@
 # The logic and its rules are in .github/scripts/release.sh, tested by
 # tests/release-workflow.sh.
 #
+# A new Release also carries a source tarball with a build-provenance
+# attestation, so `gh attestation verify levain-vX.Y.Z.tar.gz -R
+# slicedBread-marc/levain` proves it was built here from that commit.
+#
 # Runs on the public copy only: Actions is enabled on the private library
 # too, and the guard below keeps every job off it. No secrets: GITHUB_TOKEN
-# alone, with contents: write.
+# alone, with contents: write, and the OIDC token the attestation signs with.
 name: release
 
 on:
@@ -26,6 +30,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,3 +44,19 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           bash .github/scripts/release.sh
+      - name: Source tarball
+        if: steps.release.outputs.release != ''
+        env:
+          V: ${{ steps.release.outputs.version }}
+        run: git archive --format=tar.gz --prefix="levain-$V/" -o "levain-v$V.tar.gz" HEAD
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.release.outputs.release != ''
+        with:
+          subject-path: levain-v${{ steps.release.outputs.version }}.tar.gz
+      - name: Attach it to the Release
+        if: steps.release.outputs.release != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REL: ${{ steps.release.outputs.release }}
+          V: ${{ steps.release.outputs.version }}
+        run: gh release upload "$REL" "levain-v$V.tar.gz" --clobber

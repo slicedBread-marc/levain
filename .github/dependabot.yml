@@ -1,0 +1,10 @@
+# Keeps the workflows' pinned actions current: a weekly pull request per
+# update, with the new SHA and its version comment. Dependabot runs on the
+# public copy only (it is not enabled on the private library); its pull
+# requests are applied privately like any other (CONTRIBUTING.md).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

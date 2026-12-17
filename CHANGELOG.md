@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.101.0 — 2026-12-17
+
+- Public Levain shows its supply-chain hygiene (the coordinator's LVI-102): an OpenSSF Scorecard
+  workflow, weekly and on every push, with its README badge; Dependabot keeping the workflows'
+  actions current; every action pinned by full SHA; and each new Release carries a source tarball
+  with a build-provenance attestation, so `gh attestation verify` works on it.
+
 ## 16.100.0 — 2026-12-17
 
 - A pull request on the public repository is checked automatically (the coordinator's LVI-100):

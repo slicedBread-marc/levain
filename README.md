@@ -1,6 +1,6 @@
 # Levain
 
-[![ci](https://github.com/slicedBread-marc/levain/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/slicedBread-marc/levain/actions/workflows/ci.yml)
+[![ci](https://github.com/slicedBread-marc/levain/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/slicedBread-marc/levain/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/slicedBread-marc/levain/badge)](https://scorecard.dev/viewer/?uri=github.com/slicedBread-marc/levain)
 
 **From developer to CEO.**
 
