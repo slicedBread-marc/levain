@@ -237,5 +237,28 @@ if [ -s "$SUSPEND_STATE" ]; then
     echo ""
 fi
 
-# ── GitHub deployment ─────────────────────────────────────────────────────────
-# TODO: not yet implemented
+# ── Publish (the coordinator's LVI-087) ──────────────────────────────────────
+#
+# Every green deploy publishes, so the public copy always equals what clients
+# run, and only what was deployed is ever published: a deploy that reached no
+# client, or failed in any, publishes nothing. Before this only a blind sweep
+# and the rack's `U` called the hook, so a library session that ran this script
+# itself left the public copy behind until the next sweep. The publisher is the
+# library-publish hook (docs/extension-hooks.md): exit 3, "no publisher", stays
+# silent; any other failure is reported and never fails the deploy, which has
+# already landed. Tags and Releases are made on the public side
+# (.github/workflows/release.yml). A caller that publishes for itself after
+# this script returns (lv-library-sweep.sh, the rack's `U`) sets
+# LV_DEPLOY_NO_PUBLISH=1, so one deploy is published once.
+if [ "${#CLIENTS[@]}" -gt 0 ] && [ "${LOCAL_ERRORS:-0}" -eq 0 ] && [ "${LV_DEPLOY_NO_PUBLISH:-}" != 1 ]; then
+    prc=0
+    pout=$(CLAUDE_PROJECT_DIR="$SCRIPT_DIR" LV_LIBRARY="$SCRIPT_DIR" \
+        "$SCRIPT_DIR/scripts/v2.00/lv-hook.sh" library-publish "$SCRIPT_DIR" 2>&1 < /dev/null) || prc=$?
+    case "$prc" in
+        0) printf '%s\n' "$pout" | grep . | sed 's/^/  /'
+           echo -e "${GREEN}Published v$current${NC}" ;;
+        3) ;;
+        *) printf '%s\n' "$pout" | grep . | sed 's/^/  /'
+           echo -e "${YELLOW}Publish failed (exit $prc) — the deploy stands; publish again with the library-publish hook${NC}" ;;
+    esac
+fi

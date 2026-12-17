@@ -6,6 +6,16 @@ commits.
 
 ## Unreleased
 
+## 16.98.0 — 2026-12-17
+
+- Every green `deploy-all.sh` now publishes (the coordinator's LVI-087): it runs the
+  `library-publish` hook once every client is deployed, so the public copy always equals what
+  clients run, and a library session that deploys by hand no longer leaves it behind. No
+  publisher (exit 3) stays silent; a failed publish is reported and never fails the deploy; a
+  deploy that failed anywhere, or reached no client, publishes nothing. The public repository
+  gains `.github/workflows/release.yml`: each pushed version is tagged `vX.Y.Z`, and each new minor
+  gets a GitHub Release `vX.Y.0` whose notes are this file's sections since the previous Release.
+
 ## 16.97.0 — 2026-12-17
 
 - A coordinator can triage a contributors' GitHub Issues inbox (the coordinator's LVI-093). Set

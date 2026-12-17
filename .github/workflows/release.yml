@@ -1,0 +1,40 @@
+# Tags every version pushed to public main, and opens a Release for each new
+# minor (patches are tagged only; their notes roll into the next minor's).
+# The logic and its rules are in .github/scripts/release.sh, tested by
+# tests/release-workflow.sh.
+#
+# Runs on the public copy only: Actions is enabled on the private library
+# too, and the guard below keeps every job off it. No secrets: GITHUB_TOKEN
+# alone, with contents: write.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'slicedBread-marc/levain'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Tag, and open a Release for a new minor
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash .github/scripts/release.sh

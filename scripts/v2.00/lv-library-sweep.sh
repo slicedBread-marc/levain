@@ -300,7 +300,8 @@ run() {
   printf '== suite\n'
   suite || { hold "the suite is red"; exit 0; }
   printf '== deploy\n'
-  (cd "$LIB" && ./deploy-all.sh) < /dev/null || { hold "deploy-all.sh failed"; exit 0; }
+  # publish(), below, reports the publish in the result line, so deploy-all.sh does not publish too.
+  (cd "$LIB" && LV_DEPLOY_NO_PUBLISH=1 ./deploy-all.sh) < /dev/null || { hold "deploy-all.sh failed"; exit 0; }
   printf '%s\n' "$fixed" | grep . >> "$STATE/pending"
   resolve_pending
   finish "fixed $n_fixed · left $(count) · deployed v$(head -1 "$LIB/VERSION")$(publish)"

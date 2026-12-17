@@ -147,6 +147,35 @@ out=$(cd "$REPO_ROOT" && LV_PACKS="$B" bash check-profiles.sh 2>&1); rc=$?
 out=$(cd "$REPO_ROOT" && LV_PACKS="$B" bash deploy-all.sh 2>&1); rc=$?
 case "$rc|$out" in 1*"deploying nowhere"*) ok "and stops deploy-all before it touches anything" ;; *) bad "deploy-all on a failing registry" "rc=$rc $out" ;; esac
 
+# Every green deploy publishes through library-publish (the coordinator's LVI-087).
+DP="$TEST_DIR/deploy-proj"; mkdir -p "$DP"; ( cd "$DP" && git init -q )
+printf 'project_slug: "dp"\n' > "$DP/levain.yml"
+printf '%s\n' "$DP" > "$TEST_DIR/deploy.txt"
+PUB="$TEST_DIR/packPub"; PUBLOG="$TEST_DIR/pub.log"; : > "$PUBLOG"
+mkhook "$PUB/hooks" library-publish "echo \"published \$1\" >> $PUBLOG; echo 'pushed public main'"
+deploy() { ( cd "$REPO_ROOT" && LV_PACKS="$PUB" LV_DEPLOYMENTS="$TEST_DIR/deploy.txt" LV_INSTALL_NO_COMMIT=1 \
+  LV_SUSPEND_STATE="$TEST_DIR/suspended" "$@" bash deploy-all.sh 2>&1 ); }
+out=$(deploy env); rc=$?
+assert_eq "a green deploy exits 0" "$rc" "0"
+assert_eq "and publishes the library, once" "$(cat "$PUBLOG")" "published $REPO_ROOT"
+case "$out" in *"Published v"*) ok "and says so" ;; *) bad "and says so" "$out" ;; esac
+: > "$PUBLOG"
+out=$(deploy env LV_DEPLOY_NO_PUBLISH=1)
+assert_eq "LV_DEPLOY_NO_PUBLISH=1 leaves it to the caller" "$(cat "$PUBLOG")" ""
+mkhook "$PUB/hooks" library-publish "exit 3"
+out=$(deploy env); rc=$?
+case "$rc|$out" in 0*"Published v"*|0*"Publish failed"*) bad "no publisher (exit 3) stays silent" "$out" ;; 0*) ok "no publisher (exit 3) stays silent" ;; *) bad "no publisher (exit 3) stays silent" "rc=$rc" ;; esac
+mkhook "$PUB/hooks" library-publish "echo boom >&2; exit 1"
+out=$(deploy env); rc=$?
+assert_eq "a failed publish does not fail the deploy" "$rc" "0"
+case "$out" in *"Publish failed (exit 1) — the deploy stands"*) ok "it is reported" ;; *) bad "it is reported" "$out" ;; esac
+mkhook "$PUB/hooks" library-publish "echo \"published \$1\" >> $PUBLOG"
+printf '%s\n%s\n' "$DP" "$TEST_DIR/no-such-client" > "$TEST_DIR/deploy.txt"
+: > "$PUBLOG"; out=$(deploy env)
+assert_eq "a deploy that failed anywhere publishes nothing" "$(cat "$PUBLOG")" ""
+: > "$TEST_DIR/deploy.txt"; out=$(deploy env)
+assert_eq "nor does one that reached no client" "$(cat "$PUBLOG")" ""
+
 # --upstream lists what strangers sent, without a registry (LVI-019). gh is a
 # stub that answers from files, so no network and no real repository.
 GHB="$TEST_DIR/ghbin"; mkdir -p "$GHB"

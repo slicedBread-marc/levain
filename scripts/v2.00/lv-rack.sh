@@ -2748,7 +2748,8 @@ deploy_library_run() {
     return 3
   fi
   printf '  suite green — deploying\n\n'
-  (cd "$LIB_DIR" && ./deploy-all.sh) 2>&1 | sed 's/^/  /'
+  # It publishes below itself (publish_library), so deploy-all.sh does not.
+  (cd "$LIB_DIR" && LV_DEPLOY_NO_PUBLISH=1 ./deploy-all.sh) 2>&1 | sed 's/^/  /'
   rc=${PIPESTATUS[0]}
   if [ "$rc" -eq 0 ]; then
     printf '\n  %sdeployed %s%s\n' "$GRN" "$(library_version)" "$R"
