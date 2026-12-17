@@ -6,6 +6,21 @@ commits.
 
 ## Unreleased
 
+## 16.75.0 — 2026-12-17
+
+- A security finding can no longer leave the pipeline unread (a client's LVI-068, LVI-069).
+  `lv-findings-route.sh` reads a `**Security**:` checkbox at any indentation as a top-level
+  finding, and answers `active` on any unchecked `← BROAD-SCOPE` line, security or not, that does
+  not name a bug existing under `bugs/{open,triaged,closed}/` (it prints `BROAD-SCOPE finding
+  without a filed bug: <line>`). The tag may carry the bug after it, `← BROAD-SCOPE BUG-NNN`.
+  lv-verify files the bug before routing and records a clean security pass as plain text,
+  `Security: no findings (<model>)`. Only verify may clear a security finding: the implementer
+  appends ` — fixed in <sha>` or ` — implementer: out of scope because <reason>` and leaves the
+  line unchecked and untagged, and a new `lv-findings-guard.sh`, run by the router before it
+  routes, reopens any security tick or scope tag introduced by a commit that is not a `verify(`
+  commit (appending ` — reopened: ticked outside verify`, logging `findings-guard`). In-flight
+  plans with an unnamed BROAD-SCOPE line take one extra round through `active`.
+
 ## 16.74.1 — 2026-12-17
 
 - `lv-test`'s skill is split, with no change in behaviour. `SKILL.md` keeps the core procedure in

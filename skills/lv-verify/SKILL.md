@@ -371,15 +371,21 @@ Rules:
 Every `**Security**:` finding must end with exactly one scope tag:
 
 - `← PLAN-SCOPED` — the vulnerability is within this plan's scope (introduced by it or fixable within it). **Routes the plan back to draft for replanning.**
-- `← BROAD-SCOPE` — the vulnerability is outside this plan's scope or requires refactoring across multiple modules. **Creates a new urgent bug** so it can be planned and fixed independently.
+- `← BROAD-SCOPE BUG-NNN` — the vulnerability is outside this plan's scope or requires refactoring across multiple modules. **File the bug first** (see *Broad-scope security bugs* below) and name it after the tag, so it can be planned and fixed independently. `lv-findings-route.sh` answers `active` on any unchecked `← BROAD-SCOPE` line, security or not, that does not name a bug existing under `bugs/{open,triaged,closed}/` (a client's LVI-068): a tag with no bug behind it is a finding nobody will read.
 
 Security findings without a scope tag are treated as ordinary code-level findings (fixable by the implementer in the current active cycle).
+
+**A clean security pass is plain text, never a checkbox.** Write it as one line, `Security: no findings (<model>)`, naming the model the security reviewer ran on. A `- [x] **Security**: none` line is a checkbox the router and the findings guard read as a finding.
+
+**Only you clear a security finding, and only you tag one** (a client's LVI-069). The implementer never ticks a `**Security**` line and never adds or changes its scope tag: it appends ` — fixed in <sha>`, or ` — implementer: out of scope because <reason>`, and leaves the line unchecked. On every round, re-check each such line against the code: tick it when the fix holds (your `verify(` commit is what makes the tick stand), give it the scope tag it deserves when the implementer argued scope, or leave it unchecked with a new finding saying what is still wrong. `lv-findings-guard.sh`, run by the router, reopens any security tick or tag introduced by a commit that is not a `verify(` commit, appending ` — reopened: ticked outside verify`; treat a reopened line as unverified and judge it now.
+
+**A security finding is read at any indentation.** Unlike every other category, a `- [ ] **Security**:` written inside a sub-list is read as top-level, so it cannot hide; still write it at column 0.
 
 Example:
 ```markdown
 - [ ] **Security**: User input interpolated into SQL query (src/db/queries.ts:18)
 - [ ] **Security**: Plan stores session token in localStorage — XSS exfiltration risk ← PLAN-SCOPED
-- [ ] **Security**: No CSRF protection on any POST endpoint ← BROAD-SCOPE
+- [ ] **Security**: No CSRF protection on any POST endpoint ← BROAD-SCOPE BUG-123
 ```
 
 ### A finding that only a human at a keyboard can close
@@ -407,6 +413,31 @@ Use `← ESCALATED` when the finding **cannot be resolved by editing code alone*
 Apply the test literally: **name the file the fix edits.** If the answer is `plan.md`, it escalates, whatever category the finding carries. If the answer is only files under `src/` or `tests/`, it does not.
 
 Everything else is a code-level finding (no ESCALATED tag).
+
+### Broad-scope security bugs
+
+**Before routing**, file an urgent bug for each `← BROAD-SCOPE` security finding and write its ID after the tag (`← BROAD-SCOPE BUG-NNN`). The bug is independent of the plan's routing — a plan can go to `active` or `testing` while still spawning bugs for out-of-scope security issues — but the router refuses to treat an unnamed or unfiled one as tracked, and answers `active` (a client's LVI-068).
+
+```bash
+# For each BROAD-SCOPE finding:
+eval "$(scripts/lv-exec.sh lv-branch-check.sh develop true)"
+# One call: it allocates through the counter, writes bug.md in the shape the
+# rest of the pipeline parses, and commits pathspec-scoped — never a bare
+# `git add` + `git commit`, which takes the whole shared develop index and
+# everything other live workers left staged in it (WFI-048/049, WFI-122,
+# WFI-123). Hand-writing the folder instead is how two bugs bypassed the
+# counter entirely (WFI-133).
+eval "$(scripts/lv-exec.sh lv-bug-new.sh "security: <short title>" \
+  --severity Critical --source agent:lv-verify \
+  --description "<the finding text from findings.md>" \
+  --links "discovered during verify of PLN-NNN")"
+# → $BUG_ID, $BUG_DIR
+[ -n "${SWITCHED_FROM:-}" ] && git checkout "$SWITCHED_FROM"
+```
+
+Then edit the finding to end `← BROAD-SCOPE $BUG_ID`. The bug commit is already made; the finding's edit commits with the route below.
+
+
 
 ## Exit (auto-routing)
 
@@ -450,28 +481,6 @@ After each route, run `scripts/lv-exec.sh lv-check-reboot-flag.sh` and append an
 ```bash
 scripts/lv-exec.sh lv-retry.sh --label "push develop" -- git push origin develop \
   || echo "lv-verify: push to origin/develop failed after retries — local commits are ahead; push by hand" >&2
-```
-
-### Broad-scope security bugs
-
-After routing, if any `← BROAD-SCOPE` security findings exist, file an urgent bug for each one. These are independent of the plan's routing — a plan can go to `active` or `testing` while still spawning bugs for out-of-scope security issues.
-
-```bash
-# For each BROAD-SCOPE finding:
-eval "$(scripts/lv-exec.sh lv-branch-check.sh develop true)"
-# One call: it allocates through the counter, writes bug.md in the shape the
-# rest of the pipeline parses, and commits pathspec-scoped — never a bare
-# `git add` + `git commit`, which takes the whole shared develop index and
-# everything other live workers left staged in it (WFI-048/049, WFI-122,
-# WFI-123). Hand-writing the folder instead is how two bugs bypassed the
-# counter entirely (WFI-133).
-eval "$(scripts/lv-exec.sh lv-bug-new.sh "security: <short title>" \
-  --severity Critical --source agent:lv-verify \
-  --description "<the finding text from findings.md>" \
-  --links "discovered during verify of PLN-NNN")"
-# → $BUG_ID, $BUG_DIR
-git push origin develop
-[ -n "${SWITCHED_FROM:-}" ] && git checkout "$SWITCHED_FROM"
 ```
 
 ## Rules

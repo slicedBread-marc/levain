@@ -6,7 +6,8 @@
 #   active    → has unchecked non-escalated items (route to active)
 #   clean     → no unchecked findings (route to testing)
 #
-# Two trailing tags are deliberately NOT routed on — BROAD-SCOPE and
+# Two trailing tags are deliberately NOT routed on — BROAD-SCOPE (once it names
+# a filed bug, LVI-068) and
 # MANUAL-TEST. Both mean "real work, but not the implementer's". See the
 # comment above `remaining=` for why routing on them cannot terminate.
 #
@@ -67,6 +68,13 @@ if [ ! -f "$findings" ]; then
   exit 0
 fi
 
+# ── Only verify may clear a security finding (a client's LVI-069) ─────────
+#
+# Before routing, reopen any security line ticked or scope-tagged by a commit
+# that is not a verify( commit. Best-effort: a guard that cannot look must not
+# block routing, and it never changes the verdict's meaning, only its input.
+"$(dirname "$0")/lv-findings-guard.sh" "$resolved" || true
+
 # ── A finding is a BLOCK, not a line ──────────────────────────────────────
 #
 # Every tag test below is anchored to `$` — the tag ends the finding, and
@@ -110,13 +118,52 @@ findings="$flat"
 # closing backtick of a code span, which is precisely what separates the tag
 # from a mention of it: prose quotes a tag (`← PLAN-SCOPED`), a finding wears
 # one bare, at the end of its line, as lv-verify writes it.
+#
+# BROAD-SCOPE may carry the bug it was filed as after the tag
+# (`← BROAD-SCOPE BUG-123`), which is how lv-verify writes a pre-existing
+# security finding (a client's LVI-071). An optional bug id after any tag is
+# still a trailing tag; anything else after it is not.
+BUG_SUFFIX="([[:space:]]+($LV_BUG_RE)-[0-9]+)?"
 wf_tagged() {   # wf_tagged <file> <TAG> → 0 if any UNCHECKED finding carries it
-  grep -qE "^- \[ \].*(←|<-)[[:space:]]*$2[[:space:]]*$" "$1" 2>/dev/null
+  grep -qE "^- \[ \].*(←|<-)[[:space:]]*$2$BUG_SUFFIX[[:space:]]*$" "$1" 2>/dev/null
 }
 
 # Check for ESCALATED items or PLAN-SCOPED security findings (unchecked)
 if wf_tagged "$findings" ESCALATED || wf_tagged "$findings" PLAN-SCOPED; then
   echo "escalated"
+  exit 0
+fi
+
+# ── A BROAD-SCOPE finding must name a bug that exists ─────────────────────
+#
+# BROAD-SCOPE stops routing on a finding because the work is tracked somewhere
+# else — a bug. Filing that bug was prose, and nothing checked it had been
+# filed, so plans shipped with a security finding unticked and unread (a
+# client's LVI-068). So every unchecked BROAD-SCOPE line must name a bug on the
+# same line, and that bug must exist under bugs/{open,triaged,closed}/.
+# Otherwise the plan goes back to `active`, whose implementer files and names
+# the bug: the loop ends on the next pass. Plans in flight with an unnamed tag
+# take this path once; there is no migration.
+bugs_root="$(wf_develop_root)/bugs"
+unfiled=0
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  named=$(printf '%s\n' "$line" | grep -oE "($LV_BUG_RE)-[0-9]+" || true)
+  found=""
+  for b in $named; do
+    for d in open triaged closed; do
+      if compgen -G "$bugs_root/$d/$b-*" >/dev/null 2>&1 || [ -d "$bugs_root/$d/$b" ]; then
+        found=1; break 2
+      fi
+    done
+  done
+  if [ -z "$found" ]; then
+    echo "BROAD-SCOPE finding without a filed bug: $line" >&2
+    unfiled=1
+  fi
+done < <(grep -E "^- \[ \].*(←|<-)[[:space:]]*BROAD-SCOPE$BUG_SUFFIX[[:space:]]*$" "$findings" 2>/dev/null || true)
+if [ "$unfiled" = 1 ]; then
+  echo "active"
   exit 0
 fi
 
@@ -152,14 +199,14 @@ fi
 # is what it was always characterised as doing. It stays unchecked and visible;
 # it just stops deciding the route.
 remaining=$(grep '^\- \[ \]' "$findings" 2>/dev/null \
-            | grep -cvE "(←|<-)[[:space:]]*(BROAD-SCOPE|MANUAL-TEST)[[:space:]]*$" || true)
+            | grep -cvE "(←|<-)[[:space:]]*(BROAD-SCOPE|MANUAL-TEST)$BUG_SUFFIX[[:space:]]*$" || true)
 if [ "${remaining:-0}" -gt 0 ]; then
   echo "active"
   exit 0
 fi
 
 if wf_tagged "$findings" BROAD-SCOPE; then
-  echo "lv-findings-route: unchecked BROAD-SCOPE finding(s) present — not routing on them; file each as an independent bug" >&2
+  echo "lv-findings-route: unchecked BROAD-SCOPE finding(s) present, each naming a filed bug — not routing on them" >&2
 fi
 
 if wf_tagged "$findings" MANUAL-TEST; then

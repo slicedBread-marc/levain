@@ -615,6 +615,12 @@ The verify agent found code/test/spec issues and set the REGISTRY state back to 
    - [x] **Code**: Login endpoint returns 500 on empty password (src/auth.ts:42)
    ```
 
+   **Except a `**Security**` finding: never tick it, and never add or change its scope tag** (`← PLAN-SCOPED`, `← BROAD-SCOPE`). Only verify decides that a security finding is fixed or out of scope (a client's LVI-069). After fixing one, append ` — fixed in <sha>` and leave the box unchecked; verify's next round re-checks it and ticks it or writes a new finding. If you believe it is out of scope, append ` — implementer: out of scope because <reason>`, leave it unchecked and untagged, and exit to verify; verify assigns the tag.
+   ```markdown
+   - [ ] **Security**: no attempt limit on the sign-in POST (src/Auth.cs:40) — fixed in 3f2c1ab
+   ```
+   This is enforced, not asked: `lv-findings-guard.sh`, run by the router before it routes, reopens every security line ticked or tagged by a commit that is not a `verify(` commit, and logs a `findings-guard` event. A tick you make costs a round, never saves one.
+
    **A finding you cannot fix without editing `plan.md` is not yours, whether or not it says ESCALATED.** Before fixing, name the file the fix edits. If that file is the plan — a Step, a Tests-table row, an acceptance criterion, a Design Decision, the Rollback section — stop: the Rules bar you from those sections, and no amount of re-reading resolves the contradiction between "fix every finding" and "do not edit the plan". Leave it unchecked, mark it `← ESCALATED` so `lv-findings-route.sh` routes it correctly next time, append a line to `progress.md` naming the finding and the section it would have to touch, and send the plan back:
 
    ```bash
@@ -645,7 +651,7 @@ The verify agent found code/test/spec issues and set the REGISTRY state back to 
      --links "surfaced during the fix cycle of PLN-NNN; owning code belongs to PLN-MMM")"
    # → $BUG_ID, $BUG_DIR
    ```
-   Then in `findings.md`, mark the finding `← BROAD-SCOPE` and name the bug on the same line. `lv-findings-route.sh` deliberately does not route on a `BROAD-SCOPE` finding, so it neither holds the plan in `active` nor sends it to a planner — which is exactly right for work that is now tracked somewhere else. Leave the box unchecked: you did not fix it.
+   Then in `findings.md`, mark the finding `← BROAD-SCOPE` and name the bug on the same line — **not for a `**Security**` finding**, which you never tag (step 5): note ` — implementer: out of scope because <reason>, filed as BUG-NNN` and let verify tag it. A `BROAD-SCOPE` line that names no bug existing under `bugs/` routes the plan back to `active` (a client's LVI-068). `lv-findings-route.sh` deliberately does not route on a `BROAD-SCOPE` finding, so it neither holds the plan in `active` nor sends it to a planner — which is exactly right for work that is now tracked somewhere else. Leave the box unchecked: you did not fix it.
 
    ```markdown
    - [ ] **Code**: AttemptLimit test fails 3/3 under the full suite, passes 5/5 in isolation — EnrolmentTests.cs belongs to PLN-005, filed as BUG-041 ← BROAD-SCOPE

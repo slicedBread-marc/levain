@@ -329,9 +329,15 @@ section "BROAD-SCOPE findings do not route (app WFI-003)"
 # out was to check off a finding nobody had acted on.
 registry_add_row PLN-105 broad-scope verify
 mkdir -p plans/PLN-105-broad-scope
+# Since a client's LVI-068 it must name a bug that exists, or it routes active.
 printf '# Findings\n\n- [ ] SQLitePCLRaw CVE in an unrelated package ← BROAD-SCOPE\n' \
   > plans/PLN-105-broad-scope/findings.md
-assert_eq "a lone BROAD-SCOPE finding leaves the plan clean" "clean" \
+assert_eq "an unnamed BROAD-SCOPE finding routes active until its bug is filed" "active" \
+  "$("$SCRIPT_DIR/lv-findings-route.sh" plans/PLN-105-broad-scope 2>/dev/null)"
+mkdir -p bugs/open/BUG-905-sqlite-cve
+printf '# Findings\n\n- [ ] SQLitePCLRaw CVE in an unrelated package ← BROAD-SCOPE BUG-905\n' \
+  > plans/PLN-105-broad-scope/findings.md
+assert_eq "a lone BROAD-SCOPE finding naming its bug leaves the plan clean" "clean" \
   "$("$SCRIPT_DIR/lv-findings-route.sh" plans/PLN-105-broad-scope 2>/dev/null)"
 
 printf -- '- [ ] the retry loop swallows cancellation\n' >> plans/PLN-105-broad-scope/findings.md
@@ -3991,14 +3997,14 @@ section "A finding is a block, not a physical line (client-a WFI-142)"
 # matched nothing, because every tag test required ONE line to both start with
 # '- [ ]' and end with the tag, so routing answered 'active' while the file
 # plainly showed the tag. The only way out was reflowing the finding by hand.
-mkdir -p plans/PLN-940-wrapped
+mkdir -p plans/PLN-940-wrapped bugs/open/BUG-905-doc-sweep
 cat > plans/PLN-940-wrapped/findings.md << 'FEOF'
 ## Verify — 2026-08-15
 
 - [ ] **Design**: the signing-key doc contradicts the implementation, and the
   contradiction is wider than this plan — three other documents repeat the same
   claim, so the fix belongs in a doc sweep rather than here.
-  <- BROAD-SCOPE
+  <- BROAD-SCOPE BUG-905
 FEOF
 assert_eq "a wrapped BROAD-SCOPE finding does not route" "clean" \
   "$("$SCRIPT_DIR/lv-findings-route.sh" plans/PLN-940-wrapped 2>/dev/null)"

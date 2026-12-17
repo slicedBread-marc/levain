@@ -890,6 +890,12 @@ wf_step_counts() {
 # longer ended the line, and a MANUAL-TEST finding routed the plan to `active`
 # (a client's LVI-038). The finding's own wrapped lines before the child still
 # fold, so a hard-wrapped tag is still read.
+#
+# One exception: a SECURITY finding opens a block at any indentation. A
+# `**Security**:` checkbox written two spaces in was invisible to the router,
+# so the plan answered clean with an open security finding on it (a client's
+# LVI-068). The parent is already flushed by the time the nested line is seen,
+# so reading the nested one as top-level cannot un-tag the parent.
 wf_findings_flat() {
   [ -f "$1" ] || return 0
   awk '
@@ -897,6 +903,9 @@ wf_findings_flat() {
     /^[[:space:]]*-[[:space:]]*\[[ xX]\]/ {
       flush()
       if ($0 ~ /^- \[[ xX]\]/) { buf = $0; open = 1 }
+      else if ($0 ~ /^[[:space:]]+- \[[ xX]\][[:space:]]*\*\*Security\*\*:/) {
+        buf = $0; sub(/^[[:space:]]+/, "", buf); open = 1
+      }
       next
     }
     /^[[:space:]]*#{1,6}[[:space:]]/ { flush(); next }
