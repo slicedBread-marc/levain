@@ -576,6 +576,7 @@ If the user picks a bug BUG-NNN:
 
    Honest caveat, worth one line in the plan when it applies: an assertion can pass while the criterion fails. *"Refused with a message naming the file"* is satisfied by a message that names the file and is otherwise incomprehensible. Automating that trades a rare deep check for a permanent shallow one. Take the trade — but state it rather than letting it happen by accident.
 9. **Make all design decisions** — the implementer should not need to make judgment calls
+9a. **Write `## Security`** (a client's LVI-077). Run `scripts/lv-exec.sh lv-lane.sh security-detect PLN-NNN`: exit 0 means the plan touches auth or route policy, secrets, a new endpoint or form, user input stored or echoed, or persistent user data, and lists why. Then fill every sub-head of the template's `## Security` — Assets; Entry points, each saying who may call it; Trust boundaries; Abuse cases, each `**AC<n>** — **Attacker:** … — **Action:** … — **Expected refusal:** …`; Security events logged — and give every abuse case an automated `## Tests` row tagged `[security]` naming its id (`[security] AC1 sign-in refuses the 6th attempt with 429`). A `#### Manual` criterion is allowed for one only when marked `(external)`. Exit 1 — write `Not applicable: <reason>` instead. `scripts/lv-exec.sh lv-plan-lint.sh PLN-NNN` checks the result; the review gate runs it and a fail is a Critical.
 10. **Write the rollback plan** — fill in `## Rollback` in `plan.md`:
     - List specific trigger conditions (don't leave as TBD)
     - Assess data migration reversibility honestly — if irreversible, say so explicitly
@@ -656,6 +657,21 @@ Final response under 2000 characters.")
 ```bash
 eval "$(scripts/lv-exec.sh lv-review-guard.sh PLN-NNN --check)"
 ```
+
+**When `lv-plan-lint.sh` printed `PLAN_LINT_SECURITY=required`, the reviewer runs on `orchestrator.models.securityReview`** (default sonnet; a client's LVI-077) — spawn the same prompt with this line in place of the first, and append the paragraph below to the prompt:
+```
+Agent(model: sonnet, subagent_type: "Explore", prompt: "REPORT ONLY. You are reviewing a <!-- lv:model securityReview -->
+```
+```
+This plan's security detection fires. Read its ## Security section as the threat model and judge
+it: are the assets and every entry point named, with who may call each; is each abuse case real
+and refused by a step; does every abuse case have an automated [security] Tests row; are attempt
+limits, account enumeration, open redirect, CSRF, Host-header trust, cross-account access, cookie
+flags and security headers covered wherever an entry point makes them relevant? End with a line
+'Security verdict: Approved' or 'Security verdict: Blocked — <why>'. A Blocked security verdict
+makes the Result Blocked.
+```
+Record the reviewer's `Security verdict:` line verbatim in `## Review`. **Pre-launch, `spec-approval` is self-answered `approve` only when that line reads Approved**; `lv-gate-open.sh` reads it and otherwise answers `reject`, leaving the plan in `draft` for the fix loop. No human gate is added.
 
 If `Explore` is not an available agent type in this session, spawn the default agent with the same prompt and say so in the `## Review` entry — the guard below is then the only thing standing between a reviewer and the pen, so read its output rather than assuming.
 
@@ -786,7 +802,7 @@ draft → review → ┬─ Approved ─┬─ needs a gate ─→ [GATE: spec-a
 
 1. **Goal gate** — the first line under `## Goal` must be a concrete one-liner. If you cannot write one from the source artifact, **[GATE]** `goal-missing`. Never invent a goal to get past this.
 
-2. **Run the review** — [the review agent](#the-review-agent), verbatim, guard and all. This is round 1.
+2. **Lint, then run the review.** `scripts/lv-exec.sh lv-plan-lint.sh PLN-NNN` first: each `LINT:` line is a Critical you fix before spending a review round, and `PLAN_LINT_SECURITY=required` decides which reviewer runs. Then [the review agent](#the-review-agent), verbatim, guard and all. This is round 1.
 
 3. **Route on `Result:`**
    - **Approved** / **Approved with notes** → record the verdict, then go to step 6.

@@ -124,6 +124,30 @@ _A criterion that fits none of them belongs in the Tests table. `lv-manual-lint.
 Anything the implementer should NOT decide themselves — choices already made and why.
 - **Decision:** [what] — **Why:** [reason]
 
+## Security
+Required, with every sub-head filled, when the plan touches auth or route policy, secrets, a new
+endpoint or form, user input stored or echoed, or persistent user data — `lv-plan-lint.sh` checks
+it and the review gate runs that check (a client's LVI-077). Otherwise replace the sub-heads with
+one line: `Not applicable: <reason>`.
+
+### Assets
+- [what this protects: accounts, tokens, a learner's records, …]
+
+### Entry points
+- [`POST /route` or the form] — who may call it: [anonymous | signed-in | admin | the owner only]
+
+### Trust boundaries
+- [where untrusted input crosses into trusted code, or one account's data meets another's]
+
+### Abuse cases
+- **AC1** — **Attacker:** [who] — **Action:** [what they try] — **Expected refusal:** [status code, lockout, …]
+
+Each abuse case needs an automated `## Tests` row tagged `[security]` naming it (`[security] AC1 …`).
+A `#### Manual` criterion is allowed only when marked `(external)`.
+
+### Security events logged
+- [what is logged on refusal or suspicious use, and that no secret is in it]
+
 ## Out of Scope
 Explicitly list things that might seem related but should NOT be done in this plan.
 

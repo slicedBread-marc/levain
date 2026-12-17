@@ -10,6 +10,7 @@
 #   lv-lane.sh push-covered [--spend] [--quiet]
 #   lv-lane.sh deferred-covered [--quiet] -- <git log revision args...>
 #   lv-lane.sh budget                                     the limits, for /lv-spec
+#   lv-lane.sh security-detect <PLN-NNN>                 does the plan need ## Security?
 #   lv-lane.sh --diff   <PLN-NNN> [--stage <name>] [--no-commit]
 #                       judge what the code changed, not what the plan said
 #
@@ -131,6 +132,7 @@
 #   push-covered     0 covered · 1 not covered (reason on stderr)
 #   declare          0 done · 1 refused or error
 #   status           0 always, unless the plan cannot be resolved (2)
+#   security-detect  0 fires (reasons on stdout) · 1 does not · 2 usage
 #   --diff           0 not downgraded (or no express lane) · 1 downgraded now
 #                    · 2 usage or error
 
@@ -354,6 +356,12 @@ TXT_DEP='npm (install|i|add)( |$)|yarn add|pnpm add|dotnet add package|PackageRe
 # from, not that the plan changes anything shared: a plan quoting its own
 # provenance was downgraded for it (a client's LVI-050). The bare words still count.
 TXT_CONTRACT='lv-dep-notify|shared contract|cross-repo|cross-project([^:a-z]|$)|breaking change|public api|api contract|(^|[^a-z])dependents?:'
+
+# Security detection only (a client's LVI-077): a new endpoint or form, and
+# user input stored or echoed. Read by `security-detect`, never by the lane.
+TXT_ENDPOINT='endpoints?([^a-z]|$)|Map(Get|Post|Put|Delete|Patch|Group)|\[Http(Get|Post|Put|Delete|Patch)|\[Route|new (api|route|page|form)|<form|form (post|submit)|(^|[^a-z])(get|post|put|delete|patch) /'
+TXT_INPUT='user[- ](input|supplied|provided|entered)|free[- ]text|request body|query string|form (field|data|input)|upload|comment(s)? (field|box|form)|echo(es|ed)? (back|the)|stored (and|then) (shown|rendered|displayed)'
+TXT_USERDATA='user data|personal data|(^|[^a-z])pii([^a-z]|$)|stores? (the )?(user|learner|customer|account)|per[- ](user|account) (data|records?)|profiles? (data|table|store)'
 
 REASONS=()   # "key<TAB>message"
 add_reason() {
@@ -722,6 +730,28 @@ print_verdict() {
 # ── Commands ───────────────────────────────────────────────────────────────
 
 case "$cmd" in
+
+security-detect)
+  [ -n "$id" ] || { echo "Usage: $0 security-detect <$LV_PLN-NNN>" >&2; exit 2; }
+  resolve_plan
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/lv-lane.XXXXXX")
+  wf_plan_files "$PLAN_MD" > "$tmp/files"
+  sections "$PLAN_MD" "Goal" "Steps" "Design Decisions" > "$tmp/text"
+  REASONS=()
+  match_globs auth      "auth or route policy"   "$AUTH_GLOBS" "$tmp/files"
+  match_text  auth      "auth or route policy"   "$TXT_AUTH" "$tmp/text"
+  match_globs secrets   "secrets"                "$SECRET_GLOBS" "$tmp/files"
+  match_text  secrets   "secrets"                "$TXT_SECRET" "$tmp/text"
+  match_text  endpoint  "a new endpoint or form" "$TXT_ENDPOINT" "$tmp/text"
+  match_text  input     "user input stored or echoed" "$TXT_INPUT" "$tmp/text"
+  match_globs migration "persistent user data"   "$MIGRATION_GLOBS" "$tmp/files"
+  match_text  migration "persistent user data"   "$TXT_MIGRATION" "$tmp/text"
+  match_text  userdata  "persistent user data"   "$TXT_USERDATA" "$tmp/text"
+  rm -rf "$tmp"
+  [ "${#REASONS[@]}" -gt 0 ] || exit 1
+  for r in "${REASONS[@]}"; do echo "${r#*$'\t'}"; done
+  exit 0
+  ;;
 
 --diff|diff)
   [ -n "$id" ] || { echo "Usage: $0 --diff <$LV_PLN-NNN> [--stage <name>]" >&2; exit 2; }

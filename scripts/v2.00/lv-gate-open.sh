@@ -757,6 +757,24 @@ if wf_self_answers "$gate_name"; then
     else
       decision_args=()
       [ "$gate_name" = spec-approval ] && decision_args=(--decision approve)
+      # A plan whose security detection fires is self-approved only on a
+      # review whose Security verdict is Approved; otherwise it is answered
+      # `reject` and stays in draft for the fix loop. No human gate is added
+      # (a client's LVI-077, pre-launch policy 15.17.0).
+      if [ "$gate_name" = spec-approval ] && [[ "$id" =~ ^($LV_PLN_RE)-[0-9]+$ ]]; then
+        sec_req=$("$SELF_DIR/lv-plan-lint.sh" "$id" 2>/dev/null | sed -n 's/^PLAN_LINT_SECURITY=//p')
+        if [ "$sec_req" = required ]; then
+          sec_slug=$(wf_registry_field "$id" slug)
+          sec_verdict=$(wf_section_body "$(wf_develop_root)/plans/$id-$sec_slug/plan.md" "Review" 2>/dev/null \
+            | grep -iE 'security verdict:' | tail -1 | sed -E 's/.*[Ss]ecurity verdict:[[:space:]]*\**//; s/\*//g')
+          case "$sec_verdict" in
+            Approved*) ;;
+            *) decision_args=(--decision reject)
+               recommend="security review not Approved (${sec_verdict:-no Security verdict in ## Review}) — back to draft for the fix loop"
+               wf_event security-self-answer-refused "$id" "spec-approval: $recommend" ;;
+          esac
+        fi
+      fi
       if LV_UNATTENDED=1 "$SELF_DIR/lv-gate-close.sh" "$id" "$LV_SELF_ANSWER_MARK: $recommend" \
            --only "$gate_name" --basis pre-launch ${decision_args[@]+"${decision_args[@]}"} \
            ${hold_until:+--hold-until "$hold_until"} >&2; then

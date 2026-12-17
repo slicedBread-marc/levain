@@ -6,6 +6,20 @@ commits.
 
 ## Unreleased
 
+## 16.83.0 — 2026-12-17
+
+- Plans carry a `## Security` section, and a plan that touches auth or route policy, secrets, a
+  new endpoint or form, user input stored or echoed, or persistent user data must fill it (a
+  client's LVI-077): Assets, Entry points (each saying who may call it), Trust boundaries, Abuse
+  cases (`AC<n>`, attacker, action, expected refusal) and Security events logged. Every abuse case
+  needs an automated `## Tests` row tagged `[security]`; a Manual criterion is allowed only when
+  marked `(external)`. New `lv-plan-lint.sh` checks it; detection is the new
+  `lv-lane.sh security-detect`; `/lv-spec` lints before the review and treats a fail as Critical.
+  Such a plan's spec review runs on `orchestrator.models.securityReview` with a threat-model
+  checklist and ends in a `Security verdict:`. Pre-launch, `spec-approval` is self-answered
+  `approve` only when that verdict is Approved, `reject` (back to draft) otherwise, with no human
+  gate added. Not retroactive: plans whose WF version predates 16.83.0 are exempt.
+
 ## 16.82.0 — 2026-12-17
 
 - After /lv-deploy pushes `main`, the harness confirms the deploy ran and production is healthy (a
