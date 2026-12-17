@@ -149,3 +149,22 @@ Compare against the client's 30-day baseline above:
 - median time in `accept`
 - the share of human `/lv-accept` rows that a script could have settled
 - full-suite reruns per plan on an unchanged tree
+
+## Decisions (2026-12-17)
+
+The operator settled slices 2 and 3 so they can be built without coming back. Each issue below
+carries the full decision in its Notes; this is the index.
+
+| Issue | Decided |
+|-|-|
+| LVI-061 | Saved headless scripts: `plans/PLN-NNN-<slug>/headless/c<N>.json` per criterion, last run wins; raw Playwright only as a `c<N>.mjs` sidecar with a `verb-gap:` note; `lv-headless-replay.sh` replays them, and lv-accept and fix-cycle reruns replay first |
+| LVI-062 | Level 2 inside `lv-test`, after the headless pass and before the manual gate: one subagent for all unsettled criteria, `testEscalate: {enabled, model: sonnet, maxCriteria: 8, timeoutMinutes: 20}`, opus allowed; it writes only scripts and returns `SETTLED`/`LEFT` lines |
+| LVI-063 | Optional `test_account_fresh_command` behind `lv-fresh-account.sh`; unset falls back to `test_account_note` and is never an error |
+| LVI-064 | lv-accept shows the typed reason, the saved script's last verdict and build, and the account, never the tester's prose |
+| LVI-065 | lv-spec writes `[start: <token>]` on every Chrome-Assisted criterion; missing or unknown starts fail lint for new plans, warn for older ones |
+| LVI-066 | Opt-in `regression.headlessReplay` replays PASS scripts on the release tip; report only, never blocks the gate |
+| LVI-067 | `lv-test` SKILL.md is cut to a core of about 400 lines, with `reference/` files for verbs, exits and incidents; no behaviour change |
+
+Still open: LVI-056 (whether the ERROR evidence rule ships before slice 2, and which citation
+counts). The sweep left it for the operator because it sends back plans whose existing ERROR
+notes cite no script.
