@@ -7,6 +7,9 @@ If you work with Claude, say *"read ~/levain/START.md and go through my workflow
 [`install/issues.md`](install/issues.md) collects what your projects recorded, fixes it, and
 drafts the issue or pull request, checking it for private details before anything is sent.
 
+**A security fault is never filed in public.** Report it privately, as
+[`SECURITY.md`](SECURITY.md) describes.
+
 ## Before you file
 
 Search for it first: `gh issue list -R slicedBread-marc/levain --state all --search "<script> <symptom>"`.

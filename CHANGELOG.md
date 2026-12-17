@@ -6,6 +6,12 @@ commits.
 
 ## Unreleased
 
+## 16.99.1 — 2026-12-17
+
+- A `SECURITY.md` says how to report a vulnerability in Levain privately, through GitHub's
+  private vulnerability reporting, which versions get fixes (the latest only), and what to leave
+  out of a report. `CONTRIBUTING.md` points to it (the coordinator's LVI-101).
+
 ## 16.99.0 — 2026-12-17
 
 - The public repository runs its own checks (the coordinator's LVI-090, which also settles its
