@@ -46,6 +46,11 @@ jobs:
       SHELLCHECK_VERSION: v0.12.0
       SHELLCHECK_SHA256: 28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754
     steps:
+      - name: No real claude on the runner
+        run: |
+          if command -v claude >/dev/null 2>&1; then
+            echo "a test must stub claude (PATH or LV_SWEEP_CLAUDE)"; exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install shellcheck ${{ env.SHELLCHECK_VERSION }}
         run: |

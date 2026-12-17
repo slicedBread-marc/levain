@@ -6,6 +6,11 @@ commits.
 
 ## Unreleased
 
+## 16.102.2 — 2026-12-17
+
+- The public `shellcheck` job asserts there is no real `claude` on the runner first, like every
+  other job, so `tests/workflows.sh` holds for it.
+
 ## 16.102.1 — 2026-12-17
 
 - `tests/client-reports.sh` gives the same result on every run, on Linux too, and gates the public
