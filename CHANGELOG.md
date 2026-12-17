@@ -6,6 +6,25 @@ commits.
 
 ## Unreleased
 
+## 16.70.0 — 2026-12-17
+
+- Headless checks are saved. The new `lv-headless-run.sh <PLN> <N> [--account <id>] <eval|session|screenshot|mjs> <args…>`
+  runs the tool with its arguments unchanged and writes `plans/PLN-NNN-<slug>/headless/c<N>.json`
+  (criterion, text, runner, exact arguments, account, build, verdict, verdict line), last run wins;
+  `--judge PASS|FAIL` records a screenshot's verdict. Raw Playwright runs only as `mjs` with
+  `--verb-gap "<what was missing>"`, saved beside it as `c<N>.mjs`. The new
+  `lv-headless-replay.sh <PLN> [N…]` replays saved checks against `$FEATURE_PORT` and updates them.
+  `lv-test` and `/lv-accept` run every check through it, commit `headless/` with
+  `test-progress.md`, and replay first on a rerun, writing new checks only where nothing is saved or
+  the replay still errors. A client's `/lv-accept` rewrote from scratch three checks `lv-test` had
+  attempted two days earlier (a client's LVI-061).
+- **The ERROR evidence rule is enforced** (a client's LVI-087, step 2). An `ERROR` row stamped
+  `levain: 16.70.0` or later needs a cited `headless/c<N>.json` whose verdict is `ERROR` on the build
+  under test, or a `needs: oauth|device|extension|profile` or `eyes:` tag. Without one the gate
+  names the row, `PROGRESS_INCOMPLETE='true'`, and `testing → accept` is refused. Naming an
+  `lv-headless-*.sh` no longer counts, and `untried()`'s phrase list (`no verb`, `not run`, …) is
+  removed. Unstamped and older rows are grandfathered: reported in `EVIDENCE_NOTE` only.
+
 ## 16.69.0 — 2026-12-17
 
 - Fresh accounts per criterion. The new optional `test_account_fresh_command` in `levain.yml` is

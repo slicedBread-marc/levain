@@ -51,9 +51,12 @@
 #     headless ERROR, a disagreement with a prior reading, an ambiguous
 #     headless reading, `needs: oauth|device|extension|profile`, or
 #     `needs: data — <what is missing>` (LVI-047)
-#   CHROME_EXCUSED — how many carry some other note instead of a run, an
-#     "ERROR" that itself says not run / not scripted included (LVI-053). They
-#     count in CHROME_UNRECORDED too: a note is not a result (LVI-030)
+#   CHROME_EXCUSED — how many carry some other note instead of a run, and
+#     every ERROR row stamped `levain:` EVIDENCE_ENFORCED_FROM or later that
+#     cites no evidence (a client's LVI-087: a saved headless/c<N>.json with
+#     verdict ERROR on this build, or a needs: oauth|device|extension|profile
+#     or eyes: tag). They count in CHROME_UNRECORDED too: a note is not a
+#     result (LVI-030)
 #   CHROME_ERRORED — how many of CHROME_UNTESTED have only a headless ERROR
 #     as their reason. They gate even while pre-launch: an ERROR is no result,
 #     so it is never moved to the end-state review as if tested (LVI-043).
@@ -84,11 +87,11 @@
 #     criteria count as needs-human
 #   HANDOFF_LIST='Chrome-Assisted N=<category>; ...' — the same, per criterion
 #   EVIDENCE_MISSING='#N; #M' — ERROR rows (by test-progress.md's # column)
-#     that cite no evidence: no headless/c<N>.json, no lv-headless-*.sh with
-#     the ERROR line it printed, no needs: oauth|device|extension|profile, no
-#     eyes: tag. Each is logged once per build as an `evidence-missing` event
+#     written before EVIDENCE_ENFORCED_FROM (or unstamped) that cite no
+#     evidence. They are grandfathered: each is logged once per build as an
+#     `evidence-missing` event, and nothing else happens
 #   EVIDENCE_NOTE — one report-only line saying so; it never changes GATE
-#     (a client's LVI-087, step 1)
+#     (a client's LVI-087)
 #   LANE='express|normal|none' — lv-lane.sh's verdict. Under `express`, open
 #     `#### Manual` eyes criteria do not gate: /lv-test moves them to the plan's
 #     post-ship checklist with `lv-lane.sh answer <PLN> manual-test` (LVI-025).
@@ -355,7 +358,12 @@ eval "$("$(dirname "$0")/lv-manual-lint.sh" "$plan_id" --counts ${resolved_args[
 # recorded both as a headless ERROR, and this returned GATE=false, CHROME_OPEN=0
 # — the plan would have completed on criteria that never ran on any build
 # (a client's LVI-006, LVI-007). CHROME_TICKED counts those ticks.
+# The release that enforces the ERROR evidence rule (a client's LVI-087 step 2,
+# shipped with LVI-061's saved scripts). Rows stamped `levain:` this or later
+# are held to it; older and unstamped rows are reported only.
+EVIDENCE_ENFORCED_FROM="16.70.0"
 chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried="$resolved_file" \
+    -v hdir="$ROOT/plans/$plan_name/headless" -v enf="$EVIDENCE_ENFORCED_FROM" \
     -v planmd="$ROOT/plans/$plan_name/plan.md" -v dcre="$LV_DC_RE" \
     -v cosmetic_skip="$(wf_prelaunch_cosmetic_skipped && echo 1 || echo 0)" '
   function norm(s,   t) {
@@ -368,21 +376,20 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
     return t
   }
   function trim(x) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", x); return x }
-  # An ERROR the tester wrote, not one a script printed: the note itself says
-  # nothing ran. LVI-053 from a client: "ERROR — not run this session: dev
-  # answer bar not scripted here, left for accept:manual" on three criteria and
-  # "no verb to block /api/home; not run" on a fourth read as four headless
-  # errors, and the operator walked all four by hand.
-  function untried(l) {
-    return l ~ /not (been )?(run|scripted|attempted|tried)([^a-z]|$)|no verb|left (for|to) (accept|\/lv-accept|a human|the human|the operator)/
-  }
+  # An ERROR the tester wrote, not one a script printed. LVI-053 from a client
+  # ("ERROR — not run this session", "no verb to block /api/home; not run")
+  # was caught by a phrase list here, and the phrases leaked: "no
+  # history-back verb" and "not reached headlessly" passed as real ERRORs and a
+  # plan sat 37h for work a script did in 2 minutes (LVI-056). The phrase list
+  # is gone; an ERROR row is judged on its evidence instead (evidenced(),
+  # enforced on rows stamped levain: >= the version in ENF).
   # What counts as "a recorded reason it could not run": the ERROR line a
   # headless script printed, a headless reading that disagrees with a prior
   # one, or one of the four things Playwright cannot be (lv-test step 3c).
   # Anything else is the tester explaining why it did not try.
   function reasoned(n,   l) {
     l = tolower(n)
-    if (n ~ /ERROR/ && !untried(l)) return 1
+    if (n ~ /ERROR/) return 1
     if (l ~ /headless:? *(pass|fail)/ && l ~ /prior/) return 1
     # Named outright: a client wrote "Disagreement: a FAIL was recorded on
     # <sha> ..." and the gate sent it back as never run (LVI-031).
@@ -423,17 +430,38 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
     if (l ~ /install|no network|could not start|app (is )?down|connection refused|econnrefused|sign-in failed|429/) return "setup-failed"
     return "unreached-state"
   }
-  # Evidence behind an ERROR row (a client LVI-087, step 1, report only): a
-  # saved script cited as headless/c<N>.json, an lv-headless-*.sh named with
-  # the ERROR line it printed, or a needs: oauth|device|extension|profile or
-  # eyes: tag. A row with none of them is reported, never sent back, yet.
+  # Evidence behind an ERROR row (a client LVI-087): a cited
+  # headless/c<N>.json that exists, whose verdict is ERROR and whose build is
+  # the build under test (lv-headless-run.sh writes it), or a needs:
+  # oauth|device|extension|profile or eyes: tag. Naming an lv-headless-*.sh
+  # no longer counts: anyone can type a script name.
   function evidenced(n,   l) {
     l = tolower(n)
-    if (l ~ /headless\/c[0-9]+\.(json|mjs)/) return 1
-    if (l ~ /lv-headless-[a-z]+(\.sh)?/ && n ~ /ERROR[^A-Za-z]*[A-Za-z]/) return 1
+    if (savederror(n)) return 1
     if (l ~ /needs: *(oauth|device|extension|profile)/) return 1
     if (l ~ /eyes:/) return 1
     return 0
+  }
+  function savederror(n,   f, line, v, b) {
+    if (!match(n, /headless\/c[0-9]+\.json/)) return 0
+    f = hdir "/" substr(n, RSTART + 9, RLENGTH - 9)
+    v = ""; b = ""
+    while ((getline line < f) > 0) {
+      if (line ~ /^[[:space:]]*"verdict":/) { v = line; sub(/^[^:]*:[[:space:]]*"/, "", v); sub(/".*$/, "", v) }
+      if (line ~ /^[[:space:]]*"build":/)   { b = line; sub(/^[^:]*:[[:space:]]*"/, "", b); sub(/".*$/, "", b) }
+    }
+    close(f)
+    return v == "ERROR" && b != "" && current(b)
+  }
+  # The harness version a row was written under (`levain: X.Y.Z` in Notes).
+  # Only rows stamped with ENF or later are held to the evidence rule; an
+  # older or unstamped row was written before it existed and is warned only.
+  function enforced(n,   v, a, b, i) {
+    if (!match(n, /levain: *[0-9]+\.[0-9]+\.[0-9]+/)) return 0
+    v = substr(n, RSTART, RLENGTH); sub(/levain: */, "", v)
+    split(v, a, "."); split(enf, b, ".")
+    for (i = 1; i <= 3; i++) { if (a[i] + 0 > b[i] + 0) return 1; if (a[i] + 0 < b[i] + 0) return 0 }
+    return 1
   }
   # The Build cell names the build in hand: any hex run of 7+ characters that
   # is a prefix of it, the same rule as wf_test_progress_passes_of.
@@ -529,6 +557,8 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
     k = lookup(norm(text))
     if (k != "" && settled(k)) print "S\t" label text
     else if (k != "" && cosskip(text, NOTE[k])) print "R\t" label text
+    else if (k != "" && reasoned(NOTE[k]) && NOTE[k] ~ /ERROR/ && !evidenced(NOTE[k]) && enforced(NOTE[k]))
+      print "N\t" label text
     else if (k != "" && reasoned(NOTE[k])) {
       print (erroronly(NOTE[k]) ? "X" : "R") "\t" label text
       print "T\t" ci "\t" category(NOTE[k])
@@ -538,13 +568,15 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
     else print "U\t" label text
   }
 ' <(wf_live_criteria "$ROOT/plans/$plan_name/plan.md" 2>/dev/null) 2>/dev/null || true)
-chrome_open=$(printf '%s\n' "$chrome_out" | grep -c '^[SREUX]	' || true)
+chrome_open=$(printf '%s\n' "$chrome_out" | grep -c '^[SREUXN]	' || true)
 chrome_untested=$(printf '%s\n' "$chrome_out" | grep -c '^[RX]	' || true)
 chrome_errored=$(printf '%s\n' "$chrome_out" | grep -c '^X	' || true)
 chrome_errors=$(printf '%s\n' "$chrome_out" | sed -n 's/^X	//p' | cut -c1-80 | paste -sd';' - | sed 's/;/; /g')
-chrome_excused=$(printf '%s\n' "$chrome_out" | grep -c '^E	' || true)
-chrome_unrecorded=$(printf '%s\n' "$chrome_out" | grep -c '^[UE]	' || true)
-chrome_missing=$(printf '%s\n' "$chrome_out" | sed -n 's/^[UE]	//p' | cut -c1-80 | paste -sd';' - | sed 's/;/; /g')
+chrome_excused=$(printf '%s\n' "$chrome_out" | grep -c '^[EN]	' || true)
+chrome_unrecorded=$(printf '%s\n' "$chrome_out" | grep -c '^[UEN]	' || true)
+chrome_missing=$(printf '%s\n' "$chrome_out" | sed -n 's/^[UEN]	//p' | cut -c1-80 | paste -sd';' - | sed 's/;/; /g')
+chrome_noevidence_n=$(printf '%s\n' "$chrome_out" | grep -c '^N	' || true)
+chrome_noevidence=$(printf '%s\n' "$chrome_out" | sed -n 's/^N	//p' | cut -c1-80 | paste -sd';' - | sed 's/;/; /g')
 chrome_blank=$(printf '%s\n' "$chrome_out" | sed -n 's/^U	//p' | cut -c1-80 | paste -sd';' - | sed 's/;/; /g')
 chrome_excuses=$(printf '%s\n' "$chrome_out" | sed -n 's/^E	//p' | cut -c1-80 | paste -sd';' - | sed 's/;/; /g')
 chrome_reasoned=$(printf '%s\n' "$chrome_out" | sed -n 's/^[RX]	//p' | cut -c1-80 | paste -sd';' - | sed 's/;/; /g')
@@ -560,7 +592,7 @@ handoff_list=$(printf '%s\n' "$chrome_out" | awk -F'\t' '$1 == "T" { printf "%sC
 evidence_missing=$(printf '%s\n' "$chrome_out" | awk -F'\t' '$1 == "V" { printf "%s#%s", sep, $2; sep = "; " }')
 evidence_note=""
 if [ -n "$evidence_missing" ]; then
-  evidence_note="report only (LVI-087): ERROR rows cite no evidence — $evidence_missing; cite headless/c<N>.json, the lv-headless-*.sh ERROR line, or a needs:/eyes: tag"
+  evidence_note="report only (LVI-087): ERROR rows written before $EVIDENCE_ENFORCED_FROM cite no evidence — $evidence_missing; cite headless/c<N>.json or a needs:/eyes: tag"
   ev_log="$(wf_orch_dir 2>/dev/null)/events.log"
   for ev_n in $(printf '%s' "$evidence_missing" | tr -d '#;'); do
     ev_msg="#$ev_n build ${build_sha:0:7}"
@@ -670,13 +702,20 @@ fi
 # Manual counts decided. An unrecorded one is the tester's own unfinished work
 # (lv-test goes back and runs it before asking); one with a recorded reason is
 # genuinely the human's. Either way the gate question has to say so (LVI-040).
-if [ "$chrome_excused" -gt 0 ]; then
+if [ "$chrome_noevidence_n" -gt 0 ]; then
+  # A client's LVI-087 step 2: an ERROR row stamped with the enforcing
+  # version needs its saved script or a needs:/eyes: tag. Without either, it
+  # is a criterion nobody showed was tried, and the plan stays in testing.
+  gate=true
+  reason="$chrome_noevidence_n Chrome-Assisted ERROR rows lack evidence — cite headless/c<N>.json (lv-headless-run.sh, verdict ERROR on this build) or a needs: oauth|device|extension|profile / eyes: tag: $chrome_noevidence; $reason"
+fi
+if [ "$((chrome_excused - chrome_noevidence_n))" -gt 0 ]; then
   # LVI-030: an unattended tester wrote "needs browser mode (iframe requires
   # user interaction)" against all 6 criteria of a plan without running one,
   # the gate took the notes as reasons, and an attended re-run passed all 6
   # headlessly in under a minute. A note is not a run.
   gate=true
-  reason="$chrome_excused Chrome-Assisted criteria carry a note but no headless result (no ERROR, no disagreement, no ambiguous headless reading, no needs: oauth|device|extension|profile that a headless verb cannot cover, no needs: data) — run them: $chrome_excuses; $reason"
+  reason="$((chrome_excused - chrome_noevidence_n)) Chrome-Assisted criteria carry a note but no headless result (no ERROR, no disagreement, no ambiguous headless reading, no needs: oauth|device|extension|profile that a headless verb cannot cover, no needs: data) — run them: $chrome_excuses; $reason"
 fi
 if [ "$chrome_unrecorded" -gt "$chrome_excused" ]; then
   gate=true

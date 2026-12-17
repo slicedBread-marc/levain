@@ -558,6 +558,64 @@ PY
     "$(run lv-headless-session.sh '{"contexts":[{"name":"a"}],"expr":{"context":"z","js":"true"}}')"
 fi
 
+# ═════════════════════════════════════════════════════════════════════════════
+echo
+echo "3. Saved checks: lv-headless-run.sh and lv-headless-replay.sh (a client's LVI-061)"
+# A copy of the scripts whose eval runner is a stub that reports its arguments,
+# so saving and replaying are tested without a browser.
+SAVE_SD="$TEST_DIR/save-scripts"; cp -R "$SD" "$SAVE_SD"
+cat > "$SAVE_SD/lv-headless-eval.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "$1" >> "${STUB_LOG:?}"
+case "$2" in true) echo "PASS true"; exit 0 ;; false) echo "FAIL false"; exit 1 ;; *) echo "ERROR selector #nope never appeared"; exit 2 ;; esac
+STUB
+export STUB_LOG="$TEST_DIR/stub.log"; : > "$STUB_LOG"
+P="$TEST_DIR/proj"; mkdir -p "$P/plans/PLN-001-demo" "$P/.claude"
+( cd "$P" && git init -qb develop && git config user.email t@t && git config user.name t
+  echo "16.70.0" > .claude/workflow-version
+  printf '# Plan Registry\n\n| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |\n|-|-|-|-|-|-|-|-|-|\n| PLN-001 | demo | testing | — | — | 2026-12-17 | 16.70.0 | — | — |\n' > plans/REGISTRY.md
+  printf '## Verification Checklist\n\n### Human Test Criteria\n\n#### Chrome-Assisted\n- [ ] /round — the answer survives Back\n- [ ] /round — the draft survives a reload\n' > plans/PLN-001-demo/plan.md
+  git add -A && git commit -qm init )
+H="$P/plans/PLN-001-demo/headless"
+out=$(cd "$P" && "$SAVE_SD/lv-headless-run.sh" PLN-001 1 --account t-c1@x eval "http://localhost:5001/round" true '[]' 2>/dev/null); rc=$?
+assert_eq "run: the runner's exit and line come through" "0|PASS true" "$rc|$out"
+assert_eq "and the check is saved as headless/c1.json" "true" "$([ -f "$H/c1.json" ] && echo true || echo false)"
+has "with the criterion text from --live" "$(cat "$H/c1.json")" '"text": "/round — the answer survives Back"'
+has "the exact arguments" "$(cat "$H/c1.json")" '"args": \["http://localhost:5001/round", "true", "\[\]"\]'
+has "the account, build and verdict" "$(cat "$H/c1.json")" '"account": "t-c1@x"'
+has "the build it ran on" "$(cat "$H/c1.json")" "\"build\": \"$(git -C "$P" rev-parse HEAD)\""
+has "the verdict" "$(cat "$H/c1.json")" '"verdict": "PASS"'
+(cd "$P" && "$SAVE_SD/lv-headless-run.sh" PLN-001 2 eval "http://localhost:5001/round" nope '[]' >/dev/null 2>&1); rc=$?
+assert_eq "an ERROR keeps exit 2" "2" "$rc"
+has "and is saved as ERROR with its line" "$(cat "$H/c2.json")" '"output": "ERROR selector #nope never appeared"'
+(cd "$P" && "$SAVE_SD/lv-headless-run.sh" PLN-001 2 eval "http://localhost:5001/round" false '[]' >/dev/null 2>&1)
+has "last run wins, one file per criterion" "$(cat "$H/c2.json")" '"verdict": "FAIL"'
+(cd "$P" && "$SAVE_SD/lv-headless-run.sh" PLN-001 2 --judge PASS >/dev/null 2>&1); rc=$?
+assert_eq "--judge is refused on a runner whose exit is its verdict" "64" "$rc"
+: > "$STUB_LOG"
+out=$(cd "$P" && FEATURE_PORT=6123 "$SAVE_SD/lv-headless-replay.sh" PLN-001 2>/dev/null); rc=$?
+assert_eq "replay: any FAIL exits 1" "1" "$rc"
+has "it prints one REPLAY line per criterion" "$out" '^REPLAY c1 PASS true'
+has "…with the saved check's verdict line" "$out" '^REPLAY c2 FAIL false'
+assert_eq "and points the saved URLs at FEATURE_PORT" "http://localhost:6123/round" "$(head -1 "$STUB_LOG")"
+(cd "$P" && "$SAVE_SD/lv-headless-replay.sh" PLN-001 >/dev/null 2>&1); rc=$?
+assert_eq "replay with no FEATURE_PORT is usage" "64" "$rc"
+out=$(cd "$P" && FEATURE_PORT=1 "$SAVE_SD/lv-headless-replay.sh" PLN-001 9 2>/dev/null); rc=$?
+assert_eq "a criterion with nothing saved is an ERROR line, exit 2" "2|REPLAY c9 ERROR no saved check" "$rc|$(printf '%s' "$out" | cut -c1-30)"
+printf 'console.log("PASS raw"); process.exit(0);\n' > "$TEST_DIR/gap.mjs"
+(cd "$P" && "$SAVE_SD/lv-headless-run.sh" PLN-001 1 mjs "$TEST_DIR/gap.mjs" >/dev/null 2>&1); rc=$?
+assert_eq "raw Playwright without --verb-gap is refused" "64" "$rc"
+if [ -n "${LV_HEADLESS_CACHE:-}" ] && [ -f "$LV_HEADLESS_CACHE/.installed" ] && command -v node >/dev/null 2>&1 && [ -d "$LV_HEADLESS_CACHE/node_modules" ]; then
+  out=$(cd "$P" && "$SAVE_SD/lv-headless-run.sh" PLN-001 1 --verb-gap "no verb reads the history length" mjs "$TEST_DIR/gap.mjs" 2>/dev/null); rc=$?
+  assert_eq "raw Playwright runs from the browser cache" "0|PASS raw" "$rc|$out"
+  assert_eq "and is saved beside the JSON as c1.mjs" "true" "$([ -f "$H/c1.mjs" ] && echo true || echo false)"
+  has "the JSON names runner mjs and the gap" "$(cat "$H/c1.json")" '"verbGap": "no verb reads the history length"'
+  out=$(cd "$P" && FEATURE_PORT=6123 "$SAVE_SD/lv-headless-replay.sh" PLN-001 1 2>/dev/null); rc=$?
+  assert_eq "replay runs the saved sidecar" "0" "$rc"
+else
+  echo "  - mjs run skipped: no cached headless browser"
+fi
+
 echo
 echo "================"
 echo "Passed: $PASS   Failed: $FAIL"

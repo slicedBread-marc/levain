@@ -440,9 +440,36 @@ for note in \
   "ERROR — signed-out flow and dev answer bar not scripted here" \
   "ERROR — needs restart with Canvas__Enabled=false, which is not the configured start command; left for accept:manual"; do
   awk -v n="$note" '/needs: device — the camera prompt on a real phone/ { sub(/needs: device — the camera prompt on a real phone/, n) } { print }' "$TEST_DIR/tp053" > plans/PLN-007-ui/test-progress.md
+  # LVI-087 step 2: the phrase list is gone. An unstamped row predates the
+  # evidence rule and is warned only ...
   eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
-  assert_eq "not a run: $(printf '%s' "$note" | cut -c1-60)" "1 0 0 true" "$CHROME_EXCUSED $CHROME_UNTESTED $CHROME_ERRORED $PROGRESS_INCOMPLETE"
+  assert_eq "unstamped, warned only: $(printf '%s' "$note" | cut -c1-50)" "0 1 false #6" "$CHROME_EXCUSED $CHROME_UNTESTED $PROGRESS_INCOMPLETE $EVIDENCE_MISSING"
+  # ... and the same row stamped with the enforcing version is refused.
+  awk -v n="$note · levain: 16.70.0" '/needs: device — the camera prompt on a real phone/ { sub(/needs: device — the camera prompt on a real phone/, n) } { print }' "$TEST_DIR/tp053" > plans/PLN-007-ui/test-progress.md
+  eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+  assert_eq "stamped, refused: $(printf '%s' "$note" | cut -c1-50)" "1 0 0 true" "$CHROME_EXCUSED $CHROME_UNTESTED $CHROME_ERRORED $PROGRESS_INCOMPLETE"
 done
+assert_contains "the gate names the row that lacks evidence" "ERROR rows lack evidence" "$GATE_REASON"
+# Evidence that holds: a saved check with verdict ERROR on this build.
+ui_full=$(git -C feature-branches/PLN-007-ui rev-parse HEAD)
+mkdir -p plans/PLN-007-ui/headless
+printf '{\n  "criterion": 6,\n  "runner": "eval",\n  "build": "%s",\n  "verdict": "ERROR",\n  "output": "ERROR x"\n}\n' "$ui_full" > plans/PLN-007-ui/headless/c6.json
+sed 's/needs: device — the camera prompt on a real phone/reason: unreached-state — headless\/c6.json: ERROR x · levain: 16.70.0/' "$TEST_DIR/tp053" > plans/PLN-007-ui/test-progress.md
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_eq "stamped, citing a saved ERROR on this build: a reason" "0 1 false" "$CHROME_EXCUSED $CHROME_UNTESTED $PROGRESS_INCOMPLETE"
+printf '{\n  "criterion": 6,\n  "build": "%s",\n  "verdict": "ERROR"\n}\n' "0000000000000000000000000000000000000000" > plans/PLN-007-ui/headless/c6.json
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_eq "a saved ERROR from another build is no evidence" "1 true" "$CHROME_EXCUSED $PROGRESS_INCOMPLETE"
+printf '{\n  "criterion": 6,\n  "build": "%s",\n  "verdict": "PASS"\n}\n' "$ui_full" > plans/PLN-007-ui/headless/c6.json
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_eq "nor is a saved PASS behind an ERROR row" "1 true" "$CHROME_EXCUSED $PROGRESS_INCOMPLETE"
+rm -rf plans/PLN-007-ui/headless
+sed 's/needs: device — the camera prompt on a real phone/lv-headless-eval.sh: ERROR waitForSelector #x timed out · levain: 16.70.0/' "$TEST_DIR/tp053" > plans/PLN-007-ui/test-progress.md
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_eq "naming an lv-headless-*.sh no longer counts" "1 true" "$CHROME_EXCUSED $PROGRESS_INCOMPLETE"
+sed 's/needs: device — the camera prompt on a real phone/reason: needs-human — eyes: tile motion; ERROR on capture · levain: 16.70.0/' "$TEST_DIR/tp053" > plans/PLN-007-ui/test-progress.md
+eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
+assert_eq "an eyes: tag is evidence" "0 false" "$CHROME_EXCUSED $PROGRESS_INCOMPLETE"
 sed 's/needs: device — the camera prompt on a real phone/ERROR page.click: Timeout 5000ms exceeded./' "$TEST_DIR/tp053" > plans/PLN-007-ui/test-progress.md
 eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
 assert_eq "an ERROR a script printed is still a reason" "0 1 1" "$CHROME_EXCUSED $CHROME_UNTESTED $CHROME_ERRORED"
@@ -493,8 +520,6 @@ eval "$("$SCRIPT_DIR/lv-manual-gate.sh" PLN-007)"
 assert_eq "logged once per build, however often the gate is asked" "1" \
   "$(awk -F'\t' '$2 == "evidence-missing" && $3 == "PLN-007"' .claude/orchestrator/events.log | grep -c .)"
 for note in \
-  "reason: unreached-state — headless/c6.json: ERROR waitForSelector #photo-2 timed out" \
-  "lv-headless-eval.sh: ERROR waitForSelector #photo-2 timed out" \
   "reason: needs-human — needs: device — the camera prompt on a real phone; ERROR on the capture" \
   "reason: needs-human — eyes: the tile animation; headless ERROR on the capture"; do
   awk -v n="$note" '/headless: ERROR waitForSelector #photo-2 timed out/ { sub(/headless: ERROR waitForSelector #photo-2 timed out/, n) } { print }' "$TEST_DIR/tp058" > plans/PLN-007-ui/test-progress.md
