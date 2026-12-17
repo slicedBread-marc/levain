@@ -6,6 +6,22 @@ commits.
 
 ## Unreleased
 
+## 16.91.0 — 2026-12-17
+
+- Pages a plan changes are checked for accessibility, with no human (a client's LVI-084). New
+  `lv-headless-a11y.sh <url> [actions-json] [width] [height]` loads a page and runs actions as
+  `lv-headless-eval.sh` does, then axe-core with the WCAG 2.1 A and AA rules, printing
+  `[{rule, impact, target, count}]`; axe-core is pinned (4.14.1) and provisioned by
+  `lv-headless-common.sh` once per machine, in its own directory beside Playwright. New
+  `lv-a11y-check.sh`: `/lv-test` (new step 3d) runs it once on every distinct path its criteria
+  visited, at every `accessibility.viewports` size, against the tracked
+  `.levain/a11y-baseline.json` (path + rule + target). A violation at or above
+  `accessibility.failOn` (default serious) and not in the baseline becomes an unchecked
+  `**A11y**: <path> <rule> (<impact>) <target> ← PLAN-SCOPED` finding and the plan goes back to
+  active; below it, one report-only line. The first run on a project writes the baseline (report
+  only); `/lv-deploy` refreshes it against production after a green deploy (`--refresh`, committed
+  on develop). `accessibility.enabled: false` turns it off. No manual criterion, no gate.
+
 ## 16.90.0 — 2026-12-17
 
 - New production errors after a deploy are noticed by the pipeline (a client's LVI-083). New

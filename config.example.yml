@@ -258,6 +258,19 @@ post_deploy_smoke: ""
 # deploy-health gate at 20 occurrences. The daily tick (security.scanHour) reads 24 hours.
 # Empty: `post-deploy logs: not configured`.
 post_deploy_logs_command: ""
+
+# Accessibility (a client's LVI-084). /lv-test runs lv-a11y-check.sh once on every distinct path
+# its headless criteria visited: axe-core (pinned, provisioned like Playwright), WCAG 2.1 A + AA,
+# compared with the tracked .levain/a11y-baseline.json (path + rule + target). A new violation at or
+# above failOn sends the plan back to active as an `**A11y**: … ← PLAN-SCOPED` finding; below it,
+# one report-only line. The first run writes the baseline (report only); /lv-deploy refreshes it
+# against production_url after a green deploy. No manual criterion, no gate.
+# accessibility:
+#   enabled: true          # default true
+#   failOn: serious        # critical | serious | moderate | minor
+#   viewports:             # default 390x844, the headless default
+#     - 390x844
+#     - 1024x768
 #   deploy:
 #     workflow: "deploy.yml"
 

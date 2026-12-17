@@ -568,6 +568,10 @@ Before starting, confirm E2E passed on release:
       listing every plan's Rollback section, and logged the event. **Do not roll back, revert or
       re-push.** The push stands; a human decides at `/lv-attend`. Report the red lines and the
       gate. That gate is never self-answered, pre-launch included.
+    - `POSTDEPLOY=green` and `.levain/a11y-baseline.json` exists — refresh the accessibility
+      baseline against production (a client's LVI-084); it commits on develop:
+      `scripts/lv-exec.sh lv-a11y-check.sh --refresh "<production_url>"`. Quote its line. Skip it
+      when `production_url` is unset.
     - `POSTDEPLOY_LOGS=…` — not red, it started a detached 10-minute watch of the production logs
       (LVI-083): each new error signature files its own bug (agent:post-deploy) and 20 occurrences
       open the `deploy-health` gate. Quote the line; `not configured` goes in the report as

@@ -30,6 +30,9 @@
 # same contract both callers use for their own exit-2 case) and returns 2 —
 # the caller must check the return and exit, not just call this and continue.
 #
+# wf_headless_ensure_axe(): axe-core at a pinned version, for
+# lv-headless-a11y.sh (a client's LVI-084). Sets AXE_JS.
+#
 # wf_headless_check_args <actions-json> <width> <height> <extra-count> [<output-path>]:
 #   Refuses the shapes an unquoted or misplaced actions-json produces, before
 #   anything touches the disk: actions that are not one JSON array, a width or
@@ -64,6 +67,26 @@ wf_headless_check_args() {
       *.png|*.jpg|*.jpeg) ;;
       *) echo "ERROR output path must end in .png, .jpg or .jpeg, got: ${out:0:60}"; return 2 ;;
     esac
+  fi
+  return 0
+}
+
+# wf_headless_ensure_axe — axe-core for lv-headless-a11y.sh (a client's
+# LVI-084), provisioned like Playwright: once per machine, at a pinned
+# version, in its own directory under the cache ($CACHE_DIR/axe-<version>) so
+# installing it never disturbs the Playwright install beside it. Call after
+# wf_headless_ensure_ready. Sets AXE_JS. "ERROR <reason>" and 2 on failure.
+LV_AXE_VERSION="4.14.1"
+wf_headless_ensure_axe() {
+  local dir="$CACHE_DIR/axe-$LV_AXE_VERSION"
+  AXE_JS="$dir/node_modules/axe-core/axe.min.js"
+  [ -f "$AXE_JS" ] && return 0
+  mkdir -p "$dir"
+  echo "Installing axe-core $LV_AXE_VERSION (first use on this machine, cached at $dir)..." >&2
+  if ! npm install --prefix "$dir" "axe-core@$LV_AXE_VERSION" --no-save --no-audit --no-fund --loglevel=error > "$dir/.install.log" 2>&1 \
+     || [ ! -f "$AXE_JS" ]; then
+    echo "ERROR npm install axe-core@$LV_AXE_VERSION failed - $(tail -3 "$dir/.install.log" 2>/dev/null | tr '\n' ' ')"
+    return 2
   fi
   return 0
 }
