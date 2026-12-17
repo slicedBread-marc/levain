@@ -135,7 +135,7 @@ says "t on the rows level's release row starts the release skill" "$ATTEND_LOG" 
 seed; back_to_board=false
 printf '\nt ' > "$FIX/keys"
 drill_browse 0 "gates" "row gates" < "$FIX/keys" > "$FIX/unwind.txt" 2>&1
-if sed -n '/return to the board/,$p' "$FIX/unwind.txt" | tail -n +2 | grep -q "›"; then
+if sed -n '/return to the board/,$p' "$FIX/unwind.txt" | tail -n +2 | grep "›" >/dev/null; then
   bad "after the session no drill level is repainted"
 else ok "after the session no drill level is repainted"; fi
 if $back_to_board; then ok "and the board is told to come back fresh"
@@ -147,7 +147,7 @@ seed; back_to_board=false
 printf '9 ' > "$FIX/keys"
 project_menu 0 < "$FIX/keys" > "$FIX/pm.txt" 2>&1
 says "the project menu's 9 starts /lv-release" "$ATTEND_LOG" "/wf-release"
-if sed -n '/return to the board/,$p' "$FIX/pm.txt" | grep -q "b) back"; then
+if sed -n '/return to the board/,$p' "$FIX/pm.txt" | grep "b) back" >/dev/null; then
   bad "after the session the project menu is not repainted"
 else ok "after the session the project menu is not repainted"; fi
 

@@ -154,7 +154,7 @@ out=$(
   LV_LOCK_TIMEOUT=2 LV_LOCK_TTL=9999 wf_lock_acquire busy 2>&1
   echo "rc=$?"
 )
-assert_eq "live lock blocks and times out" "true" "$(echo "$out" | grep -q 'rc=1' && echo true || echo false)"
+assert_eq "live lock blocks and times out" "true" "$(echo "$out" | grep 'rc=1' >/dev/null && echo true || echo false)"
 rm -rf "$lockroot/busy"
 
 # Re-entrancy: a child that acquires the same lock must not deadlock.
@@ -341,9 +341,9 @@ assert_ok "a code commit naming the bug IS prior work" \
   "$SCRIPT_DIR/lv-prior-work.sh" PLN-019
 prior_out=$("$SCRIPT_DIR/lv-prior-work.sh" PLN-019 2>&1 || true)
 assert_eq "it names the commit subject" "true" \
-  "$(printf '%s' "$prior_out" | grep -q 'copy button writes the minted token' && echo true || echo false)"
+  "$(printf '%s' "$prior_out" | grep 'copy button writes the minted token' >/dev/null && echo true || echo false)"
 assert_eq "it says a human decides" "true" \
-  "$(printf '%s' "$prior_out" | grep -q 'A human decides' && echo true || echo false)"
+  "$(printf '%s' "$prior_out" | grep 'A human decides' >/dev/null && echo true || echo false)"
 
 git branch -D develop >/dev/null 2>&1 || true
 
@@ -484,7 +484,7 @@ assert_eq "--resolves all clears what is left" "clean" \
   "$("$SCRIPT_DIR/lv-findings-route.sh" plans/PLN-038-settled)"
 "$SCRIPT_DIR/lv-gate-open.sh" PLN-038 needs-input "again?" >/dev/null 2>&1
 assert_eq "a close with no --resolves warns about what it leaves unchecked" "false" \
-  "$("$SCRIPT_DIR/lv-gate-close.sh" PLN-038 "noted" 2>&1 >/dev/null | grep -q 'unchecked finding' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-gate-close.sh" PLN-038 "noted" 2>&1 >/dev/null | grep 'unchecked finding' >/dev/null && echo true || echo false)"
 # A client's LVI-040: the warning's own advice re-runs with --resolves after
 # the gate is closed, and that printed "no open gate" and ticked nothing.
 printf -- '- [ ] **Behavior**: a late one\n' >> "plans/PLN-038-settled/findings.md"
@@ -509,7 +509,7 @@ git add -A >/dev/null 2>&1; git commit -qm "seed PLN-039" >/dev/null 2>&1
 assert_eq "a rejected consistency-migration moves ready -> draft" "draft" \
   "$(source "$SCRIPT_DIR/lv-orch-lib.sh"; wf_state_of PLN-039)"
 assert_eq "…so the builder's worklist no longer offers it" "false" \
-  "$("$SCRIPT_DIR/lv-list-implementable.sh" 2>/dev/null | grep -q 'PLN-039' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-list-implementable.sh" 2>/dev/null | grep 'PLN-039' >/dev/null && echo true || echo false)"
 registry_add_row PLN-040 approved ready
 git add -A >/dev/null 2>&1; git commit -qm "seed PLN-040" >/dev/null 2>&1
 "$SCRIPT_DIR/lv-gate-open.sh" PLN-040 consistency-migration "migrate?" >/dev/null 2>&1
@@ -594,7 +594,7 @@ assert_eq "a close with no --decision authorizes nothing" "1" \
 assert_eq "and says so on stderr when it happens" "true" \
   "$("$SCRIPT_DIR/lv-gate-open.sh" RELEASE release-approval "again?" >/dev/null 2>&1
      err=$("$SCRIPT_DIR/lv-gate-close.sh" RELEASE "approved" 2>&1 >/dev/null)
-     if printf '%s' "$err" | grep -q 'NOT authorized'; then echo true; else echo false; fi)"
+     if printf '%s' "$err" | grep 'NOT authorized' >/dev/null; then echo true; else echo false; fi)"
 
 "$SCRIPT_DIR/lv-gate-open.sh" RELEASE release-approval "promote 1 commit?" --skill lv-release >/dev/null 2>&1
 "$SCRIPT_DIR/lv-gate-close.sh" RELEASE "approved — ship it" --decision approve >/dev/null 2>&1
@@ -688,10 +688,10 @@ done
 orch() { "$SCRIPT_DIR/lv-orchestrate.sh" "$@"; }
 
 plan=$(orch --sweep --dry-run 2>/dev/null)
-assert_eq "verify plan selected"    "true" "$(printf '%s' "$plan" | grep -q 'verify PLN-021-bbb'    && echo true || echo false)"
-assert_eq "testing plan selected"   "true" "$(printf '%s' "$plan" | grep -q 'test PLN-022-ccc'      && echo true || echo false)"
-assert_eq "ready plan selected"     "true" "$(printf '%s' "$plan" | grep -q 'implement PLN-020-aaa' && echo true || echo false)"
-assert_eq "active plan selected"    "true" "$(printf '%s' "$plan" | grep -q 'implement PLN-023-ddd' && echo true || echo false)"
+assert_eq "verify plan selected"    "true" "$(printf '%s' "$plan" | grep 'verify PLN-021-bbb' >/dev/null    && echo true || echo false)"
+assert_eq "testing plan selected"   "true" "$(printf '%s' "$plan" | grep 'test PLN-022-ccc' >/dev/null      && echo true || echo false)"
+assert_eq "ready plan selected"     "true" "$(printf '%s' "$plan" | grep 'implement PLN-020-aaa' >/dev/null && echo true || echo false)"
+assert_eq "active plan selected"    "true" "$(printf '%s' "$plan" | grep 'implement PLN-023-ddd' >/dev/null && echo true || echo false)"
 # Furthest-along work is dispatched first so WIP does not pile up.
 assert_eq "verify dispatched before implement" "true" \
   "$([ "$(printf '%s' "$plan" | grep -n 'verify PLN-021' | cut -d: -f1)" -lt \
@@ -701,9 +701,9 @@ assert_eq "verify dispatched before implement" "true" \
 "$SCRIPT_DIR/lv-gate-open.sh" PLN-020 spec-approval "approve?" >/dev/null 2>&1
 plan=$(orch --sweep --dry-run 2>/dev/null)
 assert_eq "gated plan is skipped" "false" \
-  "$(printf '%s' "$plan" | grep -q 'implement PLN-020-aaa' && echo true || echo false)"
+  "$(printf '%s' "$plan" | grep 'implement PLN-020-aaa' >/dev/null && echo true || echo false)"
 assert_eq "ungated plans still dispatch" "true" \
-  "$(printf '%s' "$plan" | grep -q 'implement PLN-023-ddd' && echo true || echo false)"
+  "$(printf '%s' "$plan" | grep 'implement PLN-023-ddd' >/dev/null && echo true || echo false)"
 "$SCRIPT_DIR/lv-gate-close.sh" PLN-020 approved >/dev/null 2>&1
 
 # Unmet deps must block dispatch.
@@ -711,7 +711,7 @@ registry_add_row PLN-024 eee ready
 "$SCRIPT_DIR/lv-set-deps.sh" PLN-024 PLN-023 >/dev/null 2>&1
 plan=$(orch --sweep --dry-run 2>/dev/null)
 assert_eq "dep-blocked plan is skipped" "false" \
-  "$(printf '%s' "$plan" | grep -q 'implement PLN-024-eee' && echo true || echo false)"
+  "$(printf '%s' "$plan" | grep 'implement PLN-024-eee' >/dev/null && echo true || echo false)"
 
 # A bug filed here but not specced yet is a dependency too (a client's
 # LVI-022): it blocks as `—` until it has a plan, and a bug closed without ever
@@ -722,7 +722,7 @@ mkdir -p bugs/open/BUG-077-later && printf '> **ID:** BUG-077\n' > bugs/open/BUG
 assert_ok "a filed, unspecced bug is accepted as a dep" "$SCRIPT_DIR/lv-set-deps.sh" PLN-024 BUG-077
 plan=$(orch --sweep --dry-run 2>/dev/null)
 assert_eq "and it blocks the plan until it has one" "false" \
-  "$(printf '%s' "$plan" | grep -q 'implement PLN-024-eee' && echo true || echo false)"
+  "$(printf '%s' "$plan" | grep 'implement PLN-024-eee' >/dev/null && echo true || echo false)"
 mkdir -p bugs/closed && mv bugs/open/BUG-077-later bugs/closed/
 # Asked of the list, not the sweep: implement's max_concurrent would hide it.
 assert_eq "a bug closed without a plan releases it" "new" \
@@ -747,27 +747,27 @@ seed_branch=$(git branch --show-current)
 git checkout -q -b develop
 plan=$(orch --sweep --dry-run 2>/dev/null)
 assert_eq "on develop, the sweep dispatches" "true" \
-  "$(printf '%s' "$plan" | grep -q 'would spawn' && echo true || echo false)"
+  "$(printf '%s' "$plan" | grep 'would spawn' >/dev/null && echo true || echo false)"
 for parked in wf-release-tmp feature/PLN-999-elsewhere someones-session; do
   git checkout -q -b "$parked"
   plan=$(orch --sweep --dry-run 2>/dev/null)
   assert_eq "no dispatch while the checkout is off develop, on '$parked'" "0" \
     "$(printf '%s' "$plan" | grep -c 'would spawn' | xargs)"
   assert_eq "and the pause names the branch it is standing on" "true" \
-    "$(printf '%s' "$plan" | grep -q "paused — main worktree is on '$parked'" && echo true || echo false)"
+    "$(printf '%s' "$plan" | grep "paused — main worktree is on '$parked'" >/dev/null && echo true || echo false)"
   git checkout -q develop
   git branch -q -D "$parked"
 done
 plan=$(orch --sweep --dry-run 2>/dev/null)
 assert_eq "back on develop, dispatch resumes on the next sweep" "true" \
-  "$(printf '%s' "$plan" | grep -q 'would spawn' && echo true || echo false)"
+  "$(printf '%s' "$plan" | grep 'would spawn' >/dev/null && echo true || echo false)"
 # Before develop exists there is no other copy to be stale against, so a
 # greenfield client is not paused out of the gate.
 git checkout -q "$seed_branch"
 git branch -q -D develop
 plan=$(orch --sweep --dry-run 2>/dev/null)
 assert_eq "no develop yet: the branch in front of us IS the registry" "true" \
-  "$(printf '%s' "$plan" | grep -q 'would spawn' && echo true || echo false)"
+  "$(printf '%s' "$plan" | grep 'would spawn' >/dev/null && echo true || echo false)"
 
 # An expired login holds the whole daemon (a client, 2026-12-05: seven false
 # `stuck` gates in one night, every worker dead on "Failed to authenticate").
@@ -777,13 +777,13 @@ plan=$(LV_AUTH_STATUS_CMD="echo {\"loggedIn\": false}" orch --sweep --dry-run 2>
 assert_eq "auth hold + login still refused: nothing dispatched" "0" \
   "$(printf '%s' "$plan" | grep -c 'would spawn' | xargs)"
 assert_eq "and the pause says to sign in" "true" \
-  "$(printf '%s' "$plan" | grep -q 'paused — claude login expired' && echo true || echo false)"
+  "$(printf '%s' "$plan" | grep 'paused — claude login expired' >/dev/null && echo true || echo false)"
 plan=$(LV_AUTH_STATUS_CMD='echo {"loggedIn": true, "loginExpiresAt": "2020-01-01T00:00:00.000Z"}' orch --sweep --dry-run 2>/dev/null)
 assert_eq "a login past its expiry still holds" "0" \
   "$(printf '%s' "$plan" | grep -c 'would spawn' | xargs)"
 plan=$(LV_AUTH_STATUS_CMD='echo {"loggedIn": true, "loginExpiresAt": "2099-01-01T00:00:00.000Z"}' orch --sweep --dry-run 2>/dev/null)
 assert_eq "a valid login lets the sweep dispatch" "true" \
-  "$(printf '%s' "$plan" | grep -q 'would spawn' && echo true || echo false)"
+  "$(printf '%s' "$plan" | grep 'would spawn' >/dev/null && echo true || echo false)"
 assert_eq "a dry run leaves the hold in place" "true" \
   "$([ -f .claude/orchestrator/auth-hold ] && echo true || echo false)"
 rm -f .claude/orchestrator/auth-hold
@@ -798,7 +798,7 @@ assert_eq "the board says so too" "true" \
 printf '%s\tYou have hit your 5-hour limit\n' "$(( $(date +%s) - 1 ))" > .claude/orchestrator/limit-hold
 plan=$(orch --sweep --dry-run 2>/dev/null)
 assert_eq "once it has run out, the sweep dispatches again" "true" \
-  "$(printf '%s' "$plan" | grep -q 'would spawn' && echo true || echo false)"
+  "$(printf '%s' "$plan" | grep 'would spawn' >/dev/null && echo true || echo false)"
 rm -f .claude/orchestrator/limit-hold
 
 # Disabled by default is the safety posture that matters most.
@@ -871,9 +871,9 @@ assert_ok "the gate is queued for /lv-attend" "$SCRIPT_DIR/lv-list-gates.sh" PLN
 
 json=$(STUB_MODE=gate orch PLN-032 --json 2>/dev/null || true)
 assert_eq "--json reports blocked-on-human" "true" \
-  "$(printf '%s' "$json" | grep -q '"result": "blocked-on-human"' && echo true || echo false)"
+  "$(printf '%s' "$json" | grep '"result": "blocked-on-human"' >/dev/null && echo true || echo false)"
 assert_eq "--json names the gate" "true" \
-  "$(printf '%s' "$json" | grep -q '"name": "needs-input"' && echo true || echo false)"
+  "$(printf '%s' "$json" | grep '"name": "needs-input"' >/dev/null && echo true || echo false)"
 "$SCRIPT_DIR/lv-gate-close.sh" PLN-032 done >/dev/null 2>&1
 
 # --- drive-one, a plan already in accept (accept:manual) → exit 20, no worker
@@ -887,10 +887,10 @@ assert_eq "…and dispatches no worker for it" "0" \
   "$(grep -c 'artifact=PLN-070' "$TEST_DIR/stub-env.log" | xargs)"
 json=$(orch PLN-070 --json 2>/dev/null || true)
 assert_eq "--json points at /lv-accept" "true" \
-  "$(printf '%s' "$json" | grep -q 'lv-accept PLN-070' && echo true || echo false)"
+  "$(printf '%s' "$json" | grep 'lv-accept PLN-070' >/dev/null && echo true || echo false)"
 plan=$(orch --sweep --dry-run 2>/dev/null)
 assert_eq "a sweep never selects an accept plan" "false" \
-  "$(printf '%s' "$plan" | grep -q 'PLN-070' && echo true || echo false)"
+  "$(printf '%s' "$plan" | grep 'PLN-070' >/dev/null && echo true || echo false)"
 
 # --- drive-one, worker ran but changed nothing → exit 30
 registry_add_row PLN-033 stalled ready
@@ -912,7 +912,7 @@ STUB_MODE=noop orch PLN-035 >/dev/null 2>&1 || true
 "$SCRIPT_DIR/lv-set-priority.sh" PLN-035 urgent >/dev/null 2>&1
 plan=$(orch --sweep --dry-run 2>/dev/null || true)
 assert_eq "the parked plan is not offered for dispatch" "false" \
-  "$(printf '%s' "$plan" | grep -q 'implement PLN-035-thrash' && echo true || echo false)"
+  "$(printf '%s' "$plan" | grep 'implement PLN-035-thrash' >/dev/null && echo true || echo false)"
 # A preview must not park anything. Opening a `stuck` gate is a persistent
 # mutation that takes the plan out of the pipeline — --dry-run promises to
 # "spawn nothing", and a run that leaves a gate behind has done more than
@@ -962,7 +962,7 @@ rm -f "$ORCH/attempts/PLN-037".* "$ORCH/launch-fails"
 rc=0; out=$("$SCRIPT_DIR/lv-spawn.sh" consistency PLN-037-launchfail 2>&1) || rc=$?
 assert_eq "lv-spawn reports a pre-start launch failure as rc 3" "3" "$rc"
 assert_eq "and says nothing ran" "true" \
-  "$(printf '%s' "$out" | grep -q 'before the worker started' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'before the worker started' >/dev/null && echo true || echo false)"
 assert_eq "no pidfile is left behind" "false" \
   "$([ -f "$ORCH/logs/037-consistency.pid" ] && echo true || echo false)"
 orch --sweep >/dev/null 2>&1 || true
@@ -1023,13 +1023,13 @@ board=$("$SCRIPT_DIR/lv-tray.sh" --plain 2>/dev/null)
 
 assert_eq "board renders without error" "0" "$?"
 assert_eq "running worker shown with its role" "true" \
-  "$(printf '%s' "$board" | grep -q 'verify .*PLN-021-bbb' && echo true || echo false)"
+  "$(printf '%s' "$board" | grep 'verify .*PLN-021-bbb' >/dev/null && echo true || echo false)"
 assert_eq "open gate shown" "true" \
-  "$(printf '%s' "$board" | grep -q 'manual-test .*PLN-022' && echo true || echo false)"
+  "$(printf '%s' "$board" | grep 'manual-test .*PLN-022' >/dev/null && echo true || echo false)"
 assert_eq "pipeline counts rendered" "true" \
-  "$(printf '%s' "$board" | grep -qE '^  (draft|ready|verify|testing) +[0-9]+' && echo true || echo false)"
+  "$(printf '%s' "$board" | grep -E '^  (draft|ready|verify|testing) +[0-9]+' >/dev/null && echo true || echo false)"
 assert_eq "recent events rendered" "true" \
-  "$(printf '%s' "$board" | grep -q 'RECENT' && echo true || echo false)"
+  "$(printf '%s' "$board" | grep 'RECENT' >/dev/null && echo true || echo false)"
 assert_eq "board spawns nothing" "0" \
   "$(printf '%s' "$board" | grep -c 'would spawn' | xargs)"
 
@@ -1037,7 +1037,7 @@ assert_eq "board spawns nothing" "0" \
 echo "999999" > "$ORCH/logs/PLN-099-dead-implement.pid"
 board=$("$SCRIPT_DIR/lv-tray.sh" --plain 2>/dev/null)
 assert_eq "dead worker is not listed as running" "false" \
-  "$(printf '%s' "$board" | grep -q 'PLN-099-dead' && echo true || echo false)"
+  "$(printf '%s' "$board" | grep 'PLN-099-dead' >/dev/null && echo true || echo false)"
 rm -f "$ORCH/logs/PLN-021-bbb-verify.pid" "$ORCH/logs/PLN-099-dead-implement.pid"
 "$SCRIPT_DIR/lv-gate-close.sh" PLN-022 done >/dev/null 2>&1
 
@@ -1067,28 +1067,28 @@ awk '/^## Exploring/{print; print "> blurb"; print ""; print "- [BRF-101-one.md]
 assert_eq "only the listed Idea/Exploring brief is counted" "1" \
   "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --count 2>/dev/null)"
 assert_eq "a Decided brief is not an incomplete brainstorm" "true" \
-  "$("$SCRIPT_DIR/lv-list-brainstorms.sh" 2>/dev/null | grep -qv 'Decided' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-list-brainstorms.sh" 2>/dev/null | grep -v 'Decided' >/dev/null && echo true || echo false)"
 assert_eq "an unlisted brief is reported as drift" "1" \
   "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --drift --count 2>/dev/null)"
 assert_eq "and it is BRF-102, not the shipped BRF-103" "true" \
-  "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --drift 2>/dev/null | grep -q '^BRF-102' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --drift 2>/dev/null | grep '^BRF-102' >/dev/null && echo true || echo false)"
 assert_eq "a brief whose plan exists is never drift (WFI-028 pruning)" "false" \
-  "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --drift 2>/dev/null | grep -q 'BRF-103' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --drift 2>/dev/null | grep 'BRF-103' >/dev/null && echo true || echo false)"
 
 # The board carries both numbers, and nothing else moved.
 board_fields=$("$SCRIPT_DIR/lv-tray.sh" --fields 2>/dev/null)
 assert_eq "--fields reports brainstorms" "true" \
-  "$(printf '%s' "$board_fields" | grep -q 'brainstorms=1' && echo true || echo false)"
+  "$(printf '%s' "$board_fields" | grep 'brainstorms=1' >/dev/null && echo true || echo false)"
 assert_eq "--fields reports brainstorms_drift" "true" \
-  "$(printf '%s' "$board_fields" | grep -q 'brainstorms_drift=1' && echo true || echo false)"
+  "$(printf '%s' "$board_fields" | grep 'brainstorms_drift=1' >/dev/null && echo true || echo false)"
 # Captured first, not piped into `grep -q`: this suite runs under `pipefail`,
 # and `grep -q` exits on its first match, SIGPIPEs the board mid-write and
 # makes the pipeline status 141 no matter what grep found.
 board_plain=$("$SCRIPT_DIR/lv-tray.sh" --plain 2>/dev/null)
 assert_eq "the board renders a brainstorms line above draft" "true" \
-  "$(printf '%s\n' "$board_plain" | grep -qE '^  brainstorms +1' && echo true || echo false)"
+  "$(printf '%s\n' "$board_plain" | grep -E '^  brainstorms +1' >/dev/null && echo true || echo false)"
 assert_eq "and names the drift repair on that line" "true" \
-  "$(printf '%s\n' "$board_plain" | grep -q 'not in INDEX.md' && echo true || echo false)"
+  "$(printf '%s\n' "$board_plain" | grep 'not in INDEX.md' >/dev/null && echo true || echo false)"
 
 # Reindex: adds the missing row, leaves the shipped brief pruned.
 assert_eq "a dry run exits 2 when there is drift and writes nothing" "2" \
@@ -1112,7 +1112,7 @@ assert_eq "a parked brief leaves the count" "1" \
 assert_eq "it is not drift either — its row moved, it wasn't deleted" "0" \
   "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --drift --count 2>/dev/null)"
 assert_eq "--parked shows it with the recorded reason" "true" \
-  "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --parked 2>/dev/null | grep -q 'not this year' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --parked 2>/dev/null | grep 'not this year' >/dev/null && echo true || echo false)"
 assert_eq "the reason records what it was parked FROM" "true" \
   "$(grep -q 'was Idea' plans/briefs/BRF-102-two.md && echo true || echo false)"
 "$SCRIPT_DIR/lv-brief-park.sh" BRF-102 --clear >/dev/null 2>&1
@@ -1129,17 +1129,17 @@ assert_eq "INDEX.md never grows a duplicate row through all of that" "1" \
 printf -- '---\nname: Frontmatter Brief\nstatus: Decided\nschema_version: 4\n---\n\nbody\n' \
   > plans/briefs/BRF-104-frontmatter.md
 assert_eq "a frontmatter brief's status is read, not guessed" "true" \
-  "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --drift 2>/dev/null | grep -q '^BRF-104	Decided' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --drift 2>/dev/null | grep '^BRF-104	Decided' >/dev/null && echo true || echo false)"
 assert_eq "and its title comes from the frontmatter, not '---'" "true" \
-  "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --drift 2>/dev/null | grep -q 'Frontmatter Brief' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-list-brainstorms.sh" --drift 2>/dev/null | grep 'Frontmatter Brief' >/dev/null && echo true || echo false)"
 "$SCRIPT_DIR/lv-brainstorm-reindex.sh" --apply >/dev/null 2>&1
 assert_eq "it reindexes under Decided, not Idea" "true" \
-  "$(awk '/^## /{s=$2} /BRF-104-frontmatter/{print s}' plans/briefs/INDEX.md | grep -q Decided && echo true || echo false)"
+  "$(awk '/^## /{s=$2} /BRF-104-frontmatter/{print s}' plans/briefs/INDEX.md | grep Decided >/dev/null && echo true || echo false)"
 "$SCRIPT_DIR/lv-brief-park.sh" BRF-104 "example" >/dev/null 2>&1
 assert_eq "parking rewrites the frontmatter status in place" "true" \
   "$(grep -q '^status: Parked$' plans/briefs/BRF-104-frontmatter.md && echo true || echo false)"
 assert_eq "and leaves the frontmatter block valid — note goes after it" "true" \
-  "$(awk 'NR==5 && /^---$/' plans/briefs/BRF-104-frontmatter.md | grep -q -- '---' && echo true || echo false)"
+  "$(awk 'NR==5 && /^---$/' plans/briefs/BRF-104-frontmatter.md | grep -- '---' >/dev/null && echo true || echo false)"
 "$SCRIPT_DIR/lv-brief-park.sh" BRF-104 --clear >/dev/null 2>&1
 assert_eq "--clear restores Decided from the recorded reason" "true" \
   "$(grep -q '^status: Decided$' plans/briefs/BRF-104-frontmatter.md && echo true || echo false)"
@@ -1209,7 +1209,7 @@ assert_eq "it forbids deleting the claim file by hand" "true" \
 assert_eq "it warns that releasing is a trigger" "true" \
   "$(grep -qi 'flushes any spawn the orchestrator deferred' "$CLAIM_SKILL" && echo true || echo false)"
 assert_eq "the skill index lists it (install.sh prints the index)" "true" \
-  "$(idx=$(bash "$LIB_ROOT/scripts/v2.00/lv-skills.sh" --dir "$LIB_ROOT/skills"); printf '%s\n' "$idx" | grep -q '/lv-claim ' && echo true || echo false)"
+  "$(idx=$(bash "$LIB_ROOT/scripts/v2.00/lv-skills.sh" --dir "$LIB_ROOT/skills"); printf '%s\n' "$idx" | grep '/lv-claim ' >/dev/null && echo true || echo false)"
 
 section "A live owner outranks the claim TTL (client-b WFI-015)"
 
@@ -1349,11 +1349,11 @@ assert_eq "the sweep raises no awk newline error" "false" "$r"
 
 sweep_out=$(orch --sweep --dry-run 2>/dev/null)
 assert_eq "a plan owing no consistency pass is still implemented" "true" \
-  "$(printf '%s' "$sweep_out" | grep -q 'implement PLN-973-buildable' && echo true || echo false)"
+  "$(printf '%s' "$sweep_out" | grep 'implement PLN-973-buildable' >/dev/null && echo true || echo false)"
 assert_eq "and the two owing one are held back from implement" "false" \
-  "$(printf '%s' "$sweep_out" | grep -qE 'implement PLN-97[12]-' && echo true || echo false)"
+  "$(printf '%s' "$sweep_out" | grep -E 'implement PLN-97[12]-' >/dev/null && echo true || echo false)"
 assert_eq "while still being offered a consistency pass" "true" \
-  "$(printf '%s' "$sweep_out" | grep -q 'consistency PLN-971-pend-one' && echo true || echo false)"
+  "$(printf '%s' "$sweep_out" | grep 'consistency PLN-971-pend-one' >/dev/null && echo true || echo false)"
 
 mv /tmp/wf-cfg-restore.$$ levain.yml; rm -f levain.yml.bak
 
@@ -1555,7 +1555,7 @@ assert_eq "apostrophe survives" "true" \
 assert_eq "workflow version recorded" "true" \
   "$(grep -q '^\*\*Workflow version:\*\*' WORKFLOW-ISSUES.md && echo true || echo false)"
 assert_eq "header survives an append" "true" \
-  "$(head -1 WORKFLOW-ISSUES.md | grep -q '^# Workflow Issues' && echo true || echo false)"
+  "$(head -1 WORKFLOW-ISSUES.md | grep '^# Workflow Issues' >/dev/null && echo true || echo false)"
 
 # Resolution takes an entry out of the open set without deleting the record.
 # By its pre-14.0.0 name: either prefix finds the entry.
@@ -1621,7 +1621,7 @@ awk '{ print } /^## LVI-022 /{ t=1 } t && /^```$/ && ++c == 2 { print ""; print 
 git commit -q -m "test: note" -- WORKFLOW-ISSUES.md >/dev/null 2>&1
 assert_ok "lv-issue --answer answers a waiting entry" "$SCRIPT_DIR/lv-issue.sh" --answer LVI-022 "this one"
 assert_eq "…as the entry's last line" "true" \
-  "$(awk -v RS='\n## ' '/^LVI-022 /' WORKFLOW-ISSUES.md | grep . | tail -1 | grep -qE '^\*\*Answer:\*\* Decided by the operator [0-9-]+ — this one$' && echo true || echo false)"
+  "$(awk -v RS='\n## ' '/^LVI-022 /' WORKFLOW-ISSUES.md | grep . | tail -1 | grep -E '^\*\*Answer:\*\* Decided by the operator [0-9-]+ — this one$' >/dev/null && echo true || echo false)"
 assert_eq "…committed as answered" "chore(workflow): LVI-022 answered" "$(git log -1 --format=%s)"
 "$SCRIPT_DIR/lv-issue.sh" --answer LVI-021 "x" >/dev/null 2>&1; rc=$?
 assert_eq "…a resolved entry is refused with 4" "4" "$rc"
@@ -1749,7 +1749,7 @@ assert_fails "--note needs --client" sweep --note WFI-001 "unsure: x"
 gitid "$LIB_ROOT/sweep-issues.sh" --note WFI-001 --client client-a "needs-operator: which way should it go?" --by sweep >/dev/null 2>&1
 note_entry=$(awk -v RS='\n## ' '/^WFI-001 /' "$SWEEP_A/WORKFLOW-ISSUES.md")
 assert_eq "the note is the entry's last line" "true" \
-  "$(printf '%s' "$note_entry" | grep . | tail -1 | grep -qE '^\*\*Sweep:\*\* left [0-9TZ:-]+ — needs-operator: which way should it go\?$' && echo true || echo false)"
+  "$(printf '%s' "$note_entry" | grep . | tail -1 | grep -E '^\*\*Sweep:\*\* left [0-9TZ:-]+ — needs-operator: which way should it go\?$' >/dev/null && echo true || echo false)"
 assert_eq "it lands under that entry, not the next one" "0" \
   "$(awk -v RS='\n## ' '/^WFI-004 /' "$SWEEP_A/WORKFLOW-ISSUES.md" | grep -c 'Sweep:' | xargs)"
 assert_eq "only client-a's copy is noted" "0" "$(grep -c 'Sweep:' "$SWEEP_B/WORKFLOW-ISSUES.md" | xargs)"
@@ -1786,9 +1786,9 @@ gitid "$LIB_ROOT/sweep-issues.sh" --answer WFI-001 --client client-a "go the sec
 assert_eq "--answer of a waiting entry exits 0" "0" "$rc"
 ans_entry=$(awk -v RS='\n## ' '/^WFI-001 /' "$SWEEP_A/WORKFLOW-ISSUES.md" | grep .)
 assert_eq "the answer is the entry's last line" "true" \
-  "$(printf '%s' "$ans_entry" | tail -1 | grep -qE '^\*\*Answer:\*\* Decided by the operator [0-9-]+ — go the second way$' && echo true || echo false)"
+  "$(printf '%s' "$ans_entry" | tail -1 | grep -E '^\*\*Answer:\*\* Decided by the operator [0-9-]+ — go the second way$' >/dev/null && echo true || echo false)"
 assert_eq "directly under the last Sweep note" "true" \
-  "$(printf '%s' "$ans_entry" | tail -2 | head -1 | grep -q '^\*\*Sweep:\*\* left .*still stuck$' && echo true || echo false)"
+  "$(printf '%s' "$ans_entry" | tail -2 | head -1 | grep '^\*\*Sweep:\*\* left .*still stuck$' >/dev/null && echo true || echo false)"
 assert_eq "it is committed as answered" "chore(workflow): WFI-001 answered" "$(git -C "$SWEEP_A" log -1 --format=%s)"
 assert_eq "and only that file" "WORKFLOW-ISSUES.md" "$(git -C "$SWEEP_A" show --name-only --format= HEAD | xargs)"
 assert_eq "the answered entry is sweepable again" "" "$(sweep --left | grep 'client-a	WFI-001')"
@@ -1869,7 +1869,7 @@ assert_ok "lock.sh is executable" test -x "$LIB_ROOT/lock.sh"
 assert_ok "an absent file means free" lock status
 free_out=$(lock status 2>&1)
 assert_eq "free is what it says" "true" \
-  "$(printf '%s' "$free_out" | grep -q 'free' && echo true || echo false)"
+  "$(printf '%s' "$free_out" | grep 'free' >/dev/null && echo true || echo false)"
 
 lock take library "a trial edit" >/dev/null 2>&1
 assert_eq "taking it writes the switch at the top level" "true" \
@@ -1914,7 +1914,7 @@ assert_eq "and the switch is still up" "true" \
 # of the pipeline as the grep's own failure.
 held_out=$(lock status 2>&1 || true)
 assert_eq "being held names the holder, so the block is actionable" "true" \
-  "$(printf '%s' "$held_out" | grep -q "HELD by 'library'" && echo true || echo false)"
+  "$(printf '%s' "$held_out" | grep "HELD by 'library'" >/dev/null && echo true || echo false)"
 
 # ── The holder's session is gone ─────────────────────────────────────────
 #
@@ -2029,7 +2029,7 @@ section "--daemon-status is a read-only query (client-c WFI-033)"
 
 rc=0; out=$("$SCRIPT_DIR/lv-orchestrate.sh" --daemon-status 2>&1) || rc=$?
 assert_eq "no daemon → exit 1" "1" "$rc"
-assert_eq "and says so" "true" "$(printf '%s' "$out" | grep -q 'not running' && echo true || echo false)"
+assert_eq "and says so" "true" "$(printf '%s' "$out" | grep 'not running' >/dev/null && echo true || echo false)"
 
 "$SCRIPT_DIR/lv-orchestrate.sh" --daemon --interval 30 >daemon2.log 2>&1 &
 daemon2_wrapper=$!
@@ -2040,7 +2040,7 @@ done
 rc=0; out=$("$SCRIPT_DIR/lv-orchestrate.sh" --daemon-status 2>&1) || rc=$?
 assert_eq "live daemon → exit 0" "0" "$rc"
 assert_eq "and names the pid" "true" \
-  "$(printf '%s' "$out" | grep -q "running (pid $(cat "$ORCH/daemon.pid"))" && echo true || echo false)"
+  "$(printf '%s' "$out" | grep "running (pid $(cat "$ORCH/daemon.pid"))" >/dev/null && echo true || echo false)"
 
 "$SCRIPT_DIR/lv-orchestrate.sh" --stop >/dev/null 2>&1
 wait "$daemon2_wrapper" 2>/dev/null || true
@@ -2096,7 +2096,7 @@ assert_eq "an empty sweep writes no sweep event" "0" \
 assert_eq "stall is announced exactly once across those sweeps" "1" \
   "$(grep -c 'stalled' "$ORCH/events.log" 2>/dev/null | xargs)"
 assert_eq "and it names the gate responsible" "true" \
-  "$(grep 'stalled' "$ORCH/events.log" 2>/dev/null | grep -q 'PLN-050(spec-approval' && echo true || echo false)"
+  "$(grep 'stalled' "$ORCH/events.log" 2>/dev/null | grep 'PLN-050(spec-approval' >/dev/null && echo true || echo false)"
 
 # client-a WFI-023 — the per-candidate skip line under the same fixture.
 # Silencing the sweep summary while every line it summarised still fired once
@@ -2167,7 +2167,7 @@ sleep 3
 wait "$stall_wrapper" 2>/dev/null || true
 
 assert_eq "no gates open reads as an empty pipeline, not an unreadable list" "true" \
-  "$(grep 'stalled' "$ORCH/events.log" 2>/dev/null | grep -q 'the pipeline is empty or complete' && echo true || echo false)"
+  "$(grep 'stalled' "$ORCH/events.log" 2>/dev/null | grep 'the pipeline is empty or complete' >/dev/null && echo true || echo false)"
 assert_eq "and the alarm for an unreadable list does not fire" "0" \
   "$(grep -c 'could not be read' "$ORCH/events.log" 2>/dev/null || true)"
 
@@ -2195,7 +2195,7 @@ sleep 3
 wait "$stall_wrapper" 2>/dev/null || true
 
 assert_eq "a missing GATES: footer is still reported as unreadable" "true" \
-  "$(grep 'stalled' "$ORCH/events.log" 2>/dev/null | grep -q 'could not be read' && echo true || echo false)"
+  "$(grep 'stalled' "$ORCH/events.log" 2>/dev/null | grep 'could not be read' >/dev/null && echo true || echo false)"
 assert_eq "and it does NOT claim the pipeline is empty" "0" \
   "$(grep -c 'pipeline is empty or complete' "$ORCH/events.log" 2>/dev/null || true)"
 rm -rf "$BROKEN_DIR" plans/PLN-052-allover
@@ -2219,14 +2219,14 @@ assert_eq "a preview writes nothing to events.log" "$events_before" "$events_aft
 assert_eq "and leaves no skip latches behind" "false" \
   "$([ -d "$ORCH/skips" ] && echo true || echo false)"
 assert_eq "and says so rather than claiming a dispatch" "true" \
-  "$(printf '%s' "$out" | grep -q 'would be dispatched (dry run' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'would be dispatched (dry run' >/dev/null && echo true || echo false)"
 
 # sweep() reported its count on stdout, so everything dispatch() and
 # lv-spawn.sh printed was captured by the same `n=$(sweep)` — the daemon then
 # tested a spawn message as an integer and failed on every sweep that had
 # something to report.
 assert_eq "the sweep count is an integer, not a spawn message" "true" \
-  "$(printf '%s' "$out" | grep -qE '^sweep: [0-9]+ worker' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep -E '^sweep: [0-9]+ worker' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A worker recognises the claim its dispatcher took out for it (WFI-073/075/076)"
@@ -2370,7 +2370,7 @@ assert_eq "the plan is now 'draft'" "draft" "$(registry_col PLN-079 4)"
 rc=0; out=$("$SCRIPT_DIR/lv-spawn.sh" test PLN-079-raced --dry-run 2>&1) || rc=$?
 assert_eq "the tester is refused once the state has moved (rc 2)" "2" "$rc"
 assert_eq "and says which state turned it away" "true" \
-  "$(printf '%s' "$out" | grep -q "draft" && echo true || echo false)"
+  "$(printf '%s' "$out" | grep "draft" >/dev/null && echo true || echo false)"
 
 # rc=2 is 'not mine to do', not a fault — no pidfile is left for the next
 # caller to trip over, and the dispatcher reads it as a skip rather than an
@@ -2414,7 +2414,7 @@ registry_add_row PLN-084 inherit verify
 lock_out=$(LV_LOCK_HELD_REGISTRY=1 LV_LOCK_HELD_COMMIT=1 \
   "$SCRIPT_DIR/lv-spawn.sh" verify PLN-084-inherit --dry-run 2>&1) || true
 assert_eq "a spawn under a held lock still runs" "true" \
-  "$(printf '%s' "$lock_out" | grep -q 'DRY-RUN spawn' && echo true || echo false)"
+  "$(printf '%s' "$lock_out" | grep 'DRY-RUN spawn' >/dev/null && echo true || echo false)"
 assert_ok "lv-spawn scrubs inherited lock ownership" \
   grep -q 'LV_LOCK_HELD_\*) unset' "$SCRIPT_DIR/lv-spawn.sh"
 
@@ -2532,7 +2532,7 @@ section "No BSD-only in-place sed"
 # would break the pipeline the moment it runs anywhere but a Mac.
 offenders=$(grep -rln "sed -i ''" "$SCRIPT_DIR"/*.sh 2>/dev/null | while read -r f; do
   # Ignore matches that are only inside comments.
-  grep -v '^[[:space:]]*#' "$f" | grep -q "sed -i ''" && basename "$f"
+  grep -v '^[[:space:]]*#' "$f" | grep "sed -i ''" >/dev/null && basename "$f"
 done)
 assert_eq "no executable 'sed -i' remains in $SCRIPT_FOLDER" "" "$offenders"
 
@@ -2986,7 +2986,7 @@ assert_eq "and says so" "true" "$PLAN_ID_INHERITED"
 eval "$("$SCRIPT_DIR/lv-plan-id.sh" BUG-903)"
 assert_eq "a taken number is not reused" "false" "$PLAN_ID_INHERITED"
 assert_eq "the collision names what held it" "true" \
-  "$(printf '%s' "$PLAN_ID_COLLISION" | grep -q 'PLN-903' && echo true || echo false)"
+  "$(printf '%s' "$PLAN_ID_COLLISION" | grep 'PLN-903' >/dev/null && echo true || echo false)"
 assert_eq "the allocated ID is past every live artifact" "true" \
   "$([ "$((10#${PLAN_ID#*-}))" -gt 903 ] && echo true || echo false)"
 
@@ -3214,9 +3214,9 @@ printf 'build_command: "echo building"\ntest_command: "echo 3100 total"\n' > lev
 out=$("$SCRIPT_DIR/lv-suite-run.sh" --label t --build 2>&1); rc=$?
 assert_eq "a passing suite exits 0" "0" "$rc"
 assert_eq "and says so in a receipt the skill quotes" "true" \
-  "$(printf '%s' "$out" | grep -q '^SUITE_RESULT=pass' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep '^SUITE_RESULT=pass' >/dev/null && echo true || echo false)"
 assert_eq "naming the command it actually ran" "true" \
-  "$(printf '%s' "$out" | grep -q '^SUITE_CMD=echo 3100 total$' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep '^SUITE_CMD=echo 3100 total$' >/dev/null && echo true || echo false)"
 assert_eq "and the log holding the whole output" "true" \
   "$([ -f "$(printf '%s' "$out" | sed -n 's/^SUITE_LOG=//p')" ] && echo true || echo false)"
 
@@ -3224,13 +3224,13 @@ printf 'build_command: "echo b"\ntest_command: "exit 1"\n' > levain.yml
 out=$("$SCRIPT_DIR/lv-suite-run.sh" --label t 2>&1); rc=$?
 assert_eq "a failing suite exits 1" "1" "$rc"
 assert_eq "and never prints a pass" "true" \
-  "$(printf '%s' "$out" | grep -q '^SUITE_RESULT=fail' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep '^SUITE_RESULT=fail' >/dev/null && echo true || echo false)"
 
 printf 'build_command: "exit 1"\ntest_command: "echo never reached"\n' > levain.yml
 out=$("$SCRIPT_DIR/lv-suite-run.sh" --label t --build 2>&1); rc=$?
 assert_eq "a failing build exits 1 without running the suite" "1" "$rc"
 assert_eq "and says the suite never ran" "true" \
-  "$(printf '%s' "$out" | grep -q 'the suite never ran' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'the suite never ran' >/dev/null && echo true || echo false)"
 
 # No suite configured is a gap to report, never a pass.
 printf 'build_command: "echo b"\n' > levain.yml
@@ -3296,8 +3296,8 @@ git commit -q --allow-empty -m "release: promote to main"
 out=$("$SCRIPT_DIR/lv-deploy-guard.sh" --recover --this-run 2>&1)
 assert_eq "--this-run recovers like --recover" "0" "$?"
 assert_eq "and main is back where it was" "$pre" "$(git rev-parse HEAD)"
-assert_eq "it says this run's suite did not pass" "true" "$(printf '%s' "$out" | grep -q "This run's suite did not pass" && echo true || echo false)"
-assert_eq "it does not blame a previous run" "false" "$(printf '%s' "$out" | grep -q 'A previous /lv-deploy' && echo true || echo false)"
+assert_eq "it says this run's suite did not pass" "true" "$(printf '%s' "$out" | grep "This run's suite did not pass" >/dev/null && echo true || echo false)"
+assert_eq "it does not blame a previous run" "false" "$(printf '%s' "$out" | grep 'A previous /lv-deploy' >/dev/null && echo true || echo false)"
 "$SCRIPT_DIR/lv-deploy-guard.sh" --arm --this-run >/dev/null 2>&1
 assert_eq "--this-run with anything but --recover is refused" "2" "$?"
 
@@ -3390,7 +3390,7 @@ git fetch -q origin
 
 before=$(progress_sig RELEASE)
 assert_eq "the signature names the pushed ref" "true" \
-  "$(printf '%s' "$before" | grep -q '^release:origin/release@' && echo true || echo false)"
+  "$(printf '%s' "$before" | grep '^release:origin/release@' >/dev/null && echo true || echo false)"
 
 # WFI-254: /lv-release fast-forwards LOCAL release at step 6 and only finds out
 # at step 7 that the suite failed. When the rollback then refuses, the local ref
@@ -3413,7 +3413,7 @@ assert_eq "an actual push to origin/release IS forward progress" "false" \
 git remote remove origin
 git update-ref -d refs/remotes/origin/release
 assert_eq "falls back to the local ref when nothing tracks a remote" "true" \
-  "$(progress_sig RELEASE | grep -q '^release:release@' && echo true || echo false)"
+  "$(progress_sig RELEASE | grep '^release:release@' >/dev/null && echo true || echo false)"
 
 cd "$TEST_DIR" || exit 1
 rm -rf "$PROG" "$PROG.origin.git"
@@ -3439,7 +3439,7 @@ sig() ( source "$SCRIPT_DIR/lv-orch-lib.sh"
         SELF_DIR="$SCRIPT_DIR"; progress_sig PLN-002 )
 first=$(sig)
 assert_eq "an outstanding pass is in the signature" "true" \
-  "$(printf '%s' "$first" | grep -qE ':c[0-9a-f]{12}$' && echo true || echo false)"
+  "$(printf '%s' "$first" | grep -E ':c[0-9a-f]{12}$' >/dev/null && echo true || echo false)"
 assert_eq "nothing moved, the signature holds" "$first" "$(sig)"
 printf '# PLN-001\n\n## Goal\nAn API, paged both ways.\n' > plans/PLN-001-dep/plan.md
 git commit -qam "replan PLN-001"

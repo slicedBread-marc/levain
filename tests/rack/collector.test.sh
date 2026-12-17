@@ -85,7 +85,7 @@ P1=$(hb_pid)
 if [ -n "$P1" ] && kill -0 "$P1" 2>/dev/null; then ok "and leaves a live collector behind it"; else bad "and leaves a live collector behind it (hb pid '$P1')"; fi
 ck "the lock names the same collector" "$(lock_pid)" "$P1"
 ck "it saved the snapshot" "$(jq -r '.schema' "$CACHE/grid.json" 2>/dev/null)" "1"
-[ -f "$CACHE/readers/plain-"* ] 2>/dev/null && ok "--plain left a reader record" || bad "--plain left a reader record"
+compgen -G "$CACHE/readers/plain-*" >/dev/null && ok "--plain left a reader record" || bad "--plain left a reader record"
 ck "the snapshot carries every --fields key, drawn or not" "$(field_of alpha tray | jq -r .queued)" "7"
 ck "and says whether dormant projects were scanned" "$(jq -r '.include_dormant' "$CACHE/grid.json")" "false"
 

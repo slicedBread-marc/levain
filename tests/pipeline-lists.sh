@@ -23,8 +23,8 @@ trap 'rm -rf "$TEST_DIR"' EXIT
 ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad() { echo "  ✗ $1"; [ $# -gt 1 ] && echo "      $2"; FAIL=$((FAIL + 1)); }
 assert_eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "want [$2], got [$3]"; fi; }
-has() { if printf '%s\n' "$2" | grep -qE -- "$3"; then ok "$1"; else bad "$1" "no /$3/ in: $2"; fi; }
-hasnt() { if printf '%s\n' "$2" | grep -qE -- "$3"; then bad "$1" "unexpected /$3/ in: $2"; else ok "$1"; fi; }
+has() { if printf '%s\n' "$2" | grep -E -- "$3" >/dev/null; then ok "$1"; else bad "$1" "no /$3/ in: $2"; fi; }
+hasnt() { if printf '%s\n' "$2" | grep -E -- "$3" >/dev/null; then bad "$1" "unexpected /$3/ in: $2"; else ok "$1"; fi; }
 
 # rc <cmd…> → the exit code only
 rc() { "$@" >/dev/null 2>&1; echo $?; }
@@ -293,7 +293,7 @@ assert_eq "complete is terminal, testing is not"       "0 1" \
 routes=$(awk '/case "\$state" in/{c=1; next} c && /^[[:space:]]*\*\)/{exit} c' "$SD/lv-orchestrate.sh")
 unrouted=""
 for s in $LV_STATES; do
-  printf '%s\n' "$routes" | grep -qE "(^|[[:space:]|])$s(\)|\|)" || unrouted="$unrouted $s"
+  printf '%s\n' "$routes" | grep -E "(^|[[:space:]|])$s(\)|\|)" >/dev/null || unrouted="$unrouted $s"
 done
 assert_eq "lv-orchestrate.sh has a route for every valid state" "" "$unrouted"
 unknown=""

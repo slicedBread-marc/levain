@@ -23,7 +23,7 @@ fails=0
 ok()  { printf '  ok   %s\n' "$1"; }
 bad() { printf '  FAIL %s\n' "$1"; fails=$((fails + 1)); }
 ck()  { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 — want [$3], got [$2]"; fi; }
-has() { if printf '%s\n' "$2" | grep -qF -- "$3"; then ok "$1"; else bad "$1 — no [$3] in: $2"; fi; }
+has() { if printf '%s\n' "$2" | grep -F -- "$3" >/dev/null; then ok "$1"; else bad "$1 — no [$3] in: $2"; fi; }
 
 # ── Fixture: core is depended on by app and web; core lists only app, and a
 #    ghost that declares nothing; legacy still uses the 13.x config name ──

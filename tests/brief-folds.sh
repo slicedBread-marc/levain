@@ -66,7 +66,7 @@ brief() {
 git add -A >/dev/null; git commit -qm seed
 
 spec_out() { "$S/lv-list-specable.sh" 2>/dev/null; }
-spec_err() { "$S/lv-list-specable.sh" 2>&1 >/dev/null; }
+spec_err() { { "$S/lv-list-specable.sh" >/dev/null; } 2>&1; }
 row() { spec_out | awk -F'\t' -v id="$1" '$1 == id'; }
 
 section "1. a Folds line withholds exactly what it lists"

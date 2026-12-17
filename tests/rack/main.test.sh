@@ -75,7 +75,7 @@ says "the drill level advertises m main" "$FIX/drill.txt" "m main"
 nsays "and no longer q board"            "$FIX/drill.txt" "q board"
 # After the second level is drawn, the first must not be drawn again.
 after() { awk '/gate file/ { seen = 1; buf = ""; next } seen { buf = buf $0 "\n" } END { printf "%s", buf }' "$1"; }
-if after "$FIX/drill.txt" | grep -q "PLN-042 spec-approval"; then bad "and does not stop at the level above"
+if after "$FIX/drill.txt" | grep "PLN-042 spec-approval" >/dev/null; then bad "and does not stop at the level above"
 else ok "and does not stop at the level above"; fi
 
 # 2. Esc still goes up one level, not to main.
@@ -83,7 +83,7 @@ seed
 printf '\n\x1b' > "$FIX/keys"
 drill_browse 0 "gates" "row gates" < "$FIX/keys" > "$FIX/esc.txt" 2>&1
 flag "esc does not go to main" "$to_main" false
-if after "$FIX/esc.txt" | grep -q "PLN-042 spec-approval"; then ok "esc repaints the level above"
+if after "$FIX/esc.txt" | grep "PLN-042 spec-approval" >/dev/null; then ok "esc repaints the level above"
 else bad "esc repaints the level above"; fi
 
 # 3. q in a drill level does nothing now.

@@ -90,7 +90,7 @@ t runner unset rate >/dev/null
 ck "unset drops the key" "$(j rate)" "<none>"
 ck "so show falls back to the manifest" "$(t runner | grep '^rate')" "rate	20/hour	manifest"
 t runner stop-for-day >/dev/null; ck "stop-for-day" "$(j state)" "stop-for-day"
-ls "$LV_SERVICES_DIR/delta" | grep -q '\.control\.json\.' && bad "no temp file is left behind" || ok "no temp file is left behind"
+ls "$LV_SERVICES_DIR/delta" | grep '\.control\.json\.' >/dev/null && bad "no temp file is left behind" || ok "no temp file is left behind"
 
 echo "── refusals ──"
 for kv in "rate 5/hr" "rate 0/hour" "concurrency x" "budget 400k" "hours 23-07" "ai_share 10"; do

@@ -56,13 +56,13 @@ out=$(bash "$GEN" --dir "$SKILLS")
 missing=""
 for f in "$SKILLS"/*/SKILL.md; do
   n=$(basename "$(dirname "$f")")
-  printf '%s\n' "$out" | grep -q "/$n " || missing="$missing $n"
+  printf '%s\n' "$out" | grep "/$n " >/dev/null || missing="$missing $n"
 done
 assert_eq "lists every skill and alias"               "" "$missing"
 assert_eq "aliases sit under Moved, not Skills"       "lv-stage-stop" \
   "$(printf '%s\n' "$out" | sed -n '/^Moved/,$p' | grep -o 'lv-stage-stop' | head -1)"
 assert_eq "--full prints usage blocks"                "true" \
-  "$(full=$(bash "$GEN" --dir "$SKILLS" --full); printf '%s\n' "$full" | grep -q '^── /lv-stage ──' && echo true || echo false)"
+  "$(full=$(bash "$GEN" --dir "$SKILLS" --full); printf '%s\n' "$full" | grep '^── /lv-stage ──' >/dev/null && echo true || echo false)"
 
 mkdir -p "$TEST_DIR/s/lv-x" "$TEST_DIR/s/lv-y"
 printf -- '---\nname: lv-x\ndescription: Does x. More.\n---\n\n## Usage\n\n```text\n/lv-x go\n```\n' > "$TEST_DIR/s/lv-x/SKILL.md"
@@ -70,7 +70,7 @@ printf -- '---\nname: lv-y\ndescription: Does y.\n---\n\nno usage\n' > "$TEST_DI
 assert_eq "--check fails on a skill with no usage"   "1" \
   "$(bash "$GEN" --dir "$TEST_DIR/s" --check >/dev/null 2>&1; echo $?)"
 assert_eq "--check names it"                          "true" \
-  "$(chk=$(bash "$GEN" --dir "$TEST_DIR/s" --check 2>&1); printf '%s\n' "$chk" | grep -q 'lv-y' && echo true || echo false)"
+  "$(chk=$(bash "$GEN" --dir "$TEST_DIR/s" --check 2>&1); printf '%s\n' "$chk" | grep 'lv-y' >/dev/null && echo true || echo false)"
 assert_eq "one sentence per line"                     "  /lv-x             Does x." \
   "$(bash "$GEN" --dir "$TEST_DIR/s" | grep '/lv-x')"
 assert_eq "a missing directory is an error"           "1" \

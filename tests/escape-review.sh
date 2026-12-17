@@ -23,7 +23,7 @@ trap cleanup EXIT
 ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad() { echo "  ✗ $1"; [ $# -gt 1 ] && echo "      $2"; FAIL=$((FAIL + 1)); }
 assert_eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "want [$2], got [$3]"; fi; }
-assert_has() { if printf '%s' "$3" | grep -qF -- "$2"; then ok "$1"; else bad "$1" "no [$2] in: $(printf '%s' "$3" | head -c 600)"; fi; }
+assert_has() { if printf '%s' "$3" | grep -F -- "$2" >/dev/null; then ok "$1"; else bad "$1" "no [$2] in: $(printf '%s' "$3" | head -c 600)"; fi; }
 unset LV_UNATTENDED LV_ROLE LV_ARTIFACT LV_ESCAPE_TICK LV_SECURITY_TICK
 export LV_HOUSEKEEP=0 LV_CLAUDE_PROJECTS="$TEST_DIR/projects"
 
@@ -53,7 +53,7 @@ esc() {  # esc <bug> <missed-by> [why] [change]
 echo "1. --candidates"
 out=$("$S/lv-escape.sh" --candidates)
 assert_has "a bug regressing a plan is a candidate" "$B1" "$out"
-if printf '%s' "$out" | grep -qx "$B3"; then bad "pre-existing is not"; else ok "pre-existing is not"; fi
+if printf '%s' "$out" | grep -x "$B3" >/dev/null; then bad "pre-existing is not"; else ok "pre-existing is not"; fi
 
 echo "2. --file"
 esc "$B1" verify
@@ -66,7 +66,7 @@ assert_has "…with the change as expected behaviour" "lv-verify checks every em
 assert_has "…and the class in its context" "escape: verify; $B1 regresses PLN-005" "$wi"
 assert_eq "escape.md is committed" "" "$(git status --porcelain "$(dir "$B1")/escape.md")"
 assert_has "…by escape(BUG-NNN)" "escape($B1): missed by verify" "$(git log -1 --format=%s -- "$(dir "$B1")/escape.md")"
-if printf '%s' "$("$S/lv-escape.sh" --candidates)" | grep -qx "$B1"; then bad "a reviewed bug is no longer a candidate"; else ok "a reviewed bug is no longer a candidate"; fi
+if printf '%s' "$("$S/lv-escape.sh" --candidates)" | grep -x "$B1" >/dev/null; then bad "a reviewed bug is no longer a candidate"; else ok "a reviewed bug is no longer a candidate"; fi
 lvi=$(printf '%s\n' "$out" | sed -n 's/^ESCAPE_ACTION=filed //p')
 esc "$B2" verify "Another miss." "lv-verify checks expiry."
 out=$("$S/lv-escape.sh" --file "$B2")

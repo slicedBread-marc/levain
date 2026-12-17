@@ -109,7 +109,7 @@ assert_contains "zero ticked steps render on one line" "step 0/3" "$OUT"
 N=$(printf '%s' "$OUT" | grep -c "PLN-041")
 [ "$N" = "1" ] && ok "pipeline row is a single line" || bad "pipeline row is a single line" "lines=$N"
 mv plans/PLN-041-relay-hardening/progress.md.bak plans/PLN-041-relay-hardening/progress.md
-if printf '%s' "$OUT" | grep -q "PLN-030"; then
+if printf '%s' "$OUT" | grep "PLN-030" >/dev/null; then
   bad "terminal plans excluded" "PLN-030 (complete) appeared"
 else
   ok "terminal plans excluded"
@@ -135,7 +135,7 @@ assert_contains "amendment surfaced"                  "AMENDMENTS: 1 amendment(s
 # into the next summary word for word; without a timestamp and a scoped
 # precedence claim, an hour-old STATE line outranks a script run seconds ago.
 OUT=$("$SCRIPTS/lv-rehydrate.sh" 2>/dev/null)
-if printf '%s' "$OUT" | grep -qE 'read from disk at [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z'; then
+if printf '%s' "$OUT" | grep -E 'read from disk at [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z' >/dev/null; then
   ok "the block stamps when it was read"
 else
   bad "the block stamps when it was read" "no ISO-8601 stamp in the header"
@@ -144,7 +144,7 @@ assert_contains "precedence is over the summary, not over everything" \
   "Where the summary disagrees, these values win" "$OUT"
 assert_contains "says it does not outrank a later script run" "SNAPSHOT, not a subscription" "$OUT"
 assert_contains "an older block is explicitly superseded" "superseded" "$OUT"
-if printf '%s' "$OUT" | grep -q "read from disk just now"; then
+if printf '%s' "$OUT" | grep "read from disk just now" >/dev/null; then
   bad "no unqualified freshness claim" "'just now' still present"
 else
   ok "no unqualified freshness claim"
@@ -180,7 +180,7 @@ rm -f .claude/orchestrator/gates/PLN-041.gate
 # with a step checklist, inside a block that says "these values win".
 echo "PLN-030" > .plan-ref            # complete, per the seeded registry
 OUT=$("$SCRIPTS/lv-rehydrate.sh" 2>/dev/null)
-if printf '%s' "$OUT" | grep -q "^PLAN: *PLN-030"; then
+if printf '%s' "$OUT" | grep "^PLAN: *PLN-030" >/dev/null; then
   bad "terminal .plan-ref not presented as current work" "PLN-030 shown as the plan"
 else
   ok "terminal .plan-ref not presented as current work"

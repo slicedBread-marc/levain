@@ -6,6 +6,14 @@ commits.
 
 ## Unreleased
 
+## 16.101.2 — 2026-12-17
+
+- The library's tests no longer fail at random under `set -o pipefail` (the coordinator's LVI-099):
+  their ~420 `printf "$out" | grep -q` checks drop `-q` and send grep's output to `/dev/null`, so
+  a matching check can no longer report a miss because the producer took SIGPIPE.
+  `tests/rack/collector.test.sh` tests for a reader record with `compgen -G` instead of `-f` on a
+  glob, and the stderr-only captures in `intake-groups.sh` and `brief-folds.sh` say so.
+
 ## 16.101.1 — 2026-12-17
 
 - Scripts no longer misread a match as a miss under `set -o pipefail` (the coordinator's LVI-099).

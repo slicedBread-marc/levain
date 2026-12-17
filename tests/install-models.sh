@@ -161,7 +161,7 @@ printf '@page "/account"\n' > src/App/Account.razor
 printf 'no page here\n' > src/App/Widget.razor
 git add -A; git commit -qm routes
 out=$("$REPO_ROOT/scripts/v2.00/lv-route-inventory.sh" develop)
-has() { if printf '%s' "$out" | grep -qF -- "$2"; then ok "$1"; else bad "$1" "no [$2] in: $out"; fi; }
+has() { if printf '%s' "$out" | grep -F -- "$2" >/dev/null; then ok "$1"; else bad "$1" "no [$2] in: $out"; fi; }
 has "a minimal-API MapPost" "src/Web/Endpoints.cs:1	aspnet-map"
 has "…its AllowAnonymous" "src/Web/Endpoints.cs:1	auth-attr"
 has "a MapGroup with RequireAuthorization" "src/Web/Endpoints.cs:2	aspnet-map"
@@ -172,10 +172,10 @@ has "app.use middleware" "src/server.js:2	express"
 has "a file-based app route" "app/admin/page.tsx:0	file-route"
 has "a pages/api route" "pages/api/me.ts:0	file-route"
 has "a razor @page" "src/App/Account.razor:0	file-route"
-if printf '%s' "$out" | grep -q "data.get\|Widget.razor\|README"; then bad "nothing else is listed" "$out"; else ok "nothing else is listed"; fi
+if printf '%s' "$out" | grep "data.get\|Widget.razor\|README" >/dev/null; then bad "nothing else is listed" "$out"; else ok "nothing else is listed"; fi
 assert_eq "an empty diff lists nothing" "" "$(git checkout -q develop && "$REPO_ROOT/scripts/v2.00/lv-route-inventory.sh" develop)"
 git checkout -q feature/x
-assert_eq "--tree reads the whole tree" "true" "$("$REPO_ROOT/scripts/v2.00/lv-route-inventory.sh" --tree | grep -q 'src/server.js:1	express' && echo true || echo false)"
+assert_eq "--tree reads the whole tree" "true" "$("$REPO_ROOT/scripts/v2.00/lv-route-inventory.sh" --tree | grep 'src/server.js:1	express' >/dev/null && echo true || echo false)"
 
 echo
 echo "================="

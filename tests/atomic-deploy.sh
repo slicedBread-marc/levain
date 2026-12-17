@@ -326,7 +326,7 @@ if [ -n "$dpid" ] && kill -0 "$dpid" 2>/dev/null; then
   # Give it a couple of sweep intervals to notice.
   moved=false
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if ps -o command= -p "$dpid" 2>/dev/null | grep -q "/gen/$b2/"; then moved=true; break; fi
+    if ps -o command= -p "$dpid" 2>/dev/null | grep "/gen/$b2/" >/dev/null; then moved=true; break; fi
     sleep 1
   done
 

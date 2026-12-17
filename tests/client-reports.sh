@@ -65,7 +65,7 @@ assert_eq() {
 # so each printed "command not found" and counted nothing.
 assert_contains() {
   local label="$1" needle="$2" haystack="$3"
-  if printf '%s' "$haystack" | grep -qF -- "$needle"; then
+  if printf '%s' "$haystack" | grep -F -- "$needle" >/dev/null; then
     printf '  \033[32m✓\033[0m %s\n' "$label"; PASS=$((PASS + 1))
   else
     printf '  \033[31m✗\033[0m %s\n      expected to contain: %s\n      actual: %s\n' "$label" "$needle" "$haystack"
@@ -147,9 +147,9 @@ section "Branch check on a greenfield repo (client-a WFI-001)"
 git checkout -q -b main 2>/dev/null || git checkout -q main
 out=$("$SCRIPT_DIR/lv-branch-check.sh" nonexistent-branch true 2>/dev/null)
 assert_eq "a missing branch is created rather than failing silently" "true" \
-  "$(printf '%s' "$out" | grep -q "CREATED_BRANCH='nonexistent-branch" && echo true || echo false)"
+  "$(printf '%s' "$out" | grep "CREATED_BRANCH='nonexistent-branch" >/dev/null && echo true || echo false)"
 assert_eq "and the caller is told what it is now on" "true" \
-  "$(printf '%s' "$out" | grep -q 'CURRENT_BRANCH=nonexistent-branch' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'CURRENT_BRANCH=nonexistent-branch' >/dev/null && echo true || echo false)"
 git checkout -q develop
 git branch -q -D nonexistent-branch main 2>/dev/null || true
 
@@ -179,9 +179,9 @@ printf 'local edit\n' >> carried.txt   # uncommitted
 out=$("$SCRIPT_DIR/lv-branch-check.sh" develop true 2>/dev/null)
 assert_eq "a dirty switch emits only KEY=VALUE lines" "true" "$(stdout_is_assignments "$out")"
 assert_eq "and still reports the branch it landed on" "true" \
-  "$(printf '%s' "$out" | grep -q 'CURRENT_BRANCH=develop' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'CURRENT_BRANCH=develop' >/dev/null && echo true || echo false)"
 assert_eq "and where it came from" "true" \
-  "$(printf '%s' "$out" | grep -q 'SWITCHED_FROM=feature/wfi124-side' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'SWITCHED_FROM=feature/wfi124-side' >/dev/null && echo true || echo false)"
 
 git checkout -q -- carried.txt 2>/dev/null || true
 git checkout -q develop
@@ -208,7 +208,7 @@ assert_eq "the DEVELOP registry is the one that moved" "testing" "$(registry_sta
 # The same path bug made every read report the worktree's copy.
 assert_eq "reads from a worktree see develop's registry" "true" \
   "$(env -C "$TEST_DIR/wt-101" "$SCRIPT_DIR/lv-list-testable.sh" 2>/dev/null \
-     | grep -q 'PLN-101-worktree-write' && echo true || echo false)"
+     | grep 'PLN-101-worktree-write' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "Sparse checkout in a linked worktree (client-a WFI-004, app WFI-006)"
@@ -280,11 +280,11 @@ PLAN
 "$SCRIPT_DIR/lv-goal-push.sh" PLN-103 "Implement Amendment A1" "Verify: 1 finding" >/dev/null 2>&1
 hist=$(awk '/^### Goal History/{f=1;next} /^## /{f=0} f' plans/PLN-103-goal-table/plan.md)
 assert_eq "the row is inside ### Goal History" "true" \
-  "$(printf '%s' "$hist" | grep -q 'Freeze the v1 capsule envelope contract' && echo true || echo false)"
+  "$(printf '%s' "$hist" | grep 'Freeze the v1 capsule envelope contract' >/dev/null && echo true || echo false)"
 assert_eq "the Tests table is untouched" "true" \
   "$(grep -q '^| T1 | round-trips | dotnet test | pass |$' plans/PLN-103-goal-table/plan.md && echo true || echo false)"
 assert_eq "no goal row leaked into Tests" "false" \
-  "$(awk '/^## Tests/{f=1} f' plans/PLN-103-goal-table/plan.md | grep -q 'Verify: 1 finding' && echo true || echo false)"
+  "$(awk '/^## Tests/{f=1} f' plans/PLN-103-goal-table/plan.md | grep 'Verify: 1 finding' >/dev/null && echo true || echo false)"
 assert_eq "the commented header became a real one" "1" \
   "$(grep -c '^| Date | Previous Goal | Trigger | Resolution |$' plans/PLN-103-goal-table/plan.md | xargs)"
 
@@ -379,9 +379,9 @@ printf '# Findings\n\n## Verify — 2026-08-02\n\n- [x] all clear\n' > plans/PLN
   --add plans/PLN-108-tracked/findings.md >/dev/null 2>&1
 committed=$(git show --stat --name-only --pretty=format: HEAD | tr -d ' ')
 assert_eq "the registry is in the transition commit" "true" \
-  "$(printf '%s' "$committed" | grep -qx 'plans/REGISTRY.md' && echo true || echo false)"
+  "$(printf '%s' "$committed" | grep -x 'plans/REGISTRY.md' >/dev/null && echo true || echo false)"
 assert_eq "so are the findings that justify it" "true" \
-  "$(printf '%s' "$committed" | grep -qx 'plans/PLN-108-tracked/findings.md' && echo true || echo false)"
+  "$(printf '%s' "$committed" | grep -x 'plans/PLN-108-tracked/findings.md' >/dev/null && echo true || echo false)"
 assert_eq "and HEAD agrees with the working tree" "testing" \
   "$(git show HEAD:plans/REGISTRY.md | grep '^| PLN-108 |' | awk -F'|' '{print $4}' | xargs)"
 
@@ -412,7 +412,7 @@ YML
 
   out=$(cd "$SCOPE_DIR" && ./scripts/lv-test-scope.sh PLN-107-scoped 2>/dev/null || true)
   assert_eq "a VSTest project still gets a filter" "true" \
-    "$(printf '%s' "$out" | grep -q 'FullyQualifiedName~Core.Tests' && echo true || echo false)"
+    "$(printf '%s' "$out" | grep 'FullyQualifiedName~Core.Tests' >/dev/null && echo true || echo false)"
 
   printf '{ "test": { "runner": "Microsoft.Testing.Platform" } }\n' > "$SCOPE_DIR/global.json"
   rc=0
@@ -424,7 +424,7 @@ YML
   printf 'testFilterStyle: vstest\ntestScopes:\n  unit:\n    - Core.Tests\n' > "$SCOPE_DIR/levain.yml"
   out=$(cd "$SCOPE_DIR" && ./scripts/lv-test-scope.sh PLN-107-scoped 2>/dev/null || true)
   assert_eq "testFilterStyle: vstest overrides the detection" "true" \
-    "$(printf '%s' "$out" | grep -q 'FullyQualifiedName~Core.Tests' && echo true || echo false)"
+    "$(printf '%s' "$out" | grep 'FullyQualifiedName~Core.Tests' >/dev/null && echo true || echo false)"
 else
   printf '  \033[33m—\033[0m yq not installed, skipping filter-style checks\n'
 fi
@@ -630,20 +630,20 @@ git add -A >/dev/null 2>&1 && git commit -qm "add PLN-120" >/dev/null 2>&1
 # the next sweep as free work. So the transition commits itself, immediately,
 # whether or not the caller passed --commit.
 assert_eq "a transition without --commit commits itself" "true" \
-  "$(git show --stat --name-only HEAD | grep -qx 'plans/REGISTRY.md' && echo true || echo false)"
+  "$(git show --stat --name-only HEAD | grep -x 'plans/REGISTRY.md' >/dev/null && echo true || echo false)"
 assert_eq "and nothing is left dirty for someone else to pick up" "true" \
-  "$(git diff --cached --name-only | grep -qx 'plans/REGISTRY.md' && echo false || echo true)"
+  "$(git diff --cached --name-only | grep -x 'plans/REGISTRY.md' >/dev/null && echo false || echo true)"
 assert_eq "and HEAD's registry holds the new state" "active" \
   "$(git show HEAD:plans/REGISTRY.md | grep '^| PLN-120 |' | awk -F'|' '{print $4}' | xargs)"
 assert_eq "and the message names the transition" "true" \
-  "$(git log -1 --format=%s | grep -q 'registry(PLN-120): ready → active' && echo true || echo false)"
+  "$(git log -1 --format=%s | grep 'registry(PLN-120): ready → active' >/dev/null && echo true || echo false)"
 
 # --no-commit is the opt-out, for a caller that really does want to bundle it.
 registry_add_row PLN-121 staged-only ready
 "$SCRIPT_DIR/lv-commit.sh" "add PLN-121" --add plans/REGISTRY.md >/dev/null 2>&1
 "$SCRIPT_DIR/lv-registry-update.sh" PLN-121 ready active --no-commit >/dev/null 2>&1
 assert_eq "--no-commit stages without committing" "true" \
-  "$(git diff --cached --name-only | grep -qx 'plans/REGISTRY.md' && echo true || echo false)"
+  "$(git diff --cached --name-only | grep -x 'plans/REGISTRY.md' >/dev/null && echo true || echo false)"
 git commit -qm "implement(PLN-121-staged-only): carries its own transition" >/dev/null 2>&1
 
 # Phase 3 named only progress.md and findings.md, so the plan.md checklist
@@ -657,13 +657,13 @@ git commit -qm "implement(PLN-121-staged-only): carries its own transition" >/de
 phase3=$(awk '/^25\. \*\*Move the plan to/,/^26\./' \
   "$LIB_ROOT/skills/lv-implement/SKILL.md")
 assert_eq "Phase 3 commits the whole plan folder and the registry" "true" \
-  "$(printf '%s' "$phase3" | grep -q -- '--add plans/PLN-NNN-<slug>/' && echo true || echo false)"
+  "$(printf '%s' "$phase3" | grep -- '--add plans/PLN-NNN-<slug>/' >/dev/null && echo true || echo false)"
 assert_eq "and carries the transition in that same commit" "true" \
-  "$(printf '%s' "$phase3" | grep -q 'lv-registry-update.sh PLN-NNN active verify' && echo true || echo false)"
+  "$(printf '%s' "$phase3" | grep 'lv-registry-update.sh PLN-NNN active verify' >/dev/null && echo true || echo false)"
 # The hook that launches the verify agent matches on the commit SUBJECT, so
 # fusing the two commits only works if the fused one still says the words.
 assert_eq "and its message still triggers the verify hook" "true" \
-  "$(printf '%s' "$phase3" | grep -q -- '--commit "implement(PLN-NNN-<slug>): verified, moved to verify"' && echo true || echo false)"
+  "$(printf '%s' "$phase3" | grep -- '--commit "implement(PLN-NNN-<slug>): verified, moved to verify"' >/dev/null && echo true || echo false)"
 
 # A bare `git add -A` on a feature branch commits whatever the last deploy
 # wrote as if the plan had changed it.
@@ -701,7 +701,7 @@ assert_ok "and the builder's exit transition now matches" \
 # The error that sent a worker looking for a missing row.
 err=$("$SCRIPT_DIR/lv-registry-update.sh" PLN-122 active verify 2>&1 || true)
 assert_eq "a from_state mismatch names the state the plan IS in" "true" \
-  "$(printf '%s' "$err" | grep -q "is in state 'draft', not 'active'" && echo true || echo false)"
+  "$(printf '%s' "$err" | grep "is in state 'draft', not 'active'" >/dev/null && echo true || echo false)"
 
 assert_eq "lv-spec no longer hardcodes ready on the replan exit" "true" \
   "$(grep -q 'lv-replan-target.sh PLN-NNN --apply' "$LIB_ROOT/skills/lv-spec/SKILL.md" && echo true || echo false)"
@@ -724,10 +724,10 @@ section "The fix cycle sets its own container name and port (client-a WFI-025)"
 # ...-pln001 on 8101.
 assert_eq "the fix cycle runs lv-plan-port.sh" "true" \
   "$(awk '/^## Fix cycle/, /^## Worktree workflow/' "$LIB_ROOT/skills/lv-implement/SKILL.md" \
-     | grep -q 'lv-plan-port.sh' && echo true || echo false)"
+     | grep 'lv-plan-port.sh' >/dev/null && echo true || echo false)"
 assert_eq "and says why a second session cannot inherit it" "true" \
   "$(awk '/^## Fix cycle/, /^## Worktree workflow/' "$LIB_ROOT/skills/lv-implement/SKILL.md" \
-     | grep -q 'COMPOSE_PROJECT_NAME' && echo true || echo false)"
+     | grep 'COMPOSE_PROJECT_NAME' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "The tag vocabulary is the project's own (client-a WFI-030)"
@@ -752,11 +752,11 @@ git add -A >/dev/null 2>&1 && git commit -qm "tag fixture" >/dev/null 2>&1
 
 tags_out=$("$SCRIPT_DIR/lv-list-tags.sh" 2>/dev/null || true)
 assert_eq "a tag no shipped list contained is reported" "true" \
-  "$(printf '%s' "$tags_out" | grep -q '^contract' && echo true || echo false)"
+  "$(printf '%s' "$tags_out" | grep '^contract' >/dev/null && echo true || echo false)"
 assert_eq "gating tags are marked as such" "true" \
-  "$(printf '%s' "$tags_out" | grep -qE '^contract\s+1\s+gate$' && echo true || echo false)"
+  "$(printf '%s' "$tags_out" | grep -E '^contract\s+1\s+gate$' >/dev/null && echo true || echo false)"
 assert_eq "and non-gating ones are not" "true" \
-  "$(printf '%s' "$tags_out" | grep -qE '^relay\s+2\s+—$' && echo true || echo false)"
+  "$(printf '%s' "$tags_out" | grep -E '^relay\s+2\s+—$' >/dev/null && echo true || echo false)"
 assert_eq "most-used first" "relay" "$(printf '%s' "$tags_out" | head -1 | cut -f1)"
 assert_eq "--gating lists only what carries a gate" "contract" \
   "$("$SCRIPT_DIR/lv-list-tags.sh" --gating 2>/dev/null | tr '\n' ',' | sed 's/,$//')"
@@ -764,7 +764,7 @@ assert_eq "--gating lists only what carries a gate" "contract" \
 # A gate tag nobody has used yet is the one a planner most needs offered.
 printf 'specApproval:\n  mode: verdict\n  gateTags:\n    - contract\n    - unused-gate\n' > levain.yml
 assert_eq "an unused gate tag is still listed" "true" \
-  "$("$SCRIPT_DIR/lv-list-tags.sh" 2>/dev/null | grep -qE '^unused-gate\s+0\s+gate$' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-list-tags.sh" 2>/dev/null | grep -E '^unused-gate\s+0\s+gate$' >/dev/null && echo true || echo false)"
 printf 'specApproval:\n  mode: verdict\n  gateTags:\n    - contract\n' > levain.yml
 
 # The hard failure: the tag that gates could not be assigned at all.
@@ -776,13 +776,13 @@ assert_eq "and it lands in the registry" "relay,contract" \
 # and SIGPIPEs the producer, which pipefail then reports as a failed pipeline.
 warn=$("$SCRIPT_DIR/lv-set-tags.sh" PLN-132 relay,brand-new 2>&1 >/dev/null || true)
 assert_eq "a name new to the project warns rather than failing" "true" \
-  "$(printf '%s' "$warn" | grep -q 'new tag' && echo true || echo false)"
+  "$(printf '%s' "$warn" | grep 'new tag' >/dev/null && echo true || echo false)"
 
 assert_eq "the prompt no longer offers another project's vocabulary" "false" \
   "$(grep -q 'Tags (comma-separated): security, arcade' "$LIB_ROOT/skills/lv-spec/SKILL.md" && echo true || echo false)"
 assert_eq "step 4c reads the project's own tags" "true" \
   "$(awk '/^4c\./, /^5\./' "$LIB_ROOT/skills/lv-spec/SKILL.md" \
-     | grep -q 'lv-list-tags.sh' && echo true || echo false)"
+     | grep 'lv-list-tags.sh' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "The review runs before the gate, not after it (client-a WFI-028)"
@@ -802,10 +802,10 @@ assert_eq "the gate mode and the tag path share one exit" "true" \
   "$(grep -q '^## Exit — unattended' "$LIB_ROOT/skills/lv-spec/SKILL.md" && echo true || echo false)"
 assert_eq "a Blocked verdict never reaches a human directly" "true" \
   "$(awk '/^## Exit — unattended/, /^## Replanning/' "$LIB_ROOT/skills/lv-spec/SKILL.md" \
-     | grep -q 'same fix loop' && echo true || echo false)"
+     | grep 'same fix loop' >/dev/null && echo true || echo false)"
 assert_eq "the gate question carries the verdict" "true" \
   "$(awk '/^## Exit — unattended/, /^## Replanning/' "$LIB_ROOT/skills/lv-spec/SKILL.md" \
-     | grep -q 'Review: Approved with notes' && echo true || echo false)"
+     | grep 'Review: Approved with notes' >/dev/null && echo true || echo false)"
 # v4.2.0 asserted a flat "do not re-run the review". WFI-046 made it
 # conditional — a verdict that predates the plan's last amendment MUST be
 # re-run — so the assertion tracks the narrower contract: don't re-run one that
@@ -819,7 +819,7 @@ assert_eq "and a batch drain does not re-review what already has a verdict" "tru
 # close, transition, unclaim.
 assert_eq "lv-attend: a needs-input answer that completes the plan closes under a claim" "true" \
   "$(awk '/^### `needs-input`/, /^## After each gate/' "$LIB_ROOT/skills/lv-attend/SKILL.md" \
-     | grep -q 'completes the plan, hold a claim across the close' && echo true || echo false)"
+     | grep 'completes the plan, hold a claim across the close' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "The consistency closure reaches the docs the plans cite (client-a WFI-029)"
@@ -847,13 +847,13 @@ assert_eq "and carries each plan's state" "ready" \
 
 docs_out=$("$SCRIPT_DIR/lv-list-cited-docs.sh" PLN-142 2>/dev/null || true)
 assert_eq "a doc cited by a TRANSITIVE dependency is reached" "true" \
-  "$(printf '%s' "$docs_out" | grep -q '20-multi-instance.md' && echo true || echo false)"
+  "$(printf '%s' "$docs_out" | grep '20-multi-instance.md' >/dev/null && echo true || echo false)"
 assert_eq "the doc cited by two plans is listed first" "docs/plan/reference/07-remote-cli.md" \
   "$(printf '%s' "$docs_out" | head -1 | cut -f1)"
 assert_eq "and names both citing plans, which is the pair to cross-read" "PLN-141,PLN-142" \
   "$(printf '%s' "$docs_out" | head -1 | cut -f2)"
 assert_eq "a cited path that does not exist is dropped" "false" \
-  "$(printf '%s' "$docs_out" | grep -q '99-absent' && echo true || echo false)"
+  "$(printf '%s' "$docs_out" | grep '99-absent' >/dev/null && echo true || echo false)"
 assert_eq "a plan citing nothing is not an error" "0" \
   "$("$SCRIPT_DIR/lv-list-cited-docs.sh" PLN-140 >/dev/null 2>&1; echo $?)"
 
@@ -959,7 +959,7 @@ git add -A >/dev/null 2>&1 && git commit -qm "goal fixture" >/dev/null 2>&1
 
 delta=$("$SCRIPT_DIR/lv-goal-delta.sh" PLN-150 2>/dev/null || true)
 assert_eq "an untouched goal reports unchanged" "true" \
-  "$(printf '%s' "$delta" | grep -q '^GOAL_STATUS:   unchanged' && echo true || echo false)"
+  "$(printf '%s' "$delta" | grep '^GOAL_STATUS:   unchanged' >/dev/null && echo true || echo false)"
 
 # The case that actually occurred: the Goal LINE is untouched and the
 # reduction lands in an amendment, so a goal-line diff alone would miss it.
@@ -967,9 +967,9 @@ printf '# PLN-150\n\n## Goal\nRelay answers and applies fixes while the user is 
   > plans/PLN-150-relay-scope/plan.md
 delta=$("$SCRIPT_DIR/lv-goal-delta.sh" PLN-150 2>/dev/null || true)
 assert_eq "the goal line alone still reads unchanged" "true" \
-  "$(printf '%s' "$delta" | grep -q '^GOAL_STATUS:   unchanged' && echo true || echo false)"
+  "$(printf '%s' "$delta" | grep '^GOAL_STATUS:   unchanged' >/dev/null && echo true || echo false)"
 assert_eq "so the new amendment text is printed for the judgement" "true" \
-  "$(printf '%s' "$delta" | grep -q 'ANSWER-ONLY' && echo true || echo false)"
+  "$(printf '%s' "$delta" | grep 'ANSWER-ONLY' >/dev/null && echo true || echo false)"
 assert_eq "and the amendment is counted" "1" \
   "$(printf '%s' "$delta" | awk '/^AMENDMENTS_NEW:/{print $2}')"
 
@@ -978,9 +978,9 @@ printf '# PLN-150\n\n## Goal\nRelay answers questions while the user is away.\n'
   > plans/PLN-150-relay-scope/plan.md
 delta=$("$SCRIPT_DIR/lv-goal-delta.sh" PLN-150 2>/dev/null || true)
 assert_eq "an edited goal is measured against the ORIGINAL, not the last commit" "true" \
-  "$(printf '%s' "$delta" | grep -q '^GOAL_ORIGINAL: Relay answers and applies fixes' && echo true || echo false)"
+  "$(printf '%s' "$delta" | grep '^GOAL_ORIGINAL: Relay answers and applies fixes' >/dev/null && echo true || echo false)"
 assert_eq "and reports changed" "true" \
-  "$(printf '%s' "$delta" | grep -q '^GOAL_STATUS:   changed' && echo true || echo false)"
+  "$(printf '%s' "$delta" | grep '^GOAL_STATUS:   changed' >/dev/null && echo true || echo false)"
 
 # grep -c, not -q: -q exits on the first match, awk dies of SIGPIPE writing the
 # rest of the section, and pipefail reads that as a miss once the section grows.
@@ -1003,9 +1003,9 @@ section "Port vars reach the post-commit hook (client-a WFI-039/041/043)"
 # container name and port.
 port_out=$("$SCRIPT_DIR/lv-plan-port.sh" PLN-004-capsule-service)
 assert_eq "the port line is exported" "true" \
-  "$(printf '%s' "$port_out" | grep -q '^export FEATURE_PORT=8104$' && echo true || echo false)"
+  "$(printf '%s' "$port_out" | grep '^export FEATURE_PORT=8104$' >/dev/null && echo true || echo false)"
 assert_eq "the project name is exported" "true" \
-  "$(printf '%s' "$port_out" | grep -q '^export COMPOSE_PROJECT_NAME=' && echo true || echo false)"
+  "$(printf '%s' "$port_out" | grep '^export COMPOSE_PROJECT_NAME=' >/dev/null && echo true || echo false)"
 
 # The distinction the bug turned on: exported vars survive into a child.
 port_seen=$(eval "$port_out"; bash -c 'echo "${FEATURE_PORT:-unset}"')
@@ -1016,13 +1016,13 @@ assert_eq "a child process sees the port" "8104" "$port_seen"
 # producer's 141 rather than grep's 0.
 v1x_out=$("$LIB_SCRIPTS/v1.x/lv-plan-port.sh" PLN-004-x)
 assert_eq "the v1.x snapshot exports too" "true" \
-  "$(printf '%s' "$v1x_out" | grep -q '^export FEATURE_PORT=' && echo true || echo false)"
+  "$(printf '%s' "$v1x_out" | grep '^export FEATURE_PORT=' >/dev/null && echo true || echo false)"
 
 # Step 7 of the fix cycle is the one step that commits from its own bash call,
 # so it must re-resolve rather than inherit.
 assert_eq "the fix cycle's commit step sets the port itself" "true" \
   "$(awk '/^7\. \*\*When all findings are checked off/, /^## Worktree workflow/' \
-       "$LIB_ROOT/skills/lv-implement/SKILL.md" | grep -q 'lv-plan-port.sh' && echo true || echo false)"
+       "$LIB_ROOT/skills/lv-implement/SKILL.md" | grep 'lv-plan-port.sh' >/dev/null && echo true || echo false)"
 
 # The hook derives its own identity rather than trusting the caller at all.
 assert_eq "the commit hook reads .plan-ref" "true" \
@@ -1032,7 +1032,7 @@ assert_eq "the commit hook reads .plan-ref" "true" \
 # passes whether or not the hook gets it.
 assert_eq "and install.sh bakes the slug into it" "true" \
   "$(awk '/{{local_start_command}}/, /on-implement-commit.sh"$/' "$LIB_ROOT/install.sh" \
-     | grep -q 'project_slug' && echo true || echo false)"
+     | grep 'project_slug' >/dev/null && echo true || echo false)"
 
 # The hook duplicates lv-plan-port.sh's formula, so prove they agree — by
 # RUNNING the hook's copy against the same input, not by pattern-matching the
@@ -1200,7 +1200,7 @@ assert_eq "a leading **/ matches nested" "web/views/home.html" \
 assert_eq "the dot in a glob is escaped, so *.razor is not *?razor" "" "$(glob_hit 'src/**/*Xrazor')"
 escaped=$(glob_to_regex 'a.b')
 assert_eq "the escape pass actually escapes" "true" \
-  "$(printf '%s' "$escaped" | grep -qF 'a\.b' && echo true || echo false)"
+  "$(printf '%s' "$escaped" | grep -F 'a\.b' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A stash only ever restores its own work (client-a WFI-036)"
@@ -1243,9 +1243,9 @@ LVT="$LIB_ROOT/skills/lv-test/SKILL.md"
 assert_eq "lv-test has no browser mode section" "false" \
   "$(grep -q '^## Browser mode' "$LVT" && echo true || echo false)"
 assert_eq "and no usage line offering it" "false" \
-  "$(sed -n '/^## Usage/,$p' "$LVT" | grep -q 'browser' && echo true || echo false)"
+  "$(sed -n '/^## Usage/,$p' "$LVT" | grep 'browser' >/dev/null && echo true || echo false)"
 assert_eq "install retires the lv-chrome-test alias in clients" "true" \
-  "$(sed -n '/^RETIRED_SKILLS=(/,/^)/p' "$LIB_ROOT/install.sh" | grep -q '"lv-chrome-test"' && echo true || echo false)"
+  "$(sed -n '/^RETIRED_SKILLS=(/,/^)/p' "$LIB_ROOT/install.sh" | grep '"lv-chrome-test"' >/dev/null && echo true || echo false)"
 assert_eq "step 3c auto-checks Manual eyes criteria too" "true" \
   "$(grep -q '^3c\. \*\*Auto-check every criterion with headless Playwright\*\*.*#### Manual. criterion tagged .(eyes:blocking)' "$LVT" && echo true || echo false)"
 assert_eq "step 6 commits test-progress.md before asking the gate" "true" \
@@ -1272,11 +1272,11 @@ printf 'test_filter_flag: "--filter"\ntestFilterStyle: mtp\ntestScopes:\n  unit:
 if command -v yq >/dev/null 2>&1; then
   mtp_args=$(cd "$SCOPE2" && ./scripts/lv-test-scope.sh PLN-160-mtp --args 2>/dev/null || true)
   assert_eq "an MTP scope emits --filter-class, not FullyQualifiedName" "true" \
-    "$(printf '%s' "$mtp_args" | grep -q -- "--filter-class '\*Core.Tests\*'" && echo true || echo false)"
+    "$(printf '%s' "$mtp_args" | grep -- "--filter-class '\*Core.Tests\*'" >/dev/null && echo true || echo false)"
   # Filtering across a solution makes zero-match projects exit 8, so a run whose
   # selected tests all passed still reports failure without this.
   assert_eq "and carries --ignore-exit-code 8" "true" \
-    "$(printf '%s' "$mtp_args" | grep -q -- '--ignore-exit-code 8' && echo true || echo false)"
+    "$(printf '%s' "$mtp_args" | grep -- '--ignore-exit-code 8' >/dev/null && echo true || echo false)"
 
   printf 'test_filter_flag: "--filter"\ntestFilterStyle: vstest\ntestScopes:\n  unit:\n    - Core.Tests\n' \
     > "$SCOPE2/levain.yml"
@@ -1285,13 +1285,13 @@ if command -v yq >/dev/null 2>&1; then
   # On an UNFILTERED run exit 8 means the suite really found no tests, so the
   # ignore must never leak into the vstest path.
   assert_eq "and never carries the MTP exit-code ignore" "false" \
-    "$(printf '%s' "$vs_args" | grep -q -- '--ignore-exit-code' && echo true || echo false)"
+    "$(printf '%s' "$vs_args" | grep -- '--ignore-exit-code' >/dev/null && echo true || echo false)"
 
   printf 'testFilterStyle: auto\ntestScopes:\n  unit:\n    - Core.Tests\n' > "$SCOPE2/levain.yml"
   printf '{ "test": { "runner": "Microsoft.Testing.Platform" } }\n' > "$SCOPE2/global.json"
   auto_args=$(cd "$SCOPE2" && ./scripts/lv-test-scope.sh PLN-160-mtp --args 2>/dev/null || true)
   assert_eq "auto-detection routes an MTP project to mtp, not to the full suite" "true" \
-    "$(printf '%s' "$auto_args" | grep -q -- '--filter-class' && echo true || echo false)"
+    "$(printf '%s' "$auto_args" | grep -- '--filter-class' >/dev/null && echo true || echo false)"
 fi
 
 assert_eq "lv-verify asks for the whole argument string" "true" \
@@ -1478,7 +1478,7 @@ assert_eq "and the reason survives in progress.md" "true" \
 assert_eq "and the reason is committed with the row, not left dirty" "" \
   "$(git status --porcelain -- plans/PLN-035-dropped/progress.md plans/REGISTRY.md)"
 assert_eq "in the abandonment's own commit" "true" \
-  "$(git show --name-only --format= HEAD | grep -q 'PLN-035-dropped/progress.md' && echo true || echo false)"
+  "$(git show --name-only --format= HEAD | grep 'PLN-035-dropped/progress.md' >/dev/null && echo true || echo false)"
 
 # An incomplete dep is "not yet"; an abandoned one is "never". Reported the same
 # way, an abandoned dep blocked its dependents forever with no way to clear it.
@@ -1509,9 +1509,9 @@ printf '# x\n' > plans/PLN-051-maze-crumbs/plan.md
 
 audit=$("$SCRIPT_DIR/lv-registry-audit.sh" 2>/dev/null || true)
 assert_eq "a plan folder with no registry row is reported" "true" \
-  "$(printf '%s' "$audit" | grep -q 'MISSING ROW.*PLN-051' && echo true || echo false)"
+  "$(printf '%s' "$audit" | grep 'MISSING ROW.*PLN-051' >/dev/null && echo true || echo false)"
 assert_eq "two folders sharing an ID are reported" "true" \
-  "$(printf '%s' "$audit" | grep -q 'DUPLICATE DIR PLN-064' && echo true || echo false)"
+  "$(printf '%s' "$audit" | grep 'DUPLICATE DIR PLN-064' >/dev/null && echo true || echo false)"
 assert_eq "the audit exits non-zero when it finds something" "1" \
   "$("$SCRIPT_DIR/lv-registry-audit.sh" >/dev/null 2>&1; echo $?)"
 
@@ -1541,7 +1541,7 @@ mkdir -p "$STALE_DIR/plans/PLN-037-lost" && (
 
 stale_audit=$(cd "$STALE_DIR" && "$SCRIPT_DIR/lv-registry-audit.sh" 2>/dev/null || true)
 assert_eq "a draft plan sitting on real commits is reported" "true" \
-  "$(printf '%s' "$stale_audit" | grep -q 'STALE STATE.*PLN-037' && echo true || echo false)"
+  "$(printf '%s' "$stale_audit" | grep 'STALE STATE.*PLN-037' >/dev/null && echo true || echo false)"
 
 # This fixture has exactly ONE thing wrong, and the finding is written over two
 # lines. Both lines used to go through report(), so the tally counted the
@@ -1571,7 +1571,7 @@ mkdir -p "$SLUG/plans/PLN-019-capsule-base64url-encoding" \
 
 slug_audit=$(cd "$SLUG" && "$SCRIPT_DIR/lv-registry-audit.sh" 2>&1 || true)
 assert_eq "a number inside a slug is not mistaken for an artifact ID" "true" \
-  "$(printf '%s' "$slug_audit" | grep -q 'COUNTER' && echo false || echo true)"
+  "$(printf '%s' "$slug_audit" | grep 'COUNTER' >/dev/null && echo false || echo true)"
 assert_eq "and the audit is clean on client-a's actual shape" "registry audit: clean" \
   "$(printf '%s' "$slug_audit" | grep 'registry audit:')"
 
@@ -1584,11 +1584,11 @@ assert_eq "and the audit is clean on client-a's actual shape" "registry audit: c
 ( cd "$SLUG" && sed -i.bak 's/<!-- Counter: 21 -->/<!-- Counter: 19 -->/' plans/REGISTRY.md && rm -f plans/REGISTRY.md.bak )
 behind_audit=$(cd "$SLUG" && "$SCRIPT_DIR/lv-registry-audit.sh" 2>&1 || true)
 assert_eq "a counter behind the highest live ID is still surfaced" "true" \
-  "$(printf '%s' "$behind_audit" | grep -q 'COUNTER.*highest ID in use (20)' && echo true || echo false)"
+  "$(printf '%s' "$behind_audit" | grep 'COUNTER.*highest ID in use (20)' >/dev/null && echo true || echo false)"
 assert_eq "and it says the allocator handles it, not 'set it by hand'" "true" \
-  "$(printf '%s' "$behind_audit" | grep -q 'advances past it on its own' && echo true || echo false)"
+  "$(printf '%s' "$behind_audit" | grep 'advances past it on its own' >/dev/null && echo true || echo false)"
 assert_eq "no hand-edit is advised — that is the one way to cause a collision" "false" \
-  "$(printf '%s' "$behind_audit" | grep -q 'Set it to' && echo true || echo false)"
+  "$(printf '%s' "$behind_audit" | grep 'Set it to' >/dev/null && echo true || echo false)"
 assert_eq "and it does not count as a problem" "registry audit: clean" \
   "$(printf '%s' "$behind_audit" | grep 'registry audit:')"
 # The allocator's own behaviour is the reason the audit can stand down.
@@ -1648,11 +1648,11 @@ bash "$LIB_ROOT/install.sh" "$DEPLOYC" >/dev/null 2>&1 || true
 printf '\n# forced change\n' >> "$DEPLOYC/levain.yml"
 deploy_out=$(bash "$LIB_ROOT/install.sh" "$DEPLOYC" 2>&1 || true)
 assert_eq "a re-deploy leaves the client's tree clean" "true" \
-  "$(cd "$DEPLOYC" && git status --porcelain | grep -q . && echo false || echo true)"
+  "$(cd "$DEPLOYC" && git status --porcelain | grep . >/dev/null && echo false || echo true)"
 assert_eq "and says what it landed" "true" \
-  "$(printf '%s' "$deploy_out" | grep -q 'tree left clean' && echo true || echo false)"
+  "$(printf '%s' "$deploy_out" | grep 'tree left clean' >/dev/null && echo true || echo false)"
 assert_eq "under its own message, not a plan's" "true" \
-  "$(cd "$DEPLOYC" && git log -1 --pretty=%s | grep -q '^chore: sync workflow harness to v' && echo true || echo false)"
+  "$(cd "$DEPLOYC" && git log -1 --pretty=%s | grep '^chore: sync workflow harness to v' >/dev/null && echo true || echo false)"
 
 # It must commit ONLY its own paths — never the shared index, which on develop
 # holds every other live worker's staged work (WFI-122, WFI-123).
@@ -1660,7 +1660,7 @@ assert_eq "under its own message, not a plan's" "true" \
 printf '\n# forced change\n' >> "$DEPLOYC/levain.yml"
 bash "$LIB_ROOT/install.sh" "$DEPLOYC" >/dev/null 2>&1 || true
 assert_eq "another worker's staged file is not swept into the deploy commit" "true" \
-  "$(cd "$DEPLOYC" && git diff --cached --name-only | grep -qx 'other.txt' && echo true || echo false)"
+  "$(cd "$DEPLOYC" && git diff --cached --name-only | grep -x 'other.txt' >/dev/null && echo true || echo false)"
 ( cd "$DEPLOYC" && git reset -q HEAD other.txt && rm -f other.txt ) >/dev/null 2>&1
 
 # Off a pipeline branch, the deploy's changes are not this branch's to carry.
@@ -1668,9 +1668,9 @@ assert_eq "another worker's staged file is not swept into the deploy commit" "tr
 printf '\n# forced change\n' >> "$DEPLOYC/levain.yml"
 foreign_out=$(bash "$LIB_ROOT/install.sh" "$DEPLOYC" 2>&1 || true)
 assert_eq "on a foreign branch it says so instead of committing" "true" \
-  "$(printf '%s' "$foreign_out" | grep -q "not a branch a deploy should commit to" && echo true || echo false)"
+  "$(printf '%s' "$foreign_out" | grep "not a branch a deploy should commit to" >/dev/null && echo true || echo false)"
 assert_eq "and leaves the change for develop to land" "true" \
-  "$(cd "$DEPLOYC" && git status --porcelain | grep -q 'levain.yml' && echo true || echo false)"
+  "$(cd "$DEPLOYC" && git status --porcelain | grep 'levain.yml' >/dev/null && echo true || echo false)"
 
 # Nor on a promotion branch (coordinator WFI-010): an approval is scoped to the
 # release/main tip it was given for, and a sync commit there lapses it.
@@ -1682,7 +1682,7 @@ rel_out=$(bash "$LIB_ROOT/install.sh" "$DEPLOYC" 2>&1 || true)
 assert_eq "on release it commits nothing — the approved tip does not move" "$rel_before" \
   "$(cd "$DEPLOYC" && git rev-parse release)"
 assert_eq "and says why" "true" \
-  "$(printf '%s' "$rel_out" | grep -q "would lapse a pending approval" && echo true || echo false)"
+  "$(printf '%s' "$rel_out" | grep "would lapse a pending approval" >/dev/null && echo true || echo false)"
 ( cd "$DEPLOYC" && git checkout -q -- . && git checkout -q -b main develop ) >/dev/null 2>&1
 main_before=$(cd "$DEPLOYC" && git rev-parse main)
 printf '\n# forced change\n' >> "$DEPLOYC/levain.yml"
@@ -1695,7 +1695,7 @@ assert_eq "nor on main while develop exists" "$main_before" \
 printf '\n# forced change\n' >> "$DEPLOYC/levain.yml"
 bash "$LIB_ROOT/install.sh" "$DEPLOYC" --no-commit >/dev/null 2>&1 || true
 assert_eq "--no-commit leaves the tree dirty on purpose" "true" \
-  "$(cd "$DEPLOYC" && git status --porcelain | grep -q 'levain.yml' && echo true || echo false)"
+  "$(cd "$DEPLOYC" && git status --porcelain | grep 'levain.yml' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A test result carries proof of which tree it measured (client-a WFI-132)"
@@ -1717,13 +1717,13 @@ assert_fails "a run from the main worktree is refused" \
   env -C "$TREE" "$SCRIPT_DIR/lv-test-tree.sh" PLN-051-mint-names
 tree_err=$(cd "$TREE" && "$SCRIPT_DIR/lv-test-tree.sh" PLN-051-mint-names 2>&1 >/dev/null || true)
 assert_eq "and says the result would be about develop, not this plan" "true" \
-  "$(printf '%s' "$tree_err" | grep -q 'main worktree' && echo true || echo false)"
+  "$(printf '%s' "$tree_err" | grep 'main worktree' >/dev/null && echo true || echo false)"
 assert_eq "and gives the cd that fixes it" "true" \
-  "$(printf '%s' "$tree_err" | grep -q 'Fix: cd .*feature-branches/PLN-051-mint-names' && echo true || echo false)"
+  "$(printf '%s' "$tree_err" | grep 'Fix: cd .*feature-branches/PLN-051-mint-names' >/dev/null && echo true || echo false)"
 
 tree_ok=$(cd "$TREE/feature-branches/PLN-051-mint-names" && "$SCRIPT_DIR/lv-test-tree.sh" PLN-051-mint-names)
 assert_eq "from the plan's own worktree it stamps the run" "true" \
-  "$(printf '%s' "$tree_ok" | grep -qE '^TREE feature-branches/PLN-051-mint-names @ feature/PLN-051-mint-names [0-9a-f]+ \(' && echo true || echo false)"
+  "$(printf '%s' "$tree_ok" | grep -E '^TREE feature-branches/PLN-051-mint-names @ feature/PLN-051-mint-names [0-9a-f]+ \(' >/dev/null && echo true || echo false)"
 
 # Right path, wrong branch: the directory name says one plan and the code is
 # another. The stamp must not vouch for that.
@@ -1757,7 +1757,7 @@ mkdir -p "$BUGNEW/plans" "$BUGNEW/bugs/open" && (
 bugnew_out=$(cd "$BUGNEW" && "$SCRIPT_DIR/lv-bug-new.sh" 'Guest logout loops forever' \
   --severity High --source agent:lv-test --description 'session cookie is never cleared' 2>/dev/null)
 assert_eq "stdout is the eval contract and nothing else" "true" \
-  "$(printf '%s' "$bugnew_out" | grep -qvE "^(BUG_ID|BUG_DIR)='.*'$" && echo false || echo true)"
+  "$(printf '%s' "$bugnew_out" | grep -vE "^(BUG_ID|BUG_DIR)='.*'$" >/dev/null && echo false || echo true)"
 eval "$bugnew_out"
 assert_eq "the ID came from the counter, not from a guess" "BUG-040" "$BUG_ID"
 assert_eq "the counter advanced" "true" \
@@ -1769,7 +1769,7 @@ assert_eq "and in the shape it parses" "BUG-040	High	Guest logout loops forever"
 assert_eq "unstated fields are TBD, never invented" "true" \
   "$(grep -q '^TBD$' "$BUGNEW/$BUG_DIR/bug.md" && echo true || echo false)"
 assert_eq "it commits its own work rather than leaving it staged" "true" \
-  "$(cd "$BUGNEW" && git status --short | grep -q . && echo false || echo true)"
+  "$(cd "$BUGNEW" && git status --short | grep . >/dev/null && echo false || echo true)"
 assert_fails "a bad severity is refused, not silently recorded" \
   env -C "$BUGNEW" "$SCRIPT_DIR/lv-bug-new.sh" 'whatever' --severity Urgent
 
@@ -1820,19 +1820,19 @@ dep_out=$(cd "$DEPA" && scripts/lv-exec.sh lv-dep-bug.sh --host dep-host \
   --expected 'refresh succeeds until real expiry' --actual '401 from /connect/token' 2>/dev/null)
 assert_eq "exit 0 on a clean host" "0" "$?"
 assert_eq "stdout is the eval contract and nothing else" "true" \
-  "$(printf '%s' "$dep_out" | grep -qvE "^(DEP_BUG_ID|DEP_BUG_HOST|DEP_BUG_PATH|DEP_BUG_DIR)='.*'$" && echo false || echo true)"
+  "$(printf '%s' "$dep_out" | grep -vE "^(DEP_BUG_ID|DEP_BUG_HOST|DEP_BUG_PATH|DEP_BUG_DIR)='.*'$" >/dev/null && echo false || echo true)"
 eval "$dep_out"
 assert_eq "the bug was allocated through the HOST's own counter" "BUG-010" "$DEP_BUG_ID"
 assert_eq "and landed in the HOST's bugs/open/, not the caller's" "true" \
   "$([ -f "$DEPB/$DEP_BUG_DIR/bug.md" ] && echo true || echo false)"
 assert_eq "the caller's own bugs/open/ stayed empty" "true" \
-  "$(find "$DEPA/bugs/open" -mindepth 1 | grep -q . && echo false || echo true)"
+  "$(find "$DEPA/bugs/open" -mindepth 1 | grep . >/dev/null && echo false || echo true)"
 assert_eq "the caller's own tree is clean — nothing was written locally" "true" \
-  "$(cd "$DEPA" && git status --short | grep -q . && echo false || echo true)"
+  "$(cd "$DEPA" && git status --short | grep . >/dev/null && echo false || echo true)"
 assert_eq "the report names the reporting project, not a generic source" "true" \
   "$(grep -q '\*\*Source:\*\* cross-project:dep-caller' "$DEPB/$DEP_BUG_DIR/bug.md" && echo true || echo false)"
 assert_eq "the HOST's own commit recorded it" "true" \
-  "$(cd "$DEPB" && git log -1 --format=%s | grep -q "^bug($DEP_BUG_ID)" && echo true || echo false)"
+  "$(cd "$DEPB" && git log -1 --format=%s | grep "^bug($DEP_BUG_ID)" >/dev/null && echo true || echo false)"
 assert_eq "the host's branch was never touched" "develop" \
   "$(cd "$DEPB" && git branch --show-current)"
 
@@ -1849,9 +1849,9 @@ assert_eq "and a plain bug still defaults to Kind: Bug" "true" \
 # An unconfigured host name fails clearly and lists what IS configured.
 unknown_err=$(cd "$DEPA" && scripts/lv-exec.sh lv-dep-bug.sh --host nope 'x' 2>&1 >/dev/null)
 assert_eq "an unknown --host is refused" "true" \
-  "$(printf '%s' "$unknown_err" | grep -q "no dependency named 'nope'" && echo true || echo false)"
+  "$(printf '%s' "$unknown_err" | grep "no dependency named 'nope'" >/dev/null && echo true || echo false)"
 assert_eq "and it names what IS configured" "true" \
-  "$(printf '%s' "$unknown_err" | grep -q 'Configured dependencies: dep-host' && echo true || echo false)"
+  "$(printf '%s' "$unknown_err" | grep 'Configured dependencies: dep-host' >/dev/null && echo true || echo false)"
 
 # A host a human has parked on their own branch is left alone — it is NEVER
 # switched, no matter what it's on. lv-dep-bug.sh used to force the host onto
@@ -1914,7 +1914,7 @@ YML
 
 coord_install=$(LV_INSTALL_NO_COMMIT=1 bash "$LIB_ROOT/install.sh" "$COORD" 2>&1)
 assert_eq "install.sh recognises the coordinator role" "true" \
-  "$(printf '%s' "$coord_install" | grep -q 'Role: coordinator' && echo true || echo false)"
+  "$(printf '%s' "$coord_install" | grep 'Role: coordinator' >/dev/null && echo true || echo false)"
 
 # No pipeline. Every one of these is something a coordinator has no use for
 # and every pipeline skill would start by reading.
@@ -1953,7 +1953,7 @@ coord_out=$(cd "$COORD" && scripts/lv-exec.sh lv-dep-notify.sh 'Add a logout lin
   --description 'initiative 007 needs a visible logout' \
   --expected 'a logout link for signed-in users' --actual 'no way to sign out' 2>/dev/null)
 assert_eq "the filing reports one NOTIFIED target" "true" \
-  "$(printf '%s' "$coord_out" | grep -q '^NOTIFIED dep-host BUG-' && echo true || echo false)"
+  "$(printf '%s' "$coord_out" | grep '^NOTIFIED dep-host BUG-' >/dev/null && echo true || echo false)"
 coord_bug=$(printf '%s' "$coord_out" | awk '/^NOTIFIED/ {print $3}')
 assert_eq "the ID is the target's next number, not one the coordinator computed" \
   "BUG-$(printf '%03d' "$before_counter")" "$coord_bug"
@@ -1965,7 +1965,7 @@ assert_eq "the coordinator is named as the source" "true" \
 assert_eq "the note tells the target the coordinator will NOT plan it" "true" \
   "$(grep -q 'does not plan, claim or implement it' "$coord_bug_md" && echo true || echo false)"
 assert_eq "nothing was written in the coordinator itself" "true" \
-  "$(cd "$COORD" && git status --short | grep -qv '^?? ' && echo false || echo true)"
+  "$(cd "$COORD" && git status --short | grep -v '^?? ' >/dev/null && echo false || echo true)"
 
 # `coordinates:` exists because `dependents:` would be false in the one file a
 # human maintains by hand — the arrow points the other way.
@@ -1975,10 +1975,10 @@ assert_eq "nothing was written in the coordinator itself" "true" \
 # status, so `refused | grep -q` reports failure no matter what grep matched.
 coord_to_err=$(cd "$COORD" && scripts/lv-exec.sh lv-dep-notify.sh 'x' --to nope 2>&1 >/dev/null)
 assert_eq "an unknown --to lists the configured targets" "true" \
-  "$(printf '%s' "$coord_to_err" | grep -q 'Configured targets: dep-host' && echo true || echo false)"
+  "$(printf '%s' "$coord_to_err" | grep 'Configured targets: dep-host' >/dev/null && echo true || echo false)"
 coord_kind_err=$(cd "$COORD" && scripts/lv-exec.sh lv-dep-notify.sh 'x' --kind plan 2>&1 >/dev/null)
 assert_eq "a bad --kind is refused rather than filed as something else" "true" \
-  "$(printf '%s' "$coord_kind_err" | grep -q "must be 'notice', 'request' or 'bug'" && echo true || echo false)"
+  "$(printf '%s' "$coord_kind_err" | grep "must be 'notice', 'request' or 'bug'" >/dev/null && echo true || echo false)"
 
 # A client that later becomes a coordinator must not keep a live pipeline on
 # disk — but its plans/ and bugs/ are a human's tracked work and are reported,
@@ -1995,7 +1995,7 @@ assert_eq "and the pipeline skills" "lv-dep-notify lv-inbox lv-rack lv-sweep lv-
 assert_eq "the client install's plans/ is reported, not deleted" "true" \
   "$([ -f "$COORD/plans/REGISTRY.md" ] && echo true || echo false)"
 assert_eq "and the deploy says so rather than staying silent" "true" \
-  "$(printf '%s' "$coord_reinstall" | grep -q 'runs no pipeline now' && echo true || echo false)"
+  "$(printf '%s' "$coord_reinstall" | grep 'runs no pipeline now' >/dev/null && echo true || echo false)"
 
 # An unknown role is a typo, and a typo that falls back to `client` would
 # install a whole pipeline into a repo that asked for none.
@@ -2085,7 +2085,7 @@ assert_eq "and it no longer counts as answered" "false" \
 
 assert_eq "lv-spec checks before re-opening spec-approval" "true" \
   "$(awk '/^## Exit — unattended/, /^## Replanning/' "$LIB_ROOT/skills/lv-spec/SKILL.md" \
-     | grep -q 'lv-gate-status.sh' && echo true || echo false)"
+     | grep 'lv-gate-status.sh' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A commit carries only its own paths (client-a WFI-048/049)"
@@ -2119,7 +2119,7 @@ assert_eq "a concurrent worker's staged work is left staged, not swallowed" "bug
   "$(cd "$CO_DIR" && git diff --cached --name-only | tr -d '\n')"
 # WFI-049's real consequence: an unattended approval must be findable afterwards.
 assert_eq "and the plan's own message stays attached to the plan's own change" "true" \
-  "$(cd "$CO_DIR" && git log --grep 'PLN-020' --oneline | grep -q . && echo true || echo false)"
+  "$(cd "$CO_DIR" && git log --grep 'PLN-020' --oneline | grep . >/dev/null && echo true || echo false)"
 
 # An empty marker commit is the other way the index gets swept: a bare
 # `git commit --allow-empty` commits whatever is staged.
@@ -2150,9 +2150,9 @@ mkdir -p "$RU_DIR/plans/PLN-004-x" && (
 
 assert_eq "a transition commits together with its justification" "true" \
   "$(cd "$RU_DIR" && git show --pretty=format: --name-only HEAD | tr '\n' ' ' \
-     | grep -q 'plans/PLN-004-x/findings.md' && echo true || echo false)"
+     | grep 'plans/PLN-004-x/findings.md' >/dev/null && echo true || echo false)"
 assert_eq "and carries the REGISTRY row that changed" "true" \
-  "$(cd "$RU_DIR" && git show --pretty=format: --name-only HEAD | grep -q 'plans/REGISTRY.md' && echo true || echo false)"
+  "$(cd "$RU_DIR" && git show --pretty=format: --name-only HEAD | grep 'plans/REGISTRY.md' >/dev/null && echo true || echo false)"
 assert_eq "but not the bystander another worker staged" "other.txt" \
   "$(cd "$RU_DIR" && git diff --cached --name-only | tr -d '\n')"
 
@@ -2301,13 +2301,13 @@ assert_eq "and it does untrack what IS tracked" "0" \
 # client; the backup is only warranted when it is not.
 assert_eq "the pre-v6 template backup is guarded by a tracked check" "true" \
   "$(awk '/if \[ "\$REPLACING" = true \]/, /^        fi$/' "$LIB_ROOT/install.sh" \
-     | grep -q 'ls-files --error-unmatch "plans/TEMPLATE.md"' && echo true || echo false)"
+     | grep 'ls-files --error-unmatch "plans/TEMPLATE.md"' >/dev/null && echo true || echo false)"
 assert_eq "and a tracked template is removed, not backed up" "true" \
   "$(awk '/ls-files --error-unmatch "plans\/TEMPLATE.md"/, /else/' "$LIB_ROOT/install.sh" \
-     | grep -q 'rm -f "\$DEST"' && echo true || echo false)"
+     | grep 'rm -f "\$DEST"' >/dev/null && echo true || echo false)"
 assert_eq "while an untracked one still keeps its copy" "true" \
   "$(awk '/ls-files --error-unmatch "plans\/TEMPLATE.md"/, /^            fi$/' "$LIB_ROOT/install.sh" \
-     | grep -q 'mv "\$DEST" "\$DEST.v5.bak"' && echo true || echo false)"
+     | grep 'mv "\$DEST" "\$DEST.v5.bak"' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "lv-commit stages each path on its own (client-a WFI-053/057)"
@@ -2343,7 +2343,7 @@ lock_out=$(cd "$CMT" && LV_LOCK_TIMEOUT=2 ./scripts/lv-commit.sh "workflow: file
 rm -f "$CMT/.git/index.lock"
 assert_eq "a held index.lock fails loudly rather than reporting nothing to commit" "1" "$lock_rc"
 assert_eq "and does not print the benign skip message" "false" \
-  "$(printf '%s' "$lock_out" | grep -q 'nothing to commit' && echo true || echo false)"
+  "$(printf '%s' "$lock_out" | grep 'nothing to commit' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A CLI plan's human criteria still gate (client-a WFI-054)"
@@ -2398,7 +2398,7 @@ assert_eq "untagged criteria are counted as untagged, not silently as eyes" "2" 
 assert_eq "a CLI plan whose diff renders nothing still gates" "GATE='true'" \
   "$(printf '%s' "$gate_out" | grep "^GATE=")"
 assert_eq "and the reason names the untagged criteria, not the surface" "true" \
-  "$(printf '%s' "$gate_out" | grep '^GATE_REASON=' | grep -q 'no reason tag' && echo true || echo false)"
+  "$(printf '%s' "$gate_out" | grep '^GATE_REASON=' | grep 'no reason tag' >/dev/null && echo true || echo false)"
 
 # The surface rule must still work for the case it was written for: a v6 plan
 # whose criteria someone actually tagged eyes:* — and, since WFI-129, only for
@@ -2434,7 +2434,7 @@ blocking_out=$(cd "$GATE_DIR" && ./scripts/lv-manual-gate.sh PLN-004 2>/dev/null
 assert_eq "a blocking eyes criterion gates even on a surface miss" "GATE='true'" \
   "$(printf '%s' "$blocking_out" | grep "^GATE=")"
 assert_eq "and the reason names the blocking criterion, not the surface" "true" \
-  "$(printf '%s' "$blocking_out" | grep '^GATE_REASON=' | grep -q 'eyes:blocking' && echo true || echo false)"
+  "$(printf '%s' "$blocking_out" | grep '^GATE_REASON=' | grep 'eyes:blocking' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "One gate is one record (client-a WFI-049)"
@@ -2470,7 +2470,7 @@ assert_eq "a multi-line question still emits exactly one row" "1" "$gates_rows"
 assert_eq "and the count reports gates, not lines" "GATES: 1" "$gates_count"
 assert_eq "the question text survives, flattened onto the row" "true" \
   "$(cd "$GATES_DIR" && ./scripts/lv-list-gates.sh 2>/dev/null \
-     | grep -q 'The goal narrowed. Goal: build the whole CLI.' && echo true || echo false)"
+     | grep 'The goal narrowed. Goal: build the whole CLI.' >/dev/null && echo true || echo false)"
 # The single-artifact probe is the dispatcher's "skip this one?" test and shares
 # the same contract.
 probe_rows=$(cd "$GATES_DIR" && ./scripts/lv-list-gates.sh PLN-004 2>/dev/null | wc -l | xargs)
@@ -2526,9 +2526,9 @@ PLANEOF
    "the relay accepts a sealed capsule from a real second device" --prereq PLN-008) >/dev/null 2>&1
 defer_line=$(grep -- '- \[' "$DEFER/plans/PLN-018-capsule-wire/plan.md")
 assert_eq "the deferred criterion is checked off in its own plan" "true" \
-  "$(printf '%s' "$defer_line" | grep -q '^- \[x\]' && echo true || echo false)"
+  "$(printf '%s' "$defer_line" | grep '^- \[x\]' >/dev/null && echo true || echo false)"
 assert_eq "and the line cites the DC id, so it cannot read as silently dropped" "true" \
-  "$(printf '%s' "$defer_line" | grep -q 'deferred as DC-001' && echo true || echo false)"
+  "$(printf '%s' "$defer_line" | grep 'deferred as DC-001' >/dev/null && echo true || echo false)"
 
 # An unbuilt Chrome-Assisted criterion is deferred through the same script
 # (/lv-accept step 7.3), and the matcher looked under Manual only, so its box
@@ -2548,7 +2548,7 @@ PLANEOF
 (cd "$DEFER" && ./scripts/lv-defer-criterion.sh PLN-018 unbuilt \
    "/marks — shows the raised mark after a second sheet" --prereq BUG-081) >/dev/null 2>&1
 assert_eq "a Chrome-Assisted criterion is checked off too" "true" \
-  "$(grep -F '/marks' "$DEFER/plans/PLN-018-capsule-wire/plan.md" | grep -q '^- \[x\].*deferred as DC-' && echo true || echo false)"
+  "$(grep -F '/marks' "$DEFER/plans/PLN-018-capsule-wire/plan.md" | grep '^- \[x\].*deferred as DC-' >/dev/null && echo true || echo false)"
 
 # A post-ship checklist item, which /lv-end-state offers to defer (a client's
 # LVI-041), and an empty stdin, which ticked the first open box (LVI-032).
@@ -2573,7 +2573,7 @@ assert_eq "…and ticks nothing" "0" "$(grep -c '^- \[x\]' "$DEFER/plans/PLN-018
 (cd "$DEFER" && ./scripts/lv-defer-criterion.sh PLN-018 external \
    "the calibration run on real hardware matches the table") >/dev/null 2>&1
 assert_eq "a post-ship checklist item is checked off" "true" \
-  "$(grep -F 'calibration run' "$DEFER/plans/PLN-018-capsule-wire/plan.md" | grep -q '^- \[x\].*deferred as DC-' && echo true || echo false)"
+  "$(grep -F 'calibration run' "$DEFER/plans/PLN-018-capsule-wire/plan.md" | grep '^- \[x\].*deferred as DC-' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A formatted criterion still ticks (client-a WFI-137)"
@@ -2605,18 +2605,18 @@ PLANEOF
    'run tool doctor on D:\git\Enterprise_DevDrive and confirm gitignore:ddN names .git/info/exclude') >/dev/null 2>&1
 defermd_line=$(grep -- '- \[' "$DEFERMD/plans/PLN-052-gitignore-probe/plan.md")
 assert_eq "a criterion whose plan text carries backticks and ** still ticks" "true" \
-  "$(printf '%s' "$defermd_line" | grep -q '^- \[x\]' && echo true || echo false)"
+  "$(printf '%s' "$defermd_line" | grep '^- \[x\]' >/dev/null && echo true || echo false)"
 assert_eq "and cites its DC id" "true" \
-  "$(printf '%s' "$defermd_line" | grep -q 'deferred as DC-001' && echo true || echo false)"
+  "$(printf '%s' "$defermd_line" | grep 'deferred as DC-001' >/dev/null && echo true || echo false)"
 assert_eq "and the plan's own formatting survives the tick" "true" \
-  "$(printf '%s' "$defermd_line" | grep -q '`tool doctor`' && echo true || echo false)"
+  "$(printf '%s' "$defermd_line" | grep '`tool doctor`' >/dev/null && echo true || echo false)"
 
 # When it genuinely cannot match, the miss has to read as work to do — the
 # worker treated the old lowercase 'note:' as informational and completed anyway.
 defermd_miss=$(cd "$DEFERMD" && ./scripts/lv-defer-criterion.sh PLN-052 soak \
    'something no line in the plan resembles' 2>&1 >/dev/null || true)
 assert_eq "an unmatched criterion says ACTION REQUIRED, not 'note'" "true" \
-  "$(printf '%s' "$defermd_miss" | grep -q 'ACTION REQUIRED' && echo true || echo false)"
+  "$(printf '%s' "$defermd_miss" | grep 'ACTION REQUIRED' >/dev/null && echo true || echo false)"
 
 # A pipe in the criterion is folded to `/` for the DC table. The matcher was
 # handed that folded copy, so a verbatim `grep ... | wc -l` criterion never
@@ -2630,13 +2630,13 @@ PLANEOF
 CRITEOF
 )
 assert_eq "a criterion carrying a pipe, passed verbatim on stdin, ticks" "true" \
-  "$(grep -F 'doublemapper' "$DEFERMD/plans/PLN-052-gitignore-probe/plan.md" | grep -q '^- \[x\].*deferred as DC-' && echo true || echo false)"
+  "$(grep -F 'doublemapper' "$DEFERMD/plans/PLN-052-gitignore-probe/plan.md" | grep '^- \[x\].*deferred as DC-' >/dev/null && echo true || echo false)"
 assert_eq "and the DC row stores it with the pipe folded, so the table holds" "true" \
-  "$(grep -F 'doublemapper' "$DEFERMD/plans/deferred-criteria.md" | grep -qF '/ wc -l' && echo true || echo false)"
+  "$(grep -F 'doublemapper' "$DEFERMD/plans/deferred-criteria.md" | grep -F '/ wc -l' >/dev/null && echo true || echo false)"
 (cd "$DEFERMD" && ./scripts/lv-defer-criterion.sh PLN-052 external \
    'ps aux / grep relay shows one process') >/dev/null 2>&1
 assert_eq "the folded spelling, copied back out of the table, still ticks" "true" \
-  "$(grep -F 'grep relay' "$DEFERMD/plans/PLN-052-gitignore-probe/plan.md" | grep -q '^- \[x\]' && echo true || echo false)"
+  "$(grep -F 'grep relay' "$DEFERMD/plans/PLN-052-gitignore-probe/plan.md" | grep '^- \[x\]' >/dev/null && echo true || echo false)"
 
 # The 500-character limit guards argv, where substitution happens. A long
 # criterion on stdin was never a shell word, and refusing it left lv-test's
@@ -2645,15 +2645,15 @@ defer_long="the household fan-out reaches every member$(printf ' and the round s
 printf -- '- [ ] (external) %s\n' "$defer_long" >> "$DEFERMD/plans/PLN-052-gitignore-probe/plan.md"
 defer_long_argv=$(cd "$DEFERMD" && ./scripts/lv-defer-criterion.sh PLN-052 external "$defer_long" --no-commit 2>&1 || true)
 assert_eq "a long criterion in argv is still refused" "true" \
-  "$(printf '%s' "$defer_long_argv" | grep -q 'over the 500-character limit' && echo true || echo false)"
+  "$(printf '%s' "$defer_long_argv" | grep 'over the 500-character limit' >/dev/null && echo true || echo false)"
 printf '%s\n' "$defer_long" | (cd "$DEFERMD" && ./scripts/lv-defer-criterion.sh PLN-052 external - >/dev/null 2>&1)
 assert_eq "the same criterion on stdin is deferred and ticked" "true" \
-  "$(grep -F 'household fan-out' "$DEFERMD/plans/PLN-052-gitignore-probe/plan.md" | grep -q '^- \[x\].*deferred as DC-' && echo true || echo false)"
+  "$(grep -F 'household fan-out' "$DEFERMD/plans/PLN-052-gitignore-probe/plan.md" | grep '^- \[x\].*deferred as DC-' >/dev/null && echo true || echo false)"
 assert_eq "and its DC row holds the whole text" "true" \
   "$(grep -qF "$defer_long" "$DEFERMD/plans/deferred-criteria.md" && echo true || echo false)"
 defer_nl=$(printf 'one line\nand another\n' | (cd "$DEFERMD" && ./scripts/lv-defer-criterion.sh PLN-052 external - 2>&1) || true)
 assert_eq "stdin still refuses embedded newlines" "true" \
-  "$(printf '%s' "$defer_nl" | grep -q 'embedded newlines' && echo true || echo false)"
+  "$(printf '%s' "$defer_nl" | grep 'embedded newlines' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "Verify reads the branch's own config (client-a WFI-052)"
@@ -2720,17 +2720,17 @@ printf -- '- [ ] ESCALATED: the wire format is undecided\n' \
 
 spec_out=$(cd "$SPEC_DIR" && ./scripts/lv-list-specable.sh 2>/dev/null || true)
 assert_eq "a draft with a plan.md and no findings is emitted" "true" \
-  "$(printf '%s' "$spec_out" | grep -q '^PLN-008-capsule-take	never reviewed' && echo true || echo false)"
+  "$(printf '%s' "$spec_out" | grep '^PLN-008-capsule-take	never reviewed' >/dev/null && echo true || echo false)"
 assert_eq "the replanning shape still is" "true" \
-  "$(printf '%s' "$spec_out" | grep -q '^PLN-020-relay-wire	1 escalated' && echo true || echo false)"
+  "$(printf '%s' "$spec_out" | grep '^PLN-020-relay-wire	1 escalated' >/dev/null && echo true || echo false)"
 # Escalated work has already been through the pipeline once, so something
 # downstream is waiting on it; spec runs one at a time.
 assert_eq "and escalated leads" "PLN-020-relay-wire" \
   "$(printf '%s' "$spec_out" | grep '^PLN-' | head -1 | cut -f1)"
 assert_eq "a folder with no plan.md is left alone" "false" \
-  "$(printf '%s' "$spec_out" | grep -q 'PLN-030' && echo true || echo false)"
+  "$(printf '%s' "$spec_out" | grep 'PLN-030' >/dev/null && echo true || echo false)"
 assert_eq "a plan past draft is not spec work" "false" \
-  "$(printf '%s' "$spec_out" | grep -q 'PLN-005' && echo true || echo false)"
+  "$(printf '%s' "$spec_out" | grep 'PLN-005' >/dev/null && echo true || echo false)"
 # Both shapes ship under the existing header: the lv-spec entry menu parses
 # exactly three section names and would drop rows under a fourth.
 assert_eq "both shapes go out under # replanning" "1" \
@@ -2748,9 +2748,9 @@ assert_eq "the dispatcher's own parse yields both plans" "2" \
 rm -rf "$SPEC_DIR/plans/PLN-020-relay-wire"
 only_unreviewed=$(cd "$SPEC_DIR" && ./scripts/lv-list-specable.sh 2>&1 || true)
 assert_eq "unreviewed drafts with no escalated work list cleanly" "true" \
-  "$(printf '%s' "$only_unreviewed" | grep -q 'unbound variable' && echo false || echo true)"
+  "$(printf '%s' "$only_unreviewed" | grep 'unbound variable' >/dev/null && echo false || echo true)"
 assert_eq "and the plan is still there" "true" \
-  "$(printf '%s' "$only_unreviewed" | grep -q '^PLN-008-capsule-take	never reviewed' && echo true || echo false)"
+  "$(printf '%s' "$only_unreviewed" | grep '^PLN-008-capsule-take	never reviewed' >/dev/null && echo true || echo false)"
 assert_ok "and the exit code still says work is available" \
   bash -c "cd '$SPEC_DIR' && ./scripts/lv-list-specable.sh >/dev/null 2>&1"
 # The mirror case: escalated only, no unreviewed.
@@ -2759,7 +2759,7 @@ printf -- '- [ ] ESCALATED: the wire format is undecided\n' \
   > "$SPEC_DIR/plans/PLN-008-capsule-take/findings.md"
 only_escalated=$(cd "$SPEC_DIR" && ./scripts/lv-list-specable.sh 2>&1 || true)
 assert_eq "escalated work with no unreviewed drafts lists cleanly" "true" \
-  "$(printf '%s' "$only_escalated" | grep -q 'unbound variable' && echo false || echo true)"
+  "$(printf '%s' "$only_escalated" | grep 'unbound variable' >/dev/null && echo false || echo true)"
 
 # A replan waiting on a bug that has no plan yet stands down, instead of a spec
 # worker being sent at it to unclaim again every sweep (a client's LVI-007).
@@ -2768,12 +2768,12 @@ sed -i.bak 's/^| PLN-008 | capsule-take | draft | high | — | 2026-08-04 | 2.00
   "$SPEC_DIR/plans/REGISTRY.md" && rm -f "$SPEC_DIR/plans/REGISTRY.md.bak"
 waits=$(cd "$SPEC_DIR" && ./scripts/lv-list-specable.sh 2>&1 || true)
 assert_eq "a replan whose dep is not specced yet is not offered" "false" \
-  "$(printf '%s' "$waits" | grep -q '^PLN-008-capsule-take' && echo true || echo false)"
+  "$(printf '%s' "$waits" | grep '^PLN-008-capsule-take' >/dev/null && echo true || echo false)"
 assert_eq "and says what it waits on" "true" \
-  "$(printf '%s' "$waits" | grep -q 'PLN-008 not offered — replan waits on BUG-090' && echo true || echo false)"
+  "$(printf '%s' "$waits" | grep 'PLN-008 not offered — replan waits on BUG-090' >/dev/null && echo true || echo false)"
 printf '| PLN-090 | store-wins | draft | med | — | 2026-08-04 | 2.00 | — | — |\n' >> "$SPEC_DIR/plans/REGISTRY.md"
 assert_eq "once the dep has a plan, the replan is offered again" "true" \
-  "$(cd "$SPEC_DIR" && ./scripts/lv-list-specable.sh 2>/dev/null | grep -q '^PLN-008-capsule-take' && echo true || echo false)"
+  "$(cd "$SPEC_DIR" && ./scripts/lv-list-specable.sh 2>/dev/null | grep '^PLN-008-capsule-take' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A rename commits both of its halves (client-a WFI-066)"
@@ -2790,11 +2790,11 @@ echo 'a bug' > bugs/open/BUG-900-dup/bug.md
 git mv bugs/open/BUG-900-dup bugs/triaged/BUG-900-dup >/dev/null 2>&1
 "$SCRIPT_DIR/lv-commit.sh" "spec: consume BUG-900" --add bugs/ >/dev/null 2>&1
 assert_eq "the triaged copy is committed" "true" \
-  "$(git ls-tree -r --name-only HEAD | grep -qx 'bugs/triaged/BUG-900-dup/bug.md' && echo true || echo false)"
+  "$(git ls-tree -r --name-only HEAD | grep -x 'bugs/triaged/BUG-900-dup/bug.md' >/dev/null && echo true || echo false)"
 assert_eq "and the open copy is gone from HEAD, not merely from the worktree" "false" \
-  "$(git ls-tree -r --name-only HEAD | grep -qx 'bugs/open/BUG-900-dup/bug.md' && echo true || echo false)"
+  "$(git ls-tree -r --name-only HEAD | grep -x 'bugs/open/BUG-900-dup/bug.md' >/dev/null && echo true || echo false)"
 assert_eq "and nothing is left staged" "true" \
-  "$(git diff --cached --name-only | grep -q . && echo false || echo true)"
+  "$(git diff --cached --name-only | grep . >/dev/null && echo false || echo true)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "Closing a bug commits its own rename (client-a WFI-136)"
@@ -2811,13 +2811,13 @@ printf '# guest logout loops\n\n> **Status:** Triaged\n\n## Notes\n' \
 "$SCRIPT_DIR/lv-commit.sh" "bug: triage BUG-901" --add bugs/triaged/BUG-901-close >/dev/null 2>&1
 "$SCRIPT_DIR/lv-bug-close.sh" BUG-901 PLN-901-claimed >/dev/null 2>&1
 assert_eq "the closed copy is in HEAD" "true" \
-  "$(git ls-tree -r --name-only HEAD | grep -qx 'bugs/closed/BUG-901-close/bug.md' && echo true || echo false)"
+  "$(git ls-tree -r --name-only HEAD | grep -x 'bugs/closed/BUG-901-close/bug.md' >/dev/null && echo true || echo false)"
 assert_eq "and the triaged copy is gone from HEAD, not just from the worktree" "false" \
-  "$(git ls-tree -r --name-only HEAD | grep -qx 'bugs/triaged/BUG-901-close/bug.md' && echo true || echo false)"
+  "$(git ls-tree -r --name-only HEAD | grep -x 'bugs/triaged/BUG-901-close/bug.md' >/dev/null && echo true || echo false)"
 assert_eq "the caller inherits nothing staged" "true" \
-  "$(git diff --cached --name-only | grep -q . && echo false || echo true)"
+  "$(git diff --cached --name-only | grep . >/dev/null && echo false || echo true)"
 assert_eq "and the commit is attributed to the bug, not to whoever commits next" "true" \
-  "$(git log -1 --pretty=%s | grep -q '^bug(BUG-901): closed' && echo true || echo false)"
+  "$(git log -1 --pretty=%s | grep '^bug(BUG-901): closed' >/dev/null && echo true || echo false)"
 
 # --no-commit still exists for a caller that really does want to bundle it.
 mkdir -p bugs/triaged/BUG-902-close
@@ -2825,7 +2825,7 @@ printf '# stale token\n\n> **Status:** Triaged\n\n## Notes\n' > bugs/triaged/BUG
 "$SCRIPT_DIR/lv-commit.sh" "bug: triage BUG-902" --add bugs/triaged/BUG-902-close >/dev/null 2>&1
 "$SCRIPT_DIR/lv-bug-close.sh" BUG-902 PLN-901-claimed --no-commit >/dev/null 2>&1
 assert_eq "--no-commit leaves the move staged for the caller" "true" \
-  "$(git diff --cached --name-only | grep -q 'BUG-902-close' && echo true || echo false)"
+  "$(git diff --cached --name-only | grep 'BUG-902-close' >/dev/null && echo true || echo false)"
 "$SCRIPT_DIR/lv-commit.sh" "test: bundle BUG-902" \
   --add bugs/triaged/BUG-902-close bugs/closed/BUG-902-close >/dev/null 2>&1
 
@@ -2834,7 +2834,7 @@ mkdir -p bugs/triaged/BUG-903-dup bugs/closed/BUG-903-dup
 printf '# double\n\n> **Status:** Triaged\n' > bugs/triaged/BUG-903-dup/bug.md
 printf '# double\n\n> **Status:** Closed\n' > bugs/closed/BUG-903-dup/bug.md
 assert_eq "a bug tracked at two paths is not re-offered as triaged" "false" \
-  "$("$SCRIPT_DIR/lv-list-bugs.sh" 2>/dev/null | grep -q 'BUG-903' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-list-bugs.sh" 2>/dev/null | grep 'BUG-903' >/dev/null && echo true || echo false)"
 rm -rf bugs/triaged/BUG-903-dup bugs/closed/BUG-903-dup
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -2902,7 +2902,7 @@ assert_eq "and the row names the gate that holds it" "consistency-migration" \
 assert_eq "the dispatcher's own parse drops it" "false" \
   "$(printf '%s' "$gated_out" \
      | awk -F'\t' '$1 == "new" || $1 == "resume" || $1 == "fix" { print $2 }' \
-     | grep -qx 'PLN-902-gated' && echo true || echo false)"
+     | grep -x 'PLN-902-gated' >/dev/null && echo true || echo false)"
 rm -f .claude/orchestrator/gates/PLN-902.gate
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -3093,7 +3093,7 @@ assert_eq "changing what the plan promises is" "true" "$REVIEW_STALE"
 "$SCRIPT_DIR/lv-commit.sh" "spec: PLN-906 amended" --add plans/PLN-906-fingerprint/ >/dev/null 2>&1
 "$SCRIPT_DIR/lv-review-stamp.sh" PLN-906 --no-commit >/dev/null 2>&1
 assert_eq "--no-commit stages the stamp instead of committing it" "true" \
-  "$(git diff --cached --name-only | grep -q 'PLN-906-fingerprint/plan.md' && echo true || echo false)"
+  "$(git diff --cached --name-only | grep 'PLN-906-fingerprint/plan.md' >/dev/null && echo true || echo false)"
 assert_eq "and the last commit is still the caller's" "spec: PLN-906 amended" \
   "$(git log -1 --pretty=%s)"
 "$SCRIPT_DIR/lv-commit.sh" "spec: PLN-906 stamped" --add plans/PLN-906-fingerprint/ >/dev/null 2>&1
@@ -3157,7 +3157,7 @@ export LV_CLAIM_PID=$$
 printf '%s\n%s\n' "$(date +%s)" "$$" > plans/PLN-909-deferred-spawn/.wf-claim
 out=$("$SCRIPT_DIR/lv-spawn.sh" verify PLN-909-deferred-spawn --dry-run 2>&1); rc=$?
 assert_eq "a spawn behind our own claim is queued, not declined outright" "true" \
-  "$(printf '%s' "$out" | grep -q 'queued until it is released' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'queued until it is released' >/dev/null && echo true || echo false)"
 assert_eq "and says so with 'nothing to do' rather than an error" "2" "$rc"
 
 # --dry-run reports the deferral and writes nothing, which is what lets the
@@ -3178,7 +3178,7 @@ disown "$stranger" 2>/dev/null || true
 printf '%s\n%s\n' "$(date +%s)" "$stranger" > plans/PLN-909-deferred-spawn/.wf-claim
 out=$("$SCRIPT_DIR/lv-spawn.sh" verify PLN-909-deferred-spawn --dry-run 2>&1)
 assert_eq "someone else's claim still declines" "true" \
-  "$(printf '%s' "$out" | grep -q 'claimed by a live session' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'claimed by a live session' >/dev/null && echo true || echo false)"
 kill "$stranger" 2>/dev/null || true
 
 # Releasing serves the queue. Launching a real worker is out of scope here, so
@@ -3563,7 +3563,7 @@ IEOF
 assert_eq "an already-resolved entry keeps its original record" "true" \
   "$(grep -q '^\*\*Status:\*\* resolved 2026-08-02 — fixed in v5.2.4$' WORKFLOW-ISSUES.md && echo true || echo false)"
 assert_eq "and the caller is told why nothing happened" "true" \
-  "$("$SCRIPT_DIR/lv-issue.sh" --resolve WFI-001 "fixed in v9.9.9" 2>&1 | grep -q 'not overwriting' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-issue.sh" --resolve WFI-001 "fixed in v9.9.9" 2>&1 | grep 'not overwriting' >/dev/null && echo true || echo false)"
 "$SCRIPT_DIR/lv-issue.sh" --resolve WFI-002 "fixed in v5.5.1" >/dev/null 2>&1
 assert_eq "an open entry still resolves" "true" \
   "$(grep -q "^\*\*Status:\*\* resolved .* — fixed in v5.5.1$" WORKFLOW-ISSUES.md && echo true || echo false)"
@@ -3602,7 +3602,7 @@ goal913=$(awk '/^## Goal([ \t]|$)/ { g = 1; next } g && /^#/ { exit } g && NF { 
   plans/PLN-913-goal-scope/plan.md)
 assert_eq "the pop restores the archived goal" "Retire the duplicate brochure routes" "$goal913"
 assert_eq "and does not write a Tests cell into the goal" "false" \
-  "$(printf '%s' "$goal913" | grep -q 'E2E' && echo true || echo false)"
+  "$(printf '%s' "$goal913" | grep 'E2E' >/dev/null && echo true || echo false)"
 assert_eq "the withdrawn Tests row is left alone" "true" \
   "$(grep -q '| ~~T14~~ | ~~E2E~~ | \*\*Withdrawn by A3\*\* | — |' plans/PLN-913-goal-scope/plan.md && echo true || echo false)"
 assert_eq "and the history row is the one marked resolved" "true" \
@@ -3700,11 +3700,11 @@ assert_eq "and the skills" "true" \
 assert_eq "the tree is left clean, not dirty with restored files" "" \
   "$(git -C "$harness_repo" status --porcelain)"
 assert_eq "the restored harness is untracked, as the ignore rules say" "false" \
-  "$(git -C "$harness_repo" ls-files | grep -q 'scripts/lv-exec.sh' && echo true || echo false)"
+  "$(git -C "$harness_repo" ls-files | grep 'scripts/lv-exec.sh' >/dev/null && echo true || echo false)"
 # The recovery must never reach for scripts/ wholesale: a project keeps its own
 # tooling there, and untracking it would turn a recovery into a bigger accident.
 assert_eq "the project's own tooling is still tracked" "true" \
-  "$(git -C "$harness_repo" ls-files | grep -q 'scripts/my-own-tool.sh' && echo true || echo false)"
+  "$(git -C "$harness_repo" ls-files | grep 'scripts/my-own-tool.sh' >/dev/null && echo true || echo false)"
 rm -rf "$harness_repo"
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -3827,7 +3827,7 @@ assert_fails "the bare family label is refused" \
 # pipeline off it reports that failure no matter what grep found.
 tick_refusal=$("$SCRIPT_DIR/lv-progress-tick.sh" PLN-921 1 x 2>&1 || true)
 assert_eq "the refusal names the rows it could have meant" "true" \
-  "$(printf '%s' "$tick_refusal" | grep -q '1a-i 1a-ii 1b' && echo true || echo false)"
+  "$(printf '%s' "$tick_refusal" | grep '1a-i 1a-ii 1b' >/dev/null && echo true || echo false)"
 assert_eq "and nothing was ticked" "0/5" "$("$SCRIPT_DIR/lv-progress-count.sh" PLN-921)"
 # Nor invented: appending `- [x] Step 1` beside `Step 1a-i` would corrupt the
 # one checklist the orchestrator reads for forward progress.
@@ -3893,7 +3893,7 @@ YEOF
   annotated_err=$(scope_run PLN-950-annotated 2>&1 >/dev/null || true)
   assert_eq "the annotated bullet resolves" "FullyQualifiedName~Demo.Vector.Tests" "$annotated"
   assert_eq "and is not reported unknown" "false" \
-    "$(printf '%s' "$annotated_err" | grep -q 'unknown category' && echo true || echo false)"
+    "$(printf '%s' "$annotated_err" | grep 'unknown category' >/dev/null && echo true || echo false)"
   assert_eq "it reads identically to the bare bullet" \
     "$(scope_run PLN-951-bare 2>/dev/null)" "$annotated"
   cd "$TEST_DIR/main" || exit 1
@@ -3928,17 +3928,17 @@ fake_path="$TEST_DIR/main/fakebin:$PATH"
 out=$(PATH="$fake_path" "$SCRIPT_DIR/lv-commit.sh" "should not skip" --add wfi141.txt 2>&1)
 rc=$?
 assert_eq "a dirty path with nothing staged is not 'skipped'" "false" \
-  "$(printf '%s' "$out" | grep -q 'nothing to commit for the given paths' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'nothing to commit for the given paths' >/dev/null && echo true || echo false)"
 assert_eq "it exits non-zero instead of reporting success" "true" \
   "$([ "$rc" -ne 0 ] && echo true || echo false)"
 assert_eq "and names the path it refused to lose" "true" \
-  "$(printf '%s' "$out" | grep -q 'wfi141.txt' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'wfi141.txt' >/dev/null && echo true || echo false)"
 
 # The benign case still has to stay benign, or every caller naming an optional
 # path (WFI-053) breaks.
 out=$("$SCRIPT_DIR/lv-commit.sh" "genuinely nothing" --add plans/does-not-exist.md 2>&1)
 assert_eq "a path that was never created is still a skip" "true" \
-  "$(printf '%s' "$out" | grep -q 'nothing to commit for the given paths' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'nothing to commit for the given paths' >/dev/null && echo true || echo false)"
 assert_ok "and that skip exits 0" "$SCRIPT_DIR/lv-commit.sh" "genuinely nothing" --add plans/does-not-exist.md
 
 "$SCRIPT_DIR/lv-commit.sh" "wfi141 write lands on retry" --add wfi141.txt >/dev/null 2>&1
@@ -3965,9 +3965,9 @@ out=$(LV_COMMIT_STASH_WAIT=0 "$SCRIPT_DIR/lv-commit.sh" "spec(PLN-952-swept): pl
 rc=$?
 assert_eq "a folder held in a live stash fails the commit" "1" "$rc"
 assert_eq "and is not reported as nothing to commit" "false" \
-  "$(printf '%s' "$out" | grep -q 'nothing to commit for the given paths' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'nothing to commit for the given paths' >/dev/null && echo true || echo false)"
 assert_eq "it names the stash holding it" "true" \
-  "$(printf '%s' "$out" | grep -q 'lvi051' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'lvi051' >/dev/null && echo true || echo false)"
 
 # The normal shape: the pop lands while the commit waits, and the commit then
 # carries the folder.
@@ -4086,11 +4086,11 @@ PEOF
   "(external) run tool doctor **against a real signing service**" >/dev/null 2>&1
 
 assert_eq "the checkoff is in HEAD, not just the working tree" "true" \
-  "$(git show HEAD:plans/PLN-941-defer-both/plan.md 2>/dev/null | grep -q 'deferred as DC-' && echo true || echo false)"
+  "$(git show HEAD:plans/PLN-941-defer-both/plan.md 2>/dev/null | grep 'deferred as DC-' >/dev/null && echo true || echo false)"
 assert_eq "the DC row is in the same commit" "true" \
-  "$(git show --name-only --format= HEAD 2>/dev/null | grep -q 'plans/deferred-criteria.md' && echo true || echo false)"
+  "$(git show --name-only --format= HEAD 2>/dev/null | grep 'plans/deferred-criteria.md' >/dev/null && echo true || echo false)"
 assert_eq "and the plan.md side is in that same commit" "true" \
-  "$(git show --name-only --format= HEAD 2>/dev/null | grep -q 'plans/PLN-941-defer-both/plan.md' && echo true || echo false)"
+  "$(git show --name-only --format= HEAD 2>/dev/null | grep 'plans/PLN-941-defer-both/plan.md' >/dev/null && echo true || echo false)"
 assert_eq "nothing is left dirty for a caller to forget" "" \
   "$(git status --porcelain -- plans/PLN-941-defer-both plans/deferred-criteria.md)"
 
@@ -4115,7 +4115,7 @@ out=$("$SCRIPT_DIR/lv-bug-close.sh" BUG-942 PLN-942-fix 2>&1)
 rc=$?
 assert_eq "a second close of the same bug exits 0" "0" "$rc"
 assert_eq "and says so rather than erroring" "true" \
-  "$(printf '%s' "$out" | grep -q 'already closed' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'already closed' >/dev/null && echo true || echo false)"
 
 out=$("$SCRIPT_DIR/lv-bug-close.sh" BUG-943 --duplicate-of BRF-944 2>&1)
 assert_eq "a duplicate closes from bugs/open/" "0" "$?"
@@ -4124,7 +4124,7 @@ assert_eq "the record says it was not fixed" "true" \
 assert_eq "its status is Closed" "true" \
   "$(grep -q 'Status:\*\* Closed' bugs/closed/BUG-943-dup/bug.md && echo true || echo false)"
 assert_eq "and the open/ side of the rename is gone from HEAD" "false" \
-  "$(git ls-tree -r --name-only HEAD | grep -q 'bugs/open/BUG-943-dup' && echo true || echo false)"
+  "$(git ls-tree -r --name-only HEAD | grep 'bugs/open/BUG-943-dup' >/dev/null && echo true || echo false)"
 assert_fails "a bug that exists nowhere is still an error" \
   "$SCRIPT_DIR/lv-bug-close.sh" BUG-999 PLN-999-nope
 assert_fails "and a plan and a duplicate are mutually exclusive" \
@@ -4143,7 +4143,7 @@ assert_eq "a triage close of a bug a live worker holds is refused" "1" "$?"
 assert_eq "and the bug stays open" "true" \
   "$([ -f bugs/open/BUG-945-held/bug.md ] && echo true || echo false)"
 assert_eq "naming the holder" "true" \
-  "$(printf '%s' "$out" | grep -q "PID $holder" && echo true || echo false)"
+  "$(printf '%s' "$out" | grep "PID $holder" >/dev/null && echo true || echo false)"
 "$SCRIPT_DIR/lv-bug-close.sh" BUG-945 --wont-fix --force >/dev/null 2>&1
 assert_eq "--force closes it anyway" "0" "$?"
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
@@ -4160,7 +4160,7 @@ out=$("$SCRIPT_DIR/lv-registry-add.sh" PLN-945 new-row --tags "docs,security" 2>
 assert_eq "the row is added" "draft" "$(registry_state PLN-945)"
 assert_eq "and committed, not left dirty" "" "$(git status --porcelain -- plans/REGISTRY.md)"
 assert_eq "the commit names the registry" "true" \
-  "$(git show --name-only --format= HEAD 2>/dev/null | grep -q 'plans/REGISTRY.md' && echo true || echo false)"
+  "$(git show --name-only --format= HEAD 2>/dev/null | grep 'plans/REGISTRY.md' >/dev/null && echo true || echo false)"
 assert_eq "the tags land in the Tags column" "docs,security" \
   "$(grep '^| PLN-945 |' plans/REGISTRY.md | awk -F'|' '{print $9}' | xargs)"
 assert_eq "the WF column is stamped from .claude/workflow-version" "$(tr -d '[:space:]' < .claude/workflow-version)" \
@@ -4201,10 +4201,10 @@ assert_eq "the commit is the record, resolved to its subject" "true" \
 assert_eq "the note the caller passed is kept" "true" \
   "$(grep -q 'no acceptance criteria to check' bugs/closed/BUG-948-small-fix/bug.md && echo true || echo false)"
 assert_eq "and the open/ side of the rename is gone from HEAD" "false" \
-  "$(git ls-tree -r --name-only HEAD | grep -q 'bugs/open/BUG-948-small-fix' && echo true || echo false)"
+  "$(git ls-tree -r --name-only HEAD | grep 'bugs/open/BUG-948-small-fix' >/dev/null && echo true || echo false)"
 reclose=$("$SCRIPT_DIR/lv-bug-close.sh" BUG-948 --fixed-in "$fix_sha" 2>&1 || true)
 assert_eq "a second close says so rather than erroring" "true" \
-  "$(printf '%s' "$reclose" | grep -q 'already closed' && echo true || echo false)"
+  "$(printf '%s' "$reclose" | grep 'already closed' >/dev/null && echo true || echo false)"
 assert_fails "a commit and a plan are mutually exclusive" \
   "$SCRIPT_DIR/lv-bug-close.sh" BUG-948 PLN-948-nope --fixed-in "$fix_sha"
 
@@ -4219,7 +4219,7 @@ out=$("$SCRIPT_DIR/lv-bug-close.sh" BUG-949 --fixed-in deadbee 2>&1)
 assert_eq "an unknown sha does not block the close" "true" \
   "$([ -f bugs/closed/BUG-949-elsewhere/bug.md ] && echo true || echo false)"
 assert_eq "and it says the commit was not verified" "true" \
-  "$(printf '%s' "$out" | grep -q 'does not resolve to a commit' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'does not resolve to a commit' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A deferred criterion can be recorded as satisfied (client-a WFI-148)"
@@ -4235,21 +4235,21 @@ assert_eq "the fixture left a DC row to work with" "true" \
 
 out=$("$SCRIPT_DIR/lv-defer-criterion.sh" --satisfy "$dc" --evidence "run 31898065270 green on 2026-08-15" 2>&1)
 assert_eq "the row records satisfaction, not consumption" "true" \
-  "$(grep "^| $dc " plans/deferred-criteria.md | grep -q 'satisfied .* — run 31898065270 green' && echo true || echo false)"
+  "$(grep "^| $dc " plans/deferred-criteria.md | grep 'satisfied .* — run 31898065270 green' >/dev/null && echo true || echo false)"
 assert_eq "no plan is named as owing it" "false" \
-  "$(grep "^| $dc " plans/deferred-criteria.md | grep -q 'consumed by' && echo true || echo false)"
+  "$(grep "^| $dc " plans/deferred-criteria.md | grep 'consumed by' >/dev/null && echo true || echo false)"
 open_list=$("$SCRIPT_DIR/lv-defer-criterion.sh" --list || true)
 assert_eq "it drops out of the open list /lv-spec reads" "false" \
-  "$(printf '%s' "$open_list" | grep -q "^$dc" && echo true || echo false)"
+  "$(printf '%s' "$open_list" | grep "^$dc" >/dev/null && echo true || echo false)"
 assert_eq "the row is committed, not left dirty on develop" "" \
   "$(git status --porcelain -- plans/deferred-criteria.md)"
 assert_eq "and the commit names the file" "true" \
-  "$(git show --name-only --format= HEAD 2>/dev/null | grep -q 'plans/deferred-criteria.md' && echo true || echo false)"
+  "$(git show --name-only --format= HEAD 2>/dev/null | grep 'plans/deferred-criteria.md' >/dev/null && echo true || echo false)"
 # Captured first, then grepped: under `pipefail` a `grep -q` that exits on the
 # first match SIGPIPEs a script still writing, and the pipeline reports 141.
 again=$("$SCRIPT_DIR/lv-defer-criterion.sh" --satisfy "$dc" --evidence "again" 2>&1 || true)
 assert_eq "satisfying it twice warns rather than lying about the old status" "true" \
-  "$(printf '%s' "$again" | grep -q "was already 'satisfied" && echo true || echo false)"
+  "$(printf '%s' "$again" | grep "was already 'satisfied" >/dev/null && echo true || echo false)"
 # A DC id with no row rewrote nothing and reported success — the shape that
 # lets a row go unrecorded silently.
 assert_fails "a DC id that has no row is an error, not a no-op" \
@@ -4260,7 +4260,7 @@ assert_fails "a DC id that has no row is an error, not a no-op" \
 dc2=$(grep -oE '^\| DC-[0-9]+' plans/deferred-criteria.md | tail -1 | tr -d '| ')
 "$SCRIPT_DIR/lv-defer-criterion.sh" --consume "$dc2" PLN-945 >/dev/null 2>&1
 assert_eq "a consumed row names the plan that took it on" "true" \
-  "$(grep "^| $dc2 " plans/deferred-criteria.md | grep -q 'consumed by PLN-945' && echo true || echo false)"
+  "$(grep "^| $dc2 " plans/deferred-criteria.md | grep 'consumed by PLN-945' >/dev/null && echo true || echo false)"
 assert_eq "and that write is committed too" "" \
   "$(git status --porcelain -- plans/deferred-criteria.md)"
 
@@ -4283,9 +4283,9 @@ assert_eq "and it leaves the incumbent's PID in place" "$other_session" \
   "$(sed -n '2p' "$claim_950")"
 out=$("$SCRIPT_DIR/lv-claim.sh" PLN-950-contended 2>&1 || true)
 assert_eq "the refusal names who holds it" "true" \
-  "$(printf '%s' "$out" | grep -q "PID $other_session" && echo true || echo false)"
+  "$(printf '%s' "$out" | grep "PID $other_session" >/dev/null && echo true || echo false)"
 assert_eq "and points at the deliberate way through" "true" \
-  "$(printf '%s' "$out" | grep -q -- '--steal' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep -- '--steal' >/dev/null && echo true || echo false)"
 assert_eq "the exit code is 2 — stood down, not broken" "2" \
   "$("$SCRIPT_DIR/lv-claim.sh" PLN-950-contended >/dev/null 2>&1; echo $?)"
 
@@ -4373,9 +4373,9 @@ mkdir -p "$FIXCYCLE/plans/PLN-953-replanning" && (
 
 fix_audit=$(cd "$FIXCYCLE" && "$SCRIPT_DIR/lv-registry-audit.sh" 2>&1 || true)
 assert_eq "a draft plan with open findings is not called stale" "false" \
-  "$(printf '%s' "$fix_audit" | grep -q 'STALE STATE' && echo true || echo false)"
+  "$(printf '%s' "$fix_audit" | grep 'STALE STATE' >/dev/null && echo true || echo false)"
 assert_eq "it is named for what it is" "true" \
-  "$(printf '%s' "$fix_audit" | grep -q 'REPLANNING.*PLN-953' && echo true || echo false)"
+  "$(printf '%s' "$fix_audit" | grep 'REPLANNING.*PLN-953' >/dev/null && echo true || echo false)"
 assert_eq "and it does not count as a problem" "registry audit: clean" \
   "$(printf '%s' "$fix_audit" | grep 'registry audit:')"
 
@@ -4385,7 +4385,7 @@ assert_eq "and it does not count as a problem" "registry audit: clean" \
 ( cd "$FIXCYCLE" && printf -- '- [x] **Behavior**: fixed\n' > plans/PLN-953-replanning/findings.md )
 closed_audit=$(cd "$FIXCYCLE" && "$SCRIPT_DIR/lv-registry-audit.sh" 2>&1 || true)
 assert_eq "a draft plan with nothing open on it is still reported" "true" \
-  "$(printf '%s' "$closed_audit" | grep -q 'STALE STATE.*PLN-953' && echo true || echo false)"
+  "$(printf '%s' "$closed_audit" | grep 'STALE STATE.*PLN-953' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "An unparseable plan is not a passing plan (client-a WFI-150)"
@@ -4401,11 +4401,11 @@ nul_out=$("$SCRIPT_DIR/lv-manual-lint.sh" PLN-954 2>&1 || true)
 assert_eq "a NUL byte fails the lint instead of skipping it" "2" \
   "$("$SCRIPT_DIR/lv-manual-lint.sh" PLN-954 >/dev/null 2>&1; echo $?)"
 assert_eq "and it says what is wrong with the file" "true" \
-  "$(printf '%s' "$nul_out" | grep -q 'contains a NUL byte' && echo true || echo false)"
+  "$(printf '%s' "$nul_out" | grep 'contains a NUL byte' >/dev/null && echo true || echo false)"
 assert_eq "it does not claim the plan is pre-v6" "false" \
-  "$(printf '%s' "$nul_out" | grep -q 'skipping' && echo true || echo false)"
+  "$(printf '%s' "$nul_out" | grep 'skipping' >/dev/null && echo true || echo false)"
 assert_eq "and it says how to fix it" "true" \
-  "$(printf '%s' "$nul_out" | grep -q "tr -d" && echo true || echo false)"
+  "$(printf '%s' "$nul_out" | grep "tr -d" >/dev/null && echo true || echo false)"
 
 # Stripped, the same plan lints normally — the guard must not become a new way
 # for a real plan to be refused.
@@ -4422,7 +4422,7 @@ old_out=$("$SCRIPT_DIR/lv-manual-lint.sh" PLN-955 2>&1 || true)
 assert_eq "a pre-v6 plan is still skipped, not failed" "0" \
   "$("$SCRIPT_DIR/lv-manual-lint.sh" PLN-955 >/dev/null 2>&1; echo $?)"
 assert_eq "and it names the actual reason" "true" \
-  "$(printf '%s' "$old_out" | grep -q 'no schema_version line' && echo true || echo false)"
+  "$(printf '%s' "$old_out" | grep 'no schema_version line' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A brief is not looked up as a plan (client-a WFI-160)"
@@ -4437,7 +4437,7 @@ registry_add_row PLN-960 unrelated-and-done complete
 out=$("$SCRIPT_DIR/lv-spawn.sh" spec BRF-960 --dry-run 2>&1); rc=$?
 assert_eq "a brief whose number collides with a complete plan still spawns" "0" "$rc"
 assert_eq "and the refusal message is not about that plan" "false" \
-  "$(printf '%s' "$out" | grep -q "PLN-960 is 'complete'" && echo true || echo false)"
+  "$(printf '%s' "$out" | grep "PLN-960 is 'complete'" >/dev/null && echo true || echo false)"
 
 # The guard itself is untouched for the artifact it was actually given.
 assert_eq "a PLN in the wrong state is still refused" "2" \
@@ -4516,7 +4516,7 @@ printf '# PLN-972\n\n> **Brief:** briefs/BRF-970-headless-snapshot.md\n\n## Goal
 eval "$("$SCRIPT_DIR/lv-plan-id.sh" BRF-970)"
 assert_eq "a duplicate resumes into the lowest-numbered folder" "PLN-971" "$PLAN_ID"
 assert_eq "and the duplicate is named in the collision note" "true" \
-  "$(printf '%s' "$PLAN_ID_COLLISION" | grep -q 'DUPLICATE PLANS FOR BRF-970' && echo true || echo false)"
+  "$(printf '%s' "$PLAN_ID_COLLISION" | grep 'DUPLICATE PLANS FOR BRF-970' >/dev/null && echo true || echo false)"
 rm -rf plans/PLN-972-the-duplicate
 
 # WFI-016: a brief that sequences several plans is named by every one of them
@@ -4590,7 +4590,7 @@ assert_eq "but the production push is exit 1 — it still needs a person" "1" \
   "$("$SCRIPT_DIR/lv-autonomy.sh" production-push --quiet; echo $?)"
 assert_eq "a default authorization is on the event log, and says it was the default" "true" \
   "$(grep 'autonomy-use' .claude/orchestrator/events.log \
-     | grep -q 'authorized by default' && echo true || echo false)"
+     | grep 'authorized by default' >/dev/null && echo true || echo false)"
 
 # A project takes a gate back by listing it under attended_for.
 cat > levain.yml <<'YML'
@@ -4713,7 +4713,7 @@ assert_eq "every question asked is on the event log, refusals included" "true" \
      && grep -q 'autonomy-refuse' .claude/orchestrator/events.log && echo true || echo false)"
 assert_eq "and an authorization carries the grant's identity, not just 'ok'" "true" \
   "$(grep 'autonomy-use' .claude/orchestrator/events.log \
-     | grep -q 'A Tester' && echo true || echo false)"
+     | grep 'A Tester' >/dev/null && echo true || echo false)"
 
 # The ceiling is PER ACTION, and it has to be: shipping one batch costs three
 # actions — release, then deploy, then production-push. Counted together, the
@@ -4733,12 +4733,12 @@ assert_ok "...and production-push untouched" \
   env LV_AUTONOMY_TODAY="$TODAY_LOCAL" "$SCRIPT_DIR/lv-autonomy.sh" production-push --quiet
 assert_eq "the refusal names the action whose budget is spent" "true" \
   "$(grep 'autonomy-refuse' .claude/orchestrator/events.log \
-     | grep -q 'daily release ceiling 1 reached' && echo true || echo false)"
+     | grep 'daily release ceiling 1 reached' >/dev/null && echo true || echo false)"
 # `release` must not be counted against `production-push`, whose message ends
 # in the same word — the count anchors at position 1 for exactly this reason.
 assert_eq "a production-push line is not counted as a release" "true" \
   "$(grep 'autonomy-use' .claude/orchestrator/events.log \
-     | grep -q '1/1 production-push today' && echo true || echo false)"
+     | grep '1/1 production-push today' >/dev/null && echo true || echo false)"
 
 # --check answers the same question and spends nothing, so the dispatcher can
 # ask before committing to a worker without consuming the grant that worker
@@ -4765,7 +4765,7 @@ assert_ok "pre-launch with no live_from: production-push is authorized by defaul
   AP production-push --quiet
 assert_eq "and the log says which default, so a push can be traced to it" "true" \
   "$(grep 'autonomy-use' .claude/orchestrator/events.log \
-     | grep -q 'production-push authorized by default (pre-launch, no live_from' && echo true || echo false)"
+     | grep 'production-push authorized by default (pre-launch, no live_from' >/dev/null && echo true || echo false)"
 printf 'projectProfile:\n  tier: pre-launch\n  live_from: null\n' > levain.yml
 assert_ok "live_from: null reads as not set" AP production-push --check --quiet
 printf 'projectProfile:\n  tier: pre-launch\n  live_from: 2026-10-20\n' > levain.yml
@@ -4776,7 +4776,7 @@ assert_eq "on live_from itself the push is attended — exit 1" "1" \
   "$(AP production-push --check --quiet; echo $?)"
 LIVE_SHOW=$(AP --show 2>&1 || true)
 assert_eq "and --show says the tier is out of date" "true" \
-  "$(printf '%s' "$LIVE_SHOW" | grep -q 'set tier: governed' && echo true || echo false)"
+  "$(printf '%s' "$LIVE_SHOW" | grep 'set tier: governed' >/dev/null && echo true || echo false)"
 printf 'projectProfile:\n  tier: governed\n' > levain.yml
 assert_eq "governed: no default push" "1" "$(AP production-push --check --quiet; echo $?)"
 printf 'projectProfile:\n  tier: pre-launch\norchestrator:\n  autonomy:\n    attended_for:\n      - production-push\n' > levain.yml
@@ -4921,7 +4921,7 @@ assert_eq "and takes nothing" "$COUNTER_BEFORE" "$(counter_now)"
 mkdir -p "plans/$ID_CALL1-abandoned-slug"
 ID_RESUME=$("$SCRIPT_DIR/lv-plan-id.sh" BUG-250)
 assert_eq "an empty reserved folder is resumed, not orphaned" "true" \
-  "$(printf '%s' "$ID_RESUME" | grep -q "PLAN_ID_RESUME='true'" && echo true || echo false)"
+  "$(printf '%s' "$ID_RESUME" | grep "PLAN_ID_RESUME='true'" >/dev/null && echo true || echo false)"
 assert_eq "and the run is pointed at it" "plans/$ID_CALL1-abandoned-slug" \
   "$(printf '%s' "$ID_RESUME" | grep '^PLAN_ID_DIR=' | cut -d"'" -f2)"
 
@@ -5293,7 +5293,7 @@ git add -A >/dev/null 2>&1; git commit -qm "BUG-273 filed" >/dev/null 2>&1
 out=$("$SCRIPT_DIR/lv-bug-consume.sh" BUG-273 PLN-270-PLN-270-devops-api-version 2>&1); rc=$?
 assert_eq "a plan argument naming no folder is refused with exit 2" "2" "$rc"
 assert_eq "…naming the folder its number does have" "true" \
-  "$(printf '%s' "$out" | grep -q 'plans/PLN-270-devops-api-version' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'plans/PLN-270-devops-api-version' >/dev/null && echo true || echo false)"
 assert_eq "…and nothing moved" "true" \
   "$([ -f bugs/open/BUG-273-typo-target/bug.md ] && ! grep -q 'Triaged' bugs/open/BUG-273-typo-target/bug.md && echo true || echo false)"
 assert_eq "--amends and --folded refuse a missing folder too" "2 2" \
@@ -5338,7 +5338,7 @@ assert_ok "--amends consumes a later bug once the amendment names it" \
 assert_eq "and links it to the amended plan" "true" \
   "$(grep -q '^> \*\*Plan:\*\* PLN-271-says-another-bug$' bugs/triaged/BUG-272-key-placement/bug.md && echo true || echo false)"
 assert_eq "the commit says it is an amendment" "true" \
-  "$(git log -1 --format=%s | grep -q 'amendment to PLN-271' && echo true || echo false)"
+  "$(git log -1 --format=%s | grep 'amendment to PLN-271' >/dev/null && echo true || echo false)"
 
 # A client's LVI-007: the check piped grep -v into grep -q under pipefail. On a
 # large plan grep -q exits at the first match, grep -v dies of SIGPIPE, and the
@@ -5375,7 +5375,7 @@ git add -A >/dev/null 2>&1; git commit -qm "PLN-276 names its pair" >/dev/null 2
 assert_ok "--folded consumes the pair once the plan names it" \
   "$SCRIPT_DIR/lv-bug-consume.sh" BUG-277 PLN-276-wide-page --folded
 assert_eq "the commit says folded, not amendment" "true" \
-  "$(git log -1 --format=%s | grep -q 'folded into PLN-276' && echo true || echo false)"
+  "$(git log -1 --format=%s | grep 'folded into PLN-276' >/dev/null && echo true || echo false)"
 assert_ok "and the source bug still consumes plainly" \
   "$SCRIPT_DIR/lv-bug-consume.sh" BUG-276 PLN-276-wide-page
 mkdir -p bugs/open/BUG-278-late
@@ -5498,7 +5498,7 @@ printf '# BUG-951 — x\n\n> **Status:** Triaged\n\n## Notes\n—\n' \
 "$SCRIPT_DIR/lv-commit.sh" "seed BUG-951" --add bugs/triaged/BUG-951-sigpipe >/dev/null 2>&1
 first_line=$("$SCRIPT_DIR/lv-bug-close.sh" BUG-951 PLN-951-fix 2>/dev/null | head -1)
 assert_eq "a caller reading only the first line does not read 'closed'" "false" \
-  "$(printf '%s' "$first_line" | grep -q '→ closed' && echo true || echo false)"
+  "$(printf '%s' "$first_line" | grep '→ closed' >/dev/null && echo true || echo false)"
 
 # --no-commit still reports, but says what it did NOT do.
 mkdir -p bugs/triaged/BUG-952-staged
@@ -5507,13 +5507,13 @@ printf '# BUG-952 — x\n\n> **Status:** Triaged\n\n## Notes\n—\n' \
 "$SCRIPT_DIR/lv-commit.sh" "seed BUG-952" --add bugs/triaged/BUG-952-staged >/dev/null 2>&1
 nc_out=$("$SCRIPT_DIR/lv-bug-close.sh" BUG-952 PLN-952-fix --no-commit 2>/dev/null)
 assert_eq "--no-commit says the close is staged, not committed" "true" \
-  "$(printf '%s' "$nc_out" | grep -q 'NOT committed' && echo true || echo false)"
+  "$(printf '%s' "$nc_out" | grep 'NOT committed' >/dev/null && echo true || echo false)"
 # ...and a later run finishes the job rather than calling it already done.
 recover=$("$SCRIPT_DIR/lv-bug-close.sh" BUG-952 PLN-952-fix 2>&1)
 assert_eq "a re-run over an uncommitted close commits it" "" \
   "$(git status --porcelain -- bugs/triaged/BUG-952-staged bugs/closed/BUG-952-staged)"
 assert_eq "and says it had to" "true" \
-  "$(printf '%s' "$recover" | grep -q 'not committed — committing it now' && echo true || echo false)"
+  "$(printf '%s' "$recover" | grep 'not committed — committing it now' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "Prior work skips a project's own note paths (client-a WFI-193)"
@@ -5535,7 +5535,7 @@ assert_ok "a note outside the four built-ins is flagged by default" \
   "$SCRIPT_DIR/lv-prior-work.sh" PLN-284
 pw_out=$("$SCRIPT_DIR/lv-prior-work.sh" PLN-284 2>/dev/null || true)
 assert_eq "and the report NAMES the file, not just a count" "true" \
-  "$(printf '%s' "$pw_out" | grep -q 'drive/exchange/msg-284.md' && echo true || echo false)"
+  "$(printf '%s' "$pw_out" | grep 'drive/exchange/msg-284.md' >/dev/null && echo true || echo false)"
 
 printf 'priorWork:\n  ignorePaths:\n    - "drive/exchange/"\n' > levain.yml
 assert_fails "a declared note path is not prior work" \
@@ -5552,8 +5552,8 @@ assert_ok "a commit that also touches code still reports" \
   "$SCRIPT_DIR/lv-prior-work.sh" PLN-285
 pw2=$("$SCRIPT_DIR/lv-prior-work.sh" PLN-285 2>/dev/null || true)
 assert_eq "and names only the non-ignored file" "true" \
-  "$(printf '%s' "$pw2" | grep -q 'src/bug285.c' \
-     && ! printf '%s' "$pw2" | grep -q 'msg-285.md' && echo true || echo false)"
+  "$(printf '%s' "$pw2" | grep 'src/bug285.c' >/dev/null \
+     && ! printf '%s' "$pw2" | grep 'msg-285.md' >/dev/null && echo true || echo false)"
 assert_eq "a built-in path can never be un-ignored by config" "true" \
   "$(printf 'priorWork:\n  ignorePaths:\n    - "src/"\n' > levain.yml
      "$SCRIPT_DIR/lv-prior-work.sh" PLN-284 >/dev/null 2>&1 && echo true || echo false)"
@@ -5598,7 +5598,7 @@ assert_eq "the post-commit hook went to the COMMON git dir" "true" \
 rm -rf "$TEST_DIR/wt-191/scripts" "$TEST_DIR/wt-191/.claude/workflow-source"
 restore_out=$(env -C "$TEST_DIR/wt-191" "$SCRIPT_DIR/lv-harness-restore.sh" 2>&1 || true)
 assert_eq "lv-harness-restore finds the library via the main worktree" "true" \
-  "$(printf '%s' "$restore_out" | grep -q 'main worktree' && echo true || echo false)"
+  "$(printf '%s' "$restore_out" | grep 'main worktree' >/dev/null && echo true || echo false)"
 assert_eq "and the harness is back" "true" \
   "$([ -x "$TEST_DIR/wt-191/scripts/lv-exec.sh" ] && echo true || echo false)"
 
@@ -5623,23 +5623,23 @@ assert_eq "the Branch column really is empty" "—" \
   "$(grep '^| PLN-224 |' plans/REGISTRY.md | awk -F'|' '{print $6}' | xargs)"
 impl=$("$SCRIPT_DIR/lv-list-implementable.sh" 2>/dev/null | grep 'PLN-224-empty-branch-column' || true)
 assert_eq "a ready plan with a live worktree is not 'new'" "false" \
-  "$(printf '%s' "$impl" | grep -q '^new' && echo true || echo false)"
+  "$(printf '%s' "$impl" | grep '^new' >/dev/null && echo true || echo false)"
 assert_eq "it is a resume or a fix" "true" \
-  "$(printf '%s' "$impl" | grep -qE '^(resume|fix)' && echo true || echo false)"
+  "$(printf '%s' "$impl" | grep -E '^(resume|fix)' >/dev/null && echo true || echo false)"
 
 # And the drift itself gets said out loud, rather than only worked around.
 audit=$("$SCRIPT_DIR/lv-registry-audit.sh" 2>&1 || true)
 assert_eq "the audit names the plan whose column does not match its worktree" "true" \
-  "$(printf '%s' "$audit" | grep -q 'BRANCH DRIFT  PLN-224' && echo true || echo false)"
+  "$(printf '%s' "$audit" | grep 'BRANCH DRIFT  PLN-224' >/dev/null && echo true || echo false)"
 
 # A populated column still works — the convention is a fallback, not a
 # replacement. WFI-221 reported a correct column misclassified too.
 "$SCRIPT_DIR/lv-registry-update.sh" PLN-224 ready ready feature/PLN-224-empty-branch-column >/dev/null 2>&1
 impl=$("$SCRIPT_DIR/lv-list-implementable.sh" 2>/dev/null | grep 'PLN-224-empty-branch-column' || true)
 assert_eq "a populated column classifies the same way" "true" \
-  "$(printf '%s' "$impl" | grep -qE '^(resume|fix)' && echo true || echo false)"
+  "$(printf '%s' "$impl" | grep -E '^(resume|fix)' >/dev/null && echo true || echo false)"
 assert_eq "and the audit is quiet about it now" "false" \
-  "$("$SCRIPT_DIR/lv-registry-audit.sh" 2>&1 | grep -q 'BRANCH DRIFT  PLN-224' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-registry-audit.sh" 2>&1 | grep 'BRANCH DRIFT  PLN-224' >/dev/null && echo true || echo false)"
 
 git worktree remove --force "$TEST_DIR/wt-224" >/dev/null 2>&1 || true
 git branch -q -D feature/PLN-224-empty-branch-column 2>/dev/null || true
@@ -5659,18 +5659,18 @@ git worktree add -q -b feature/PLN-225-apply-by-content "$TEST_DIR/wt-225" devel
 
 audit=$("$SCRIPT_DIR/lv-registry-audit.sh" 2>&1 || true)
 assert_eq "a worktree on a shortened slug is still found" "true" \
-  "$(printf '%s' "$audit" | grep -q 'PLN-225' && echo true || echo false)"
+  "$(printf '%s' "$audit" | grep 'PLN-225' >/dev/null && echo true || echo false)"
 assert_eq "and a terminal plan is told to drain it, not to set a column" "true" \
-  "$(printf '%s' "$audit" | grep -q 'UNDRAINED     PLN-225' && echo true || echo false)"
+  "$(printf '%s' "$audit" | grep 'UNDRAINED     PLN-225' >/dev/null && echo true || echo false)"
 assert_eq "the remedy is a worktree removal" "true" \
-  "$(printf '%s' "$audit" | grep -q 'git worktree remove' && echo true || echo false)"
+  "$(printf '%s' "$audit" | grep 'git worktree remove' >/dev/null && echo true || echo false)"
 assert_eq "and it does NOT advise writing a branch into a complete row" "false" \
-  "$(printf '%s' "$audit" | grep -q 'lv-registry-update.sh PLN-225 complete complete feature/' && echo true || echo false)"
+  "$(printf '%s' "$audit" | grep 'lv-registry-update.sh PLN-225 complete complete feature/' >/dev/null && echo true || echo false)"
 
 git worktree remove --force "$TEST_DIR/wt-225" >/dev/null 2>&1 || true
 git branch -q -D feature/PLN-225-apply-by-content 2>/dev/null || true
 assert_eq "drained, the audit is quiet about it" "false" \
-  "$("$SCRIPT_DIR/lv-registry-audit.sh" 2>&1 | grep -q 'PLN-225' && echo true || echo false)"
+  "$("$SCRIPT_DIR/lv-registry-audit.sh" 2>&1 | grep 'PLN-225' >/dev/null && echo true || echo false)"
 
 # A Branch column that is neither an em-dash nor a real ref is a bad cell
 # whatever the filesystem holds — checked with no worktree in sight, which is
@@ -5682,9 +5682,9 @@ awk -F'|' -v OFS='|' '
 ' plans/REGISTRY.md > plans/REGISTRY.tmp && mv plans/REGISTRY.tmp plans/REGISTRY.md
 audit=$("$SCRIPT_DIR/lv-registry-audit.sh" 2>&1 || true)
 assert_eq "prose in the Branch column is reported with no worktree present" "true" \
-  "$(printf '%s' "$audit" | grep -q 'BAD BRANCH    PLN-225' && echo true || echo false)"
+  "$(printf '%s' "$audit" | grep 'BAD BRANCH    PLN-225' >/dev/null && echo true || echo false)"
 assert_eq "and a terminal plan is told the em-dash is the convention" "true" \
-  "$(printf '%s' "$audit" | grep -q 'complete complete -' && echo true || echo false)"
+  "$(printf '%s' "$audit" | grep 'complete complete -' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "An unattended worker may not answer its own gate (client-a WFI-227)"
@@ -5705,24 +5705,24 @@ gate_227() { ls .claude/orchestrator/gates/PLN-227.gate >/dev/null 2>&1 && echo 
 open_227
 out=$(env LV_UNATTENDED=1 "$SCRIPT_DIR/lv-gate-close.sh" PLN-227 "approved under a standing instruction" 2>&1; echo "rc=$?")
 assert_eq "an unattended close with no --basis is refused" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=4' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=4' >/dev/null && echo true || echo false)"
 assert_eq "and the gate is still open, so the human still owes the answer" "open" "$(gate_227)"
 
 out=$(env LV_UNATTENDED=1 "$SCRIPT_DIR/lv-gate-close.sh" PLN-227 "approved" --basis "process-them-all" 2>&1; echo "rc=$?")
 assert_eq "a basis outside the vocabulary is refused" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=4' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=4' >/dev/null && echo true || echo false)"
 
 # `autonomy` is the exact move WFI-227 invented: spec-approval is on
 # lv-autonomy.sh's never-grantable list, so there is no action to ask about.
 out=$(env LV_UNATTENDED=1 "$SCRIPT_DIR/lv-gate-close.sh" PLN-227 "approved" --basis autonomy 2>&1; echo "rc=$?")
 assert_eq "--basis autonomy on a never-grantable gate is refused" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=4' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=4' >/dev/null && echo true || echo false)"
 
 # A human reference has to point at something. An invented sha does not.
 out=$(env LV_UNATTENDED=1 "$SCRIPT_DIR/lv-gate-close.sh" PLN-227 "approved by Marc" \
         --basis "human:deadbeefdeadbeefdeadbeefdeadbeefdeadbeef" 2>&1; echo "rc=$?")
 assert_eq "--basis human:<sha> that resolves to nothing is refused" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=4' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=4' >/dev/null && echo true || echo false)"
 assert_eq "the gate survived every refusal" "open" "$(gate_227)"
 
 # And the legitimate back-fill path still works: a real commit as the evidence.
@@ -5790,7 +5790,7 @@ out=$("$SCRIPT_DIR/lv-goal-pop.sh" PLN-218 2>&1 || true)
 assert_eq "the pop restores the whole goal, pipes and all" "$piped_goal" \
   "$(awk '/^## Goal/{g=1;next} g&&NF{print;exit}' plans/PLN-218-piped-goal/plan.md)"
 assert_eq "and says so, rather than reporting a fragment as success" "true" \
-  "$(printf '%s' "$out" | grep -qF 'unapply|return' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep -F 'unapply|return' >/dev/null && echo true || echo false)"
 
 # The same read, against a row written BEFORE push learned to escape — the
 # shape every client already has on disk.
@@ -5820,7 +5820,7 @@ git add -A >/dev/null 2>&1 && git commit -qm "add PLN-217" >/dev/null 2>&1
 
 out=$("$SCRIPT_DIR/lv-progress-tick.sh" PLN-217 1 "wire the export command" 2>&1 || true)
 assert_eq "the missing section is reported, not absorbed" "true" \
-  "$(printf '%s' "$out" | grep -q "no '## Steps' section" && echo true || echo false)"
+  "$(printf '%s' "$out" | grep "no '## Steps' section" >/dev/null && echo true || echo false)"
 assert_eq "a Steps section now exists" "true" \
   "$(grep -q '^## Steps' plans/PLN-217-no-steps-section/progress.md && echo true || echo false)"
 assert_eq "the tick is ON the checklist, not only in the log" "true" \
@@ -5855,11 +5855,11 @@ git add -A >/dev/null 2>&1 && git commit -qm "add PLN-215 and BRF-215" >/dev/nul
 
 claim_out=$("$SCRIPT_DIR/lv-claim.sh" BRF-215 --if-free 2>&1 || true)
 assert_eq "claiming a colliding number says so" "true" \
-  "$(printf '%s' "$claim_out" | grep -q 'names more than one thing' && echo true || echo false)"
+  "$(printf '%s' "$claim_out" | grep 'names more than one thing' >/dev/null && echo true || echo false)"
 
 list_out=$("$SCRIPT_DIR/lv-claim.sh" --list 2>&1 || true)
 assert_eq "--list shows what was claimed, not only what the number resolves to" "true" \
-  "$(printf '%s' "$list_out" | grep -q 'BRF-215 →' && echo true || echo false)"
+  "$(printf '%s' "$list_out" | grep 'BRF-215 →' >/dev/null && echo true || echo false)"
 "$SCRIPT_DIR/lv-unclaim.sh" BRF-215 >/dev/null 2>&1 || true
 
 # The root cause: a plan inheriting a number checked only for other PLANs, so
@@ -5867,7 +5867,7 @@ assert_eq "--list shows what was claimed, not only what the number resolves to" 
 eval "$("$SCRIPT_DIR/lv-plan-id.sh" BUG-215 --peek 2>/dev/null)"
 assert_eq "an inherit blocked by a brief does not take the number" "false" "$PLAN_ID_INHERITED"
 assert_eq "and the brief is named as what holds it" "true" \
-  "$(printf '%s' "$PLAN_ID_COLLISION" | grep -q 'BRF-215' && echo true || echo false)"
+  "$(printf '%s' "$PLAN_ID_COLLISION" | grep 'BRF-215' >/dev/null && echo true || echo false)"
 
 # A free number is still inherited — the check adds a case, it does not
 # replace the rule.
@@ -5912,8 +5912,8 @@ if command -v yq >/dev/null 2>&1; then
   assert_eq "and every line carries --ignore-exit-code 8" "true" \
     "$(printf '%s\n' "$split" | awk 'NF && !/--ignore-exit-code 8/ { bad = 1 } END { print bad ? "false" : "true" }')"
   assert_eq "the split covers the same values the combined run does" "true" \
-    "$(printf '%s\n' "$split" | grep -q 'Tracker.Cli.Tests' \
-       && printf '%s\n' "$split" | grep -q 'Tracker.Core.Tests' && echo true || echo false)"
+    "$(printf '%s\n' "$split" | grep 'Tracker.Cli.Tests' >/dev/null \
+       && printf '%s\n' "$split" | grep 'Tracker.Core.Tests' >/dev/null && echo true || echo false)"
 
   # vstest splits the same way, one flag-plus-value per line and no MTP ignore.
   printf 'testFilterStyle: vstest\ntestScopes:\n  unit:\n    - Tracker.Cli.Tests\n  vectors:\n    - Tracker.Core.Tests\n' \
@@ -5922,7 +5922,7 @@ if command -v yq >/dev/null 2>&1; then
   assert_eq "vstest --split is one flag-plus-value per line" "2" \
     "$(printf '%s\n' "$vsplit" | grep -c "^--filter 'FullyQualifiedName~" | xargs)"
   assert_eq "and never carries the MTP exit-code ignore" "false" \
-    "$(printf '%s' "$vsplit" | grep -q -- '--ignore-exit-code' && echo true || echo false)"
+    "$(printf '%s' "$vsplit" | grep -- '--ignore-exit-code' >/dev/null && echo true || echo false)"
 
   # An unknown option is refused rather than silently read as --args.
   scope_rc=0
@@ -5964,11 +5964,11 @@ assert_eq "an unpushed local release is NOT deployable" "" \
 
 roll=$(cd "$REL" && ./scripts/lv-release-rollback.sh 2>&1 || true)
 assert_eq "the rollback says where the ref actually went" "true" \
-  "$(printf '%s' "$roll" | grep -q 'rolled back to origin/release' && echo true || echo false)"
+  "$(printf '%s' "$roll" | grep 'rolled back to origin/release' >/dev/null && echo true || echo false)"
 assert_eq "and local release is back at origin/release" "true" \
   "$(cd "$REL" && [ "$(git rev-parse release)" = "$(git rev-parse origin/release)" ] && echo true || echo false)"
 assert_eq "a second run is a no-op, not an error" "true" \
-  "$(cd "$REL" && ./scripts/lv-release-rollback.sh 2>&1 | grep -q 'nothing to roll back' && echo true || echo false)"
+  "$(cd "$REL" && ./scripts/lv-release-rollback.sh 2>&1 | grep 'nothing to roll back' >/dev/null && echo true || echo false)"
 
 # The pushed case is the one that IS deployable — the rollback must not have
 # broken the normal path.
@@ -6162,23 +6162,23 @@ printf '%s\n' "${SCRIPT_FOLDER#v}.0" > "$HELPD/.claude/workflow-version"
 
 help_out=$(cd "$HELPD" && ./scripts/lv-exec.sh lv-commit.sh --help 2>&1 || true)
 assert_eq "--help prints the usage line, not a commit attempt" "true" \
-  "$(printf '%s' "$help_out" | grep -q 'lv-commit.sh <message>' && echo true || echo false)"
+  "$(printf '%s' "$help_out" | grep 'lv-commit.sh <message>' >/dev/null && echo true || echo false)"
 # The real property: --help must not run a commit. (The header text quotes the
 # "nothing to commit" line as evidence, so grepping the output for it proves
 # nothing either way.)
 assert_eq "--help creates no commit" "1" \
   "$(cd "$HELPD" && git rev-list --count HEAD | xargs)"
 assert_eq "lv-bug-close.sh --help prints its four close forms" "true" \
-  "$(cd "$HELPD" && ./scripts/lv-exec.sh lv-bug-close.sh --help 2>&1 | grep -q -- '--superseded-by' && echo true || echo false)"
+  "$(cd "$HELPD" && ./scripts/lv-exec.sh lv-bug-close.sh --help 2>&1 | grep -- '--superseded-by' >/dev/null && echo true || echo false)"
 assert_eq "lv-claim.sh --help prints its options" "true" \
-  "$(cd "$HELPD" && ./scripts/lv-exec.sh lv-claim.sh --help 2>&1 | grep -q -- '--if-free' && echo true || echo false)"
+  "$(cd "$HELPD" && ./scripts/lv-exec.sh lv-claim.sh --help 2>&1 | grep -- '--if-free' >/dev/null && echo true || echo false)"
 # A script that parses --help itself still wins.
 assert_eq "a script with its own --help keeps it" "true" \
-  "$(cd "$HELPD" && ./scripts/lv-exec.sh lv-dep-notify.sh --help 2>&1 | grep -q -- '--amends' && echo true || echo false)"
+  "$(cd "$HELPD" && ./scripts/lv-exec.sh lv-dep-notify.sh --help 2>&1 | grep -- '--amends' >/dev/null && echo true || echo false)"
 # And an option the script does not know shows the manual instead of one line.
 claim_help=$(cd "$HELPD" && ./scripts/lv-exec.sh lv-claim.sh --status 2>&1 || true)
 assert_eq "an unknown option answers with the usage it defines" "true" \
-  "$(printf '%s' "$claim_help" | grep -q -- '--if-free' && echo true || echo false)"
+  "$(printf '%s' "$claim_help" | grep -- '--if-free' >/dev/null && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A bug folded into a brief is superseded, not duplicated (client-b WFI-008)"
@@ -6205,9 +6205,9 @@ assert_eq "the close records the real relation" "true" \
 assert_eq "and --note survives into the record" "true" \
   "$(grep -q 'BRF-010 was written from this report' "$SUP/bugs/closed/BUG-007-a-defect/bug.md" && echo true || echo false)"
 assert_eq "the commit subject says superseded, not duplicate" "true" \
-  "$(cd "$SUP" && git log -1 --format=%s | grep -q 'superseded by BRF-010' && echo true || echo false)"
+  "$(cd "$SUP" && git log -1 --format=%s | grep 'superseded by BRF-010' >/dev/null && echo true || echo false)"
 assert_eq "closing twice is still success" "true" \
-  "$(cd "$SUP" && ./scripts/lv-bug-close.sh BUG-007 --superseded-by BRF-010 2>&1 | grep -q 'already closed' && echo true || echo false)"
+  "$(cd "$SUP" && ./scripts/lv-bug-close.sh BUG-007 --superseded-by BRF-010 2>&1 | grep 'already closed' >/dev/null && echo true || echo false)"
 
 # --note used to be silently dropped for a duplicate — lv-spec passes one.
 mkdir -p "$SUP/bugs/open/BUG-009-echo"
@@ -6277,11 +6277,11 @@ dep_out=$(LV_DEPLOYMENTS="$DEPD/deployments.txt" LV_SUSPEND_STATE="$DEPD/state" 
   LV_INSTALL_NO_COMMIT=1 bash "$LIB_ROOT/deploy-all.sh" 2>&1) || dep_rc=$?
 assert_eq "a live daemon no longer refuses the deploy" "0" "$dep_rc"
 assert_eq "and the deploy actually ran" "true" \
-  "$(printf '%s' "$dep_out" | grep -q 'Local: 2 updated' && echo true || echo false)"
+  "$(printf '%s' "$dep_out" | grep 'Local: 2 updated' >/dev/null && echo true || echo false)"
 assert_eq "the client holding it is still named" "true" \
-  "$(printf '%s' "$dep_out" | grep -q "client-a" && echo true || echo false)"
+  "$(printf '%s' "$dep_out" | grep "client-a" >/dev/null && echo true || echo false)"
 assert_eq "a stale pidfile is not reported as live" "false" \
-  "$(printf '%s' "$dep_out" | grep -q 'daemon live.*client-b' && echo true || echo false)"
+  "$(printf '%s' "$dep_out" | grep 'daemon live.*client-b' >/dev/null && echo true || echo false)"
 assert_eq "the daemon was left running, not stopped" "true" \
   "$(kill -0 "$FAKE_DAEMON" 2>/dev/null && echo true || echo false)"
 assert_eq "and nothing was recorded for a restore that is not owed" "false" \
@@ -6296,7 +6296,7 @@ dep_out=$(LV_DEPLOYMENTS="$DEPD/deployments.txt" LV_SUSPEND_STATE="$DEPD/state" 
   LV_INSTALL_NO_COMMIT=1 bash "$LIB_ROOT/deploy-all.sh" --force 2>&1) || dep_rc=$?
 assert_eq "--force is accepted" "0" "$dep_rc"
 assert_eq "and says it does nothing" "true" \
-  "$(printf '%s' "$dep_out" | grep -q 'force does nothing' && echo true || echo false)"
+  "$(printf '%s' "$dep_out" | grep 'force does nothing' >/dev/null && echo true || echo false)"
 
 kill "$FAKE_DAEMON" 2>/dev/null || true
 wait "$FAKE_DAEMON" 2>/dev/null || true
@@ -6418,7 +6418,7 @@ cp "$SCRIPT_DIR/lv-brief-block.sh" "$SCRIPT_DIR/lv-list-specable.sh" \
 ) >/dev/null 2>&1
 
 assert_eq "an unblocked decided brief is offered" "true" \
-  "$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>/dev/null | grep -q '^BRF-010' && echo true || echo false)"
+  "$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>/dev/null | grep '^BRF-010' >/dev/null && echo true || echo false)"
 
 assert_eq "blocking it requires a reason" "1" \
   "$( (cd "$BLK" && ./scripts/lv-brief-block.sh BRF-010) >/dev/null 2>&1; echo $? )"
@@ -6426,13 +6426,13 @@ assert_eq "blocking it requires a reason" "1" \
 (cd "$BLK" && ./scripts/lv-brief-block.sh BRF-010 "tokens/dist/tools.css does not exist yet" \
    --on BUG-002 --repo client-d) >/dev/null 2>&1
 assert_eq "a blocked brief is no longer offered" "false" \
-  "$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>/dev/null | grep -q '^BRF-010' && echo true || echo false)"
+  "$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>/dev/null | grep '^BRF-010' >/dev/null && echo true || echo false)"
 # Captured first, then matched: the script exits 1 when it has nothing to
 # offer, and under `set -o pipefail` that exit sinks the whole pipeline
 # regardless of what grep found.
 blk_err=$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>&1 >/dev/null || true)
 assert_eq "and the reason is visible to a human, on stderr" "true" \
-  "$(printf '%s' "$blk_err" | grep -q 'BUG-002 (in client-d)' && echo true || echo false)"
+  "$(printf '%s' "$blk_err" | grep 'BUG-002 (in client-d)' >/dev/null && echo true || echo false)"
 # The reason is carried whole. `sed -E 's/[ \t]*$//'` does not mean "trim
 # trailing whitespace": inside a bracket expression \t is the literal
 # characters backslash and t, so it also ate a trailing 't' — "does not exist
@@ -6440,7 +6440,7 @@ assert_eq "and the reason is visible to a human, on stderr" "true" \
 # Plan: field in two places, where a plan slug ending in t (PLN-012-fix-import)
 # would fail its own -d test and put the artifact back on the list forever.
 assert_eq "and it keeps its last character" "true" \
-  "$(printf '%s' "$blk_err" | grep -q 'does not exist yet' && echo true || echo false)"
+  "$(printf '%s' "$blk_err" | grep 'does not exist yet' >/dev/null && echo true || echo false)"
 assert_eq "the brief itself carries the blocker" "true" \
   "$(grep -q '^> \*\*Blocked:\*\* BUG-002 (in client-d) — tokens/dist/tools.css does not exist yet' \
       "$BLK/plans/briefs/BRF-010-receive-the-workshop.md" && echo true || echo false)"
@@ -6454,7 +6454,7 @@ assert_eq "re-blocking leaves exactly one Blocked field" "1" \
 
 (cd "$BLK" && ./scripts/lv-brief-block.sh BRF-010 --clear) >/dev/null 2>&1
 assert_eq "clearing puts it straight back on the list" "true" \
-  "$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>/dev/null | grep -q '^BRF-010' && echo true || echo false)"
+  "$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>/dev/null | grep '^BRF-010' >/dev/null && echo true || echo false)"
 assert_eq "clearing twice is success, not an error" "0" \
   "$( (cd "$BLK" && ./scripts/lv-brief-block.sh BRF-010 --clear) >/dev/null 2>&1; echo $? )"
 
@@ -6464,10 +6464,10 @@ assert_eq "clearing twice is success, not an error" "0" \
 printf '# Receive the workshop\n\n> **ID:** BRF-010\n> **Status:** Decided\n> **Blocked by:** BUG-002 in client-d. Do not spec until it is met\n\n## Problem\nx\n' \
   > "$BLK/plans/briefs/BRF-010-receive-the-workshop.md"
 assert_eq "a hand-written 'Blocked by:' also holds the brief back" "false" \
-  "$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>/dev/null | grep -q '^BRF-010' && echo true || echo false)"
+  "$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>/dev/null | grep '^BRF-010' >/dev/null && echo true || echo false)"
 blk_err=$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>&1 >/dev/null || true)
 assert_eq "and its reason reaches a human" "true" \
-  "$(printf '%s' "$blk_err" | grep -q 'Do not spec until it is met' && echo true || echo false)"
+  "$(printf '%s' "$blk_err" | grep 'Do not spec until it is met' >/dev/null && echo true || echo false)"
 (cd "$BLK" && ./scripts/lv-brief-block.sh BRF-010 "still waiting" --no-commit) >/dev/null 2>&1
 assert_eq "re-blocking rewrites it to the tool's spelling, not a second field" "1:0" \
   "$(grep -c '\*\*Blocked:\*\*' "$BLK/plans/briefs/BRF-010-receive-the-workshop.md" | xargs):$(grep -c 'Blocked by' "$BLK/plans/briefs/BRF-010-receive-the-workshop.md" | xargs)"
@@ -6475,7 +6475,7 @@ printf '# Receive the workshop\n\n> **ID:** BRF-010\n> **Status:** Decided\n> **
   > "$BLK/plans/briefs/BRF-010-receive-the-workshop.md"
 (cd "$BLK" && ./scripts/lv-brief-block.sh BRF-010 --clear --no-commit) >/dev/null 2>&1
 assert_eq "--clear removes a hand-written 'Blocked by:' too" "true" \
-  "$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>/dev/null | grep -q '^BRF-010' && echo true || echo false)"
+  "$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>/dev/null | grep '^BRF-010' >/dev/null && echo true || echo false)"
 assert_eq "lv-brainstorm knows the verb" "true" \
   "$(grep -q 'lv-brief-block.sh' "$LIB_ROOT/skills/lv-brainstorm/SKILL.md" && echo true || echo false)"
 
@@ -6506,7 +6506,7 @@ assert_eq "an open bug is offered" "1" "$(specable_has BUG-017)"
 (cd "$BLK" && ./scripts/lv-brief-block.sh BUG-017 "closed by whatever BRF-018 decides" --on BRF-018) >/dev/null 2>&1
 assert_eq "a blocked bug leaves the specable list" "0" "$(specable_has BUG-017)"
 assert_eq "and the reason reaches a human on stderr" "true" \
-  "$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>&1 >/dev/null | grep -q 'BUG-017 blocked — BRF-018' && echo true || echo false)"
+  "$(cd "$BLK" && ./scripts/lv-list-specable.sh 2>&1 >/dev/null | grep 'BUG-017 blocked — BRF-018' >/dev/null && echo true || echo false)"
 assert_eq "the bug did not move to say so" "true" \
   "$([ -f "$BLK/bugs/open/BUG-017-wheat-size/bug.md" ] && echo true || echo false)"
 
@@ -6541,9 +6541,9 @@ pre_rc=0
 pre_out=$( (cd "$PRE" && ./scripts/lv-preflight.sh 2>/dev/null) ) || pre_rc=$?
 assert_eq "a prerequisite that is down fails the check" "1" "$pre_rc"
 assert_eq "and is named, with the probe that failed" "true" \
-  "$(printf '%s' "$pre_out" | grep -q '^DOWN dev issuer — false' && echo true || echo false)"
+  "$(printf '%s' "$pre_out" | grep '^DOWN dev issuer — false' >/dev/null && echo true || echo false)"
 assert_eq "one that is up is reported up, not silently assumed" "true" \
-  "$(printf '%s' "$pre_out" | grep -q '^ok database' && echo true || echo false)"
+  "$(printf '%s' "$pre_out" | grep '^ok database' >/dev/null && echo true || echo false)"
 
 printf 'project_slug: pre\ne2ePrereqs:\n  - "database:true"\n' > "$PRE/levain.yml"
 assert_eq "all up is a clean exit" "0" \
@@ -6600,11 +6600,11 @@ assert_eq "a local release behind origin is NOT promotable as it stands" "2" \
 
 sync_out=$(cd "$SYNC" && ./scripts/lv-release-sync.sh 2>&1 || true)
 assert_eq "so it is fast-forwarded, and says by how much" "true" \
-  "$(printf '%s' "$sync_out" | grep -q 'fast-forwarded to origin/release' && echo true || echo false)"
+  "$(printf '%s' "$sync_out" | grep 'fast-forwarded to origin/release' >/dev/null && echo true || echo false)"
 assert_eq "and the local ref now IS what was pushed" "true" \
   "$(cd "$SYNC" && [ "$(git rev-parse release)" = "$(git rev-parse origin/release)" ] && echo true || echo false)"
 assert_eq "the plan that was missed is now in the promotion range" "true" \
-  "$(cd "$SYNC" && git log --oneline release --not main | grep -q 'PLN-273' && echo true || echo false)"
+  "$(cd "$SYNC" && git log --oneline release --not main | grep 'PLN-273' >/dev/null && echo true || echo false)"
 
 # The ahead direction stays refused — a fast-forward must never become a way
 # to launder unpushed commits into a promotion (WFI-007).
@@ -6676,7 +6676,7 @@ assert_eq "and the fast-forward lands in the worktree, not a refused ref update"
 assert_eq "the branch a worktree holds is now what was pushed" "true" \
   "$(cd "$PINSYNC" && [ "$(git rev-parse release)" = "$(git rev-parse origin/release)" ] && echo true || echo false)"
 assert_eq "the plan that was behind is in the promotion range" "true" \
-  "$(cd "$PINSYNC" && git log --oneline release --not main | grep -q 'PLN-280' && echo true || echo false)"
+  "$(cd "$PINSYNC" && git log --oneline release --not main | grep 'PLN-280' >/dev/null && echo true || echo false)"
 # Behind again, but with an uncommitted edit in the release worktree: a
 # fast-forward there would move the branch out from under whoever is mid-edit.
 (
@@ -6719,7 +6719,7 @@ assert_eq "/lv-attend knows how to drain it" "true" \
 # The --recover must sit in step 4 itself, before step 4a begins.
 assert_eq "/lv-deploy's nothing-to-deploy exit recovers an armed guard" "true" \
   "$(awk '/^4\. \*\*If no new commits/{f=1} /^4a\. /{f=0} f' "$LIB_ROOT/skills/lv-deploy/SKILL.md" \
-      | grep -q 'lv-deploy-guard.sh --recover' && echo true || echo false)"
+      | grep 'lv-deploy-guard.sh --recover' >/dev/null && echo true || echo false)"
 # A standing `deploy` grant is policy written before these criteria existed, and
 # DC-014 was the kind that crash-loops production (WFI-011). No autonomy action
 # stands behind this gate, so --basis autonomy must be refused on it.
@@ -6767,11 +6767,11 @@ git add -A >/dev/null 2>&1 && git commit -qm "add PLN-980" >/dev/null 2>&1
 
 out=$(env LV_ALLOW_UNREVIEWED=1 "$SCRIPT_DIR/lv-registry-update.sh" PLN-980 draft ready 2>&1; echo "rc=$?")
 assert_eq "draft -> ready is refused while the spec-approval gate is open" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=1' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=1' >/dev/null && echo true || echo false)"
 assert_eq "and says which gate, so the fix is the gate and not the row" "true" \
-  "$(printf '%s' "$out" | grep -q 'OPEN, unanswered spec-approval gate' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'OPEN, unanswered spec-approval gate' >/dev/null && echo true || echo false)"
 assert_eq "and replays the question rather than re-deriving it" "true" \
-  "$(printf '%s' "$out" | grep -q 'Widen the hero to full bleed' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'Widen the hero to full bleed' >/dev/null && echo true || echo false)"
 assert_eq "the row is untouched — a refusal changes nothing" "draft" "$(registry_state PLN-980)"
 
 # Answering it is the whole fix. Nothing else has to change.
@@ -6807,9 +6807,9 @@ printf '# BRF-916: blocked source\n\n> **Status:** Decided\n> **Blocked:** BUG-9
 git add -A >/dev/null 2>&1 && git commit -qm "add PLN-916" >/dev/null 2>&1
 out=$(env LV_ALLOW_UNREVIEWED=1 "$SCRIPT_DIR/lv-registry-update.sh" PLN-916 draft ready 2>&1; echo "rc=$?")
 assert_eq "draft -> ready is refused while the source brief is Blocked" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=1' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=1' >/dev/null && echo true || echo false)"
 assert_eq "and names the block" "true" \
-  "$(printf '%s' "$out" | grep -q 'BUG-972 — spec it once, there' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'BUG-972 — spec it once, there' >/dev/null && echo true || echo false)"
 assert_eq "and the row stays draft" "draft" "$(registry_state PLN-916)"
 assert_ok "LV_ALLOW_BLOCKED=1 overrides once a human has chosen the plan" \
   env LV_ALLOW_UNREVIEWED=1 LV_ALLOW_BLOCKED=1 "$SCRIPT_DIR/lv-registry-update.sh" PLN-916 draft ready
@@ -6827,9 +6827,9 @@ git add -A >/dev/null 2>&1 && git commit -qm "add PLN-978" >/dev/null 2>&1
 
 out=$(env LV_ALLOW_UNTESTED=1 LV_ALLOW_UNMERGED=1 "$SCRIPT_DIR/lv-registry-update.sh" PLN-978 testing complete - 2>&1; echo "rc=$?")
 assert_eq "testing -> complete is refused while a needs-input gate is open" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=1' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=1' >/dev/null && echo true || echo false)"
 assert_eq "and names the gate and replays its question" "true" \
-  "$(printf '%s' "$out" | grep -q "OPEN 'needs-input' gate" && printf '%s' "$out" | grep -q 'identity provider on :8080' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep "OPEN 'needs-input' gate" >/dev/null && printf '%s' "$out" | grep 'identity provider on :8080' >/dev/null && echo true || echo false)"
 assert_eq "the row is untouched" "testing" "$(registry_state PLN-978)"
 
 "$SCRIPT_DIR/lv-gate-close.sh" PLN-978 "provider is on :8084" --only needs-input >/dev/null 2>&1
@@ -6846,7 +6846,7 @@ git add -A >/dev/null 2>&1 && git commit -qm "add PLN-979" >/dev/null 2>&1
 "$SCRIPT_DIR/lv-gate-open.sh" PLN-979 manual-test "Check the layout" >/dev/null 2>&1
 out=$(env LV_UNATTENDED=1 LV_ALLOW_UNTESTED=1 LV_ALLOW_UNMERGED=1 "$SCRIPT_DIR/lv-registry-update.sh" PLN-979 testing complete - 2>&1; echo "rc=$?")
 assert_eq "unattended: an open manual-test gate refuses -> complete (LVI-009)" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=1' && printf '%s' "$out" | grep -q "OPEN 'manual-test' gate" && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=1' >/dev/null && printf '%s' "$out" | grep "OPEN 'manual-test' gate" >/dev/null && echo true || echo false)"
 assert_eq "unattended: the row is untouched" "testing" "$(registry_state PLN-979)"
 assert_ok "attended: an open manual-test gate does not refuse — the tester closes it next" \
   env -u LV_UNATTENDED LV_ALLOW_UNTESTED=1 LV_ALLOW_UNMERGED=1 "$SCRIPT_DIR/lv-registry-update.sh" PLN-979 testing complete -
@@ -6884,9 +6884,9 @@ git add -A >/dev/null 2>&1 && git commit -qm "add PLN-983" >/dev/null 2>&1
 
 out=$(env LV_ALLOW_UNMERGED=1 "$SCRIPT_DIR/lv-registry-update.sh" PLN-983 testing complete 2>&1; echo "rc=$?")
 assert_eq "testing -> complete is refused with an unchecked eyes:blocking criterion" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=1' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=1' >/dev/null && echo true || echo false)"
 assert_eq "and names the count, not just the rule" "true" \
-  "$(printf '%s' "$out" | grep -q '1 eyes:blocking' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep '1 eyes:blocking' >/dev/null && echo true || echo false)"
 assert_eq "the plan stays in testing" "testing" "$(registry_state PLN-983)"
 
 # The cosmetic one alone never blocked anything — failing it files a bug and
@@ -6909,7 +6909,7 @@ git add -A >/dev/null 2>&1 && git commit -qm "add PLN-984" >/dev/null 2>&1
 
 out=$(env LV_ALLOW_UNMERGED=1 "$SCRIPT_DIR/lv-registry-update.sh" PLN-984 testing complete 2>&1; echo "rc=$?")
 assert_eq "an unchecked criterion with no record anywhere is refused" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=1' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=1' >/dev/null && echo true || echo false)"
 
 cat > plans/PLN-984-recorded-pass/test-progress.md <<'PROG951'
 # Test progress — PLN-984
@@ -6928,7 +6928,7 @@ cp plans/PLN-984-recorded-pass/plan.md plans/PLN-985-gate-answered/plan.md
 git add -A >/dev/null 2>&1 && git commit -qm "add PLN-985" >/dev/null 2>&1
 out=$(env LV_ALLOW_UNMERGED=1 "$SCRIPT_DIR/lv-registry-update.sh" PLN-985 testing complete 2>&1; echo "rc=$?")
 assert_eq "no gate, no record, no tick — refused" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=1' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=1' >/dev/null && echo true || echo false)"
 "$SCRIPT_DIR/lv-gate-open.sh" PLN-985 manual-test "Eyeball the parked report?" >/dev/null 2>&1
 "$SCRIPT_DIR/lv-gate-close.sh" PLN-985 "looked at it, it is obvious" --gate manual-test >/dev/null 2>&1
 assert_ok "an answered manual-test gate settles it" \
@@ -6943,9 +6943,9 @@ git add -A >/dev/null 2>&1 && git commit -qm "add PLN-988" >/dev/null 2>&1
 "$SCRIPT_DIR/lv-gate-open.sh" PLN-988 manual-test "Does the mockup read at 64px?" >/dev/null 2>&1
 out=$(env LV_ALLOW_UNMERGED=1 "$SCRIPT_DIR/lv-registry-update.sh" PLN-988 testing complete 2>&1; echo "rc=$?")
 assert_eq "an open, unanswered gate over an unchecked blocker is refused" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=1' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=1' >/dev/null && echo true || echo false)"
 assert_eq "and the refusal names the ruling-on-the-gate route" "true" \
-  "$(printf '%s' "$out" | grep -q 'ruled it complete over a FAIL' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'ruled it complete over a FAIL' >/dev/null && echo true || echo false)"
 "$SCRIPT_DIR/lv-gate-close.sh" PLN-988 "it does not read — that is the spike's answer; complete" --only manual-test >/dev/null 2>&1
 assert_ok "the ruling recorded on the gate lets it through" \
   env LV_ALLOW_UNMERGED=1 "$SCRIPT_DIR/lv-registry-update.sh" PLN-988 testing complete
@@ -7016,20 +7016,20 @@ assert_eq "and gets a contiguous range" "T83-T90" "$TEST_ID_RANGE"
 # The exact claim WFI-010 reports, refused with the evidence.
 out=$(id_next --verify T70-T77 2>&1; echo "rc=$?")
 assert_eq "the range PLN-009 claimed is refused" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=3' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=3' >/dev/null && echo true || echo false)"
 assert_eq "naming an id held by the landed tests" "true" \
-  "$(printf '%s' "$out" | grep -q 'T70.*tests/brainstorm-tracking.test.ts' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'T70.*tests/brainstorm-tracking.test.ts' >/dev/null && echo true || echo false)"
 assert_eq "and one held by a plan still in draft" "true" \
-  "$(printf '%s' "$out" | grep -q 'T75.*plans/PLN-010' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'T75.*plans/PLN-010' >/dev/null && echo true || echo false)"
 assert_eq "and says where to renumber from" "true" \
-  "$(printf '%s' "$out" | grep -q 'Renumber from T83' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'Renumber from T83' >/dev/null && echo true || echo false)"
 
 assert_ok "a free range verifies clean" id_next --verify T83-T90
 
 # A plan verifying its own committed table is not colliding with itself.
 out=$(env LV_VERIFY_SELF=PLN-010 "$SCRIPT_DIR/lv-test-id-next.sh" --verify T75-T82 2>&1; echo "rc=$?")
 assert_eq "a plan does not collide with its own reservation" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=0' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=0' >/dev/null && echo true || echo false)"
 
 # Prose mentioning a neighbour's id is a reference, not a reservation — only
 # the first cell of a Tests row claims anything, or a plan could raise the
@@ -7064,7 +7064,7 @@ assert_eq "a bullet opening with an id reserves it (LVI-051)" "85" "$TEST_ID_HIG
 assert_eq "…and the next range starts past it" "T86-T87" "$TEST_ID_RANGE"
 out=$(id_next --verify T84-T85 2>&1; echo "rc=$?")
 assert_eq "--verify refuses a range a bullet holds" "true" \
-  "$(printf '%s' "$out" | grep -q 'T84.*plans/PLN-016' && printf '%s' "$out" | grep -q 'rc=3' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'T84.*plans/PLN-016' >/dev/null && printf '%s' "$out" | grep 'rc=3' >/dev/null && echo true || echo false)"
 
 # A plan carrying a byte that is not UTF-8 is read without an awk complaint
 # (a client's LVI-060: macOS awk printed "towc: multibyte conversion failure").
@@ -7140,25 +7140,25 @@ chkdeps() { "$SCRIPT_DIR/lv-check-deps.sh" "$@"; }
 # that blocks forever is the bug this fixes wearing a different hat.
 out=$(setdeps PLN-011 "client-dx:BRF-009" 2>&1; echo "rc=$?")
 assert_eq "an undeclared project is refused" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=1' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=1' >/dev/null && echo true || echo false)"
 assert_eq "and the refusal lists what IS declared" "true" \
-  "$(printf '%s' "$out" | grep -q 'Declared dependencies: client-d' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'Declared dependencies: client-d' >/dev/null && echo true || echo false)"
 
 out=$(setdeps PLN-011 "client-d:nine" 2>&1; echo "rc=$?")
 assert_eq "a malformed artifact id is refused" "true" \
-  "$(printf '%s' "$out" | grep -q 'rc=1' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'rc=1' >/dev/null && echo true || echo false)"
 
 assert_ok "a declared project and a real id is accepted" setdeps PLN-011 "client-d:BRF-009"
 
 # Parked, and the pipeline says so in its own vocabulary.
 out=$(chkdeps PLN-011 2>/dev/null)
 assert_eq "the plan reports EXTERNAL, not BLOCKED" "true" \
-  "$(printf '%s' "$out" | grep -q '^EXTERNAL client-d:BRF-009' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep '^EXTERNAL client-d:BRF-009' >/dev/null && echo true || echo false)"
 assert_eq "and says where the other side has got to" "true" \
-  "$(printf '%s' "$out" | grep -q 'PLN-009 draft' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'PLN-009 draft' >/dev/null && echo true || echo false)"
 err=$(chkdeps PLN-011 2>&1 >/dev/null)
 assert_eq "and that nothing here moves it" "true" \
-  "$(printf '%s' "$err" | grep -q 'nothing here moves it' && echo true || echo false)"
+  "$(printf '%s' "$err" | grep 'nothing here moves it' >/dev/null && echo true || echo false)"
 
 # Self-clearing. Nobody edits the column; the other project finishes.
 ( cd "$XDEP/provider" && sed -i.bak 's/| PLN-009 | copper-tokens | draft |/| PLN-009 | copper-tokens | complete |/' plans/REGISTRY.md && rm -f plans/REGISTRY.md.bak )
@@ -7168,7 +7168,7 @@ assert_eq "it clears itself when the other project completes" "CLEAR" "$(chkdeps
 ( cd "$XDEP/provider" && sed -i.bak 's/| PLN-009 | copper-tokens | complete |/| PLN-009 | copper-tokens | abandoned |/' plans/REGISTRY.md && rm -f plans/REGISTRY.md.bak )
 out=$(chkdeps PLN-011 2>/dev/null)
 assert_eq "an abandoned external dep reports DEAD" "true" \
-  "$(printf '%s' "$out" | grep -q '^DEAD client-d:BRF-009' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep '^DEAD client-d:BRF-009' >/dev/null && echo true || echo false)"
 
 # The number is the identity: BRF-009 is satisfied by a closed BUG-009 too.
 ( cd "$XDEP/provider" \
@@ -7199,11 +7199,11 @@ printf '# BRF-030\n\n> **Status:** Open\n> **Blocked:** BUG-012 (in undeclared) 
 why=$(bash -c "source '$SCRIPT_DIR/lv-orch-lib.sh'; wf_brief_blocked plans/briefs/BRF-030-hero.md" 2>/dev/null || true)
 assert_eq "an undeclared project's blocker still holds" "blocked" "$(blk)"
 assert_eq "and its reason says it is not re-checked" "true" \
-  "$(printf '%s' "$why" | grep -q "not re-checked: no 'undeclared' in dependencies:" && echo true || echo false)"
+  "$(printf '%s' "$why" | grep "not re-checked: no 'undeclared' in dependencies:" >/dev/null && echo true || echo false)"
 printf '# BRF-030\n\n> **Status:** Open\n' > plans/briefs/BRF-030-hero.md
 err=$("$SCRIPT_DIR/lv-brief-block.sh" BRF-030 "needs theirs" --on BUG-012 --repo undeclared --no-commit 2>&1 >/dev/null)
 assert_eq "lv-brief-block.sh warns when the blocker cannot be re-checked" "true" \
-  "$(printf '%s' "$err" | grep -q 'cannot be re-checked' && echo true || echo false)"
+  "$(printf '%s' "$err" | grep 'cannot be re-checked' >/dev/null && echo true || echo false)"
 err=$("$SCRIPT_DIR/lv-brief-block.sh" BRF-030 "needs theirs" --on BUG-012 --repo client-d --no-commit 2>&1 >/dev/null)
 assert_eq "and not when the project is declared" "" "$err"
 
@@ -7221,11 +7221,11 @@ printf '# BRF-033\n\n> **Status:** Open\n> **Blocked:** BUG-013 (in client-d) �
   > plans/briefs/BRF-033-theirs.md
 lb=$("$LB" 2>/dev/null)
 assert_eq "an undeclared project's block is listed as cleared by hand" "true" \
-  "$(printf '%s\n' "$lb" | grep -q "^BRF-030	briefs	BUG-012 (in undeclared).*	hand$" && echo true || echo false)"
+  "$(printf '%s\n' "$lb" | grep "^BRF-030	briefs	BUG-012 (in undeclared).*	hand$" >/dev/null && echo true || echo false)"
 assert_eq "a local plan block is listed as lifting by itself" "true" \
-  "$(printf '%s\n' "$lb" | grep -q "^BRF-032	briefs	.*	auto:PLN-077$" && echo true || echo false)"
+  "$(printf '%s\n' "$lb" | grep "^BRF-032	briefs	.*	auto:PLN-077$" >/dev/null && echo true || echo false)"
 assert_eq "a readable cross-repo block names where it lifts" "true" \
-  "$(printf '%s\n' "$lb" | grep -q "^BRF-033	briefs	.*	auto:BUG-013 in client-d$" && echo true || echo false)"
+  "$(printf '%s\n' "$lb" | grep "^BRF-033	briefs	.*	auto:BUG-013 in client-d$" >/dev/null && echo true || echo false)"
 assert_eq "--count counts them" "3" "$("$LB" --count 2>/dev/null)"
 # A client's LVI-067: /lv-attend <ID> checks one artifact, and the id was refused
 # as an unknown option.
@@ -7269,9 +7269,9 @@ rm -rf plans/briefs
 mv "$XDEP/provider" "$XDEP/provider-moved"
 out=$(chkdeps PLN-011 2>/dev/null)
 assert_eq "an unresolvable external dep still blocks" "true" \
-  "$(printf '%s' "$out" | grep -q '^EXTERNAL' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep '^EXTERNAL' >/dev/null && echo true || echo false)"
 assert_eq "and says why it could not be read" "true" \
-  "$(printf '%s' "$out" | grep -q 'is not a directory' && echo true || echo false)"
+  "$(printf '%s' "$out" | grep 'is not a directory' >/dev/null && echo true || echo false)"
 mv "$XDEP/provider-moved" "$XDEP/provider"
 
 # Local and external together: BLOCKED wins, because there is work HERE.
@@ -7285,7 +7285,7 @@ out=$(chkdeps PLN-011 2>/dev/null)
 assert_eq "a local block outranks an external one" "BLOCKED PLN-003" "$out"
 err=$(chkdeps PLN-011 2>&1 >/dev/null)
 assert_eq "and the external one is still named" "true" \
-  "$(printf '%s' "$err" | grep -q 'also waiting on client-d:BRF-011' && echo true || echo false)"
+  "$(printf '%s' "$err" | grep 'also waiting on client-d:BRF-011' >/dev/null && echo true || echo false)"
 
 # Every other reader gets the same answer, through the shared helper —
 # lv-plan-info.sh from any state, and the eligibility lists once the plan is
@@ -7295,14 +7295,14 @@ printf '# PLN-011\n\n## Goal\nThe public landing hero.\n' > plans/PLN-011-public
 eval "$("$SCRIPT_DIR/lv-plan-info.sh" PLN-011 2>/dev/null)"
 assert_eq "lv-plan-info.sh reports the plan blocked" "true" "$PLAN_BLOCKED"
 assert_eq "and names both the local and the external dep" "true" \
-  "$(printf '%s' "$PLAN_BLOCKING" | grep -q 'client-d:BRF-011' && echo true || echo false)"
+  "$(printf '%s' "$PLAN_BLOCKING" | grep 'client-d:BRF-011' >/dev/null && echo true || echo false)"
 
 setdeps PLN-011 "client-d:BRF-011" >/dev/null 2>&1
 sed -i.bak 's/| PLN-011 | public-landing-hero | draft |/| PLN-011 | public-landing-hero | ready |/' plans/REGISTRY.md
 rm -f plans/REGISTRY.md.bak
 list_out=$("$SCRIPT_DIR/lv-list-implementable.sh" 2>/dev/null || true)
 assert_eq "lv-list-implementable.sh lists it as blocked, not implementable" "true" \
-  "$(printf '%s' "$list_out" | grep -q '^blocked.*client-d:BRF-011' && echo true || echo false)"
+  "$(printf '%s' "$list_out" | grep '^blocked.*client-d:BRF-011' >/dev/null && echo true || echo false)"
 
 cd "$TEST_DIR/main" || exit 1
 rm -rf "$XDEP"
@@ -7338,11 +7338,11 @@ cfg() { "$SCRIPT_DIR/lv-config-get.sh" "$@"; }
 
 note=$(cfg test_account_note --text)
 assert_eq "a block scalar comes back whole" "true" \
-  "$(printf '%s' "$note" | grep -q 'cannot complete an OIDC round trip' && echo true || echo false)"
+  "$(printf '%s' "$note" | grep 'cannot complete an OIDC round trip' >/dev/null && echo true || echo false)"
 assert_eq "including the lines after the blank one" "true" \
-  "$(printf '%s' "$note" | grep -q 'A local platform on :8084' && echo true || echo false)"
+  "$(printf '%s' "$note" | grep 'A local platform on :8084' >/dev/null && echo true || echo false)"
 assert_eq "dedented to its own left margin" "true" \
-  "$(printf '%s' "$note" | grep -qx 'Run on the host instead:' && echo true || echo false)"
+  "$(printf '%s' "$note" | grep -x 'Run on the host instead:' >/dev/null && echo true || echo false)"
 assert_eq "the blank line inside the block survives" "true" \
   "$(printf '%s\n' "$note" | awk 'NF==0 {found=1} END {print found ? "true" : "false"}')"
 assert_eq "and the key AFTER the block is not swallowed" "/welcome" "$(cfg guest_entry_path)"
@@ -7396,13 +7396,13 @@ section "Acceptance findings always go to draft, whatever the router prints (a c
 # state name; a tester used it as the target and moved testing → active.
 LVT_FIND=$(sed -n '/^### If findings (failures)/,/^### Order of exit/p' "$LVT_ALL")
 assert_eq "lv-test findings exit moves testing → draft" "true" \
-  "$(printf '%s\n' "$LVT_FIND" | grep -q 'lv-registry-update.sh PLN-NNN testing draft' && echo true || echo false)"
+  "$(printf '%s\n' "$LVT_FIND" | grep 'lv-registry-update.sh PLN-NNN testing draft' >/dev/null && echo true || echo false)"
 assert_eq "and never testing → active" "false" \
-  "$(printf '%s\n' "$LVT_FIND" | grep -q 'testing active' && echo true || echo false)"
+  "$(printf '%s\n' "$LVT_FIND" | grep 'testing active' >/dev/null && echo true || echo false)"
 assert_eq "the route only chooses the commit message" "true" \
-  "$(printf '%s\n' "$LVT_FIND" | grep -q -- '--commit "\$MSG"' && echo true || echo false)"
+  "$(printf '%s\n' "$LVT_FIND" | grep -- '--commit "\$MSG"' >/dev/null && echo true || echo false)"
 assert_eq "and the skill says the target is draft whatever \$route says" "true" \
-  "$(printf '%s\n' "$LVT_FIND" | grep -q 'The target state is `draft` whatever `\$route` says' && echo true || echo false)"
+  "$(printf '%s\n' "$LVT_FIND" | grep 'The target state is `draft` whatever `\$route` says' >/dev/null && echo true || echo false)"
 assert_eq "lv-accept says the same" "true" \
   "$(grep -q 'is not a state to move to' "$LIB_ROOT/skills/lv-accept/SKILL.md" && echo true || echo false)"
 
@@ -7440,7 +7440,7 @@ assert_eq "step 12 commits WORKFLOW-ISSUES.md" "true" "$([ -n "$D12_COMMIT" ] &&
 assert_eq "before the pull and the merge" "true" \
   "$([ -n "$D12_COMMIT" ] && [ -n "$D12_PULL" ] && [ "$D12_COMMIT" -lt "$D12_PULL" ] && [ "$D12_PULL" -lt "$D12_MERGE" ] && echo true || echo false)"
 assert_eq "through lv-commit.sh, never a whole-index commit" "true" \
-  "$(printf '%s\n' "$DEP12" | grep -q 'lv-commit.sh "issue(WORKFLOW-ISSUES)' && echo true || echo false)"
+  "$(printf '%s\n' "$DEP12" | grep 'lv-commit.sh "issue(WORKFLOW-ISSUES)' >/dev/null && echo true || echo false)"
 
 # And the guard really unblocks the merge: dirty filing + main changed the file.
 D12_DIR=$(mktemp -d)
@@ -7464,11 +7464,11 @@ rm -rf "$D12_DIR" "$D12_DIR.out"
 # progress.md; main's change was already on develop, and the merge succeeded.
 DEP12=$(sed -n '/^12\. \*\*Return to the develop worktree/,/^12a\./p' "$LIB_ROOT/skills/lv-deploy/SKILL.md")
 assert_eq "step 12 says to run the merge, never predict a refusal" "true" \
-  "$(printf '%s\n' "$DEP12" | grep -q 'never predict that they will refuse' && echo true || echo false)"
+  "$(printf '%s\n' "$DEP12" | grep 'never predict that they will refuse' >/dev/null && echo true || echo false)"
 assert_eq "and stops only on a non-zero exit from git" "true" \
-  "$(printf '%s\n' "$DEP12" | grep -q 'actually exited non-zero' && echo true || echo false)"
+  "$(printf '%s\n' "$DEP12" | grep 'actually exited non-zero' >/dev/null && echo true || echo false)"
 assert_eq "the old 'stop before step 12' wording is gone" "false" \
-  "$(printf '%s\n' "$DEP12" | grep -q 'stop before step 12,' && echo true || echo false)"
+  "$(printf '%s\n' "$DEP12" | grep 'stop before step 12,' >/dev/null && echo true || echo false)"
 D49_DIR=$(mktemp -d)
 (
   cd "$D49_DIR" && git init -q -b develop && git config user.email t@t && git config user.name t
@@ -7489,11 +7489,11 @@ rm -rf "$D49_DIR" "$D49_DIR.out"
 # run it when this run did not push", so the worker gated instead of deploying.
 DEP14A=$(sed -n '/^14a\. \*\*Whenever this run pushes/,/^15\./p' "$LIB_ROOT/skills/lv-deploy/SKILL.md")
 assert_eq "14a names step 4's --pending exit 0 as the exception to its never-without-a-push rule" "true" \
-  "$(printf '%s\n' "$DEP14A" | grep -q 'step 4, when `lv-production-deploy.sh --pending` exits `0`' && echo true || echo false)"
+  "$(printf '%s\n' "$DEP14A" | grep 'step 4, when `lv-production-deploy.sh --pending` exits `0`' >/dev/null && echo true || echo false)"
 assert_eq "…and says it is not a conflict to gate on" "true" \
-  "$(printf '%s\n' "$DEP14A" | grep -q 'not a conflict to gate on' && echo true || echo false)"
+  "$(printf '%s\n' "$DEP14A" | grep 'not a conflict to gate on' >/dev/null && echo true || echo false)"
 assert_eq "the bare unconditional 'Never run it when this run did not push' is gone" "false" \
-  "$(printf '%s\n' "$DEP14A" | grep -q '^ *Never run it when this run did not push' && echo true || echo false)"
+  "$(printf '%s\n' "$DEP14A" | grep '^ *Never run it when this run did not push' >/dev/null && echo true || echo false)"
 
 # ── A branch older than develop's test recipe is merged up to it (LVI-020) ──
 # A client's tester read develop's test_account_note (`GET /dev/round`) and ran
@@ -7524,7 +7524,7 @@ assert_eq "…and the recipe it is tested with" "true" \
 before=$(git -C "$RS/feature-branches/new" rev-parse HEAD)
 out=$(cd "$RS/feature-branches/new" && "$SCRIPT_DIR/lv-merge-develop.sh" --if-recipe-stale 2>&1); rc=$?
 assert_eq "a branch whose recipe matches develop's: exit 0" "0" "$rc"
-assert_eq "…says so" "true" "$(printf '%s' "$out" | grep -q 'Test recipe current' && echo true || echo false)"
+assert_eq "…says so" "true" "$(printf '%s' "$out" | grep 'Test recipe current' >/dev/null && echo true || echo false)"
 assert_eq "…and merges nothing, though develop has moved on" "$before" "$(git -C "$RS/feature-branches/new" rev-parse HEAD)"
 rm -rf "$RS"
 

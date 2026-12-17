@@ -30,7 +30,7 @@ trap cleanup EXIT
 ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad() { echo "  ✗ $1"; [ $# -gt 1 ] && echo "      $2"; FAIL=$((FAIL + 1)); }
 assert_eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "want [$2], got [$3]"; fi; }
-has() { if printf '%s\n' "$2" | grep -qE -- "$3"; then ok "$1"; else bad "$1" "no /$3/ in: $2"; fi; }
+has() { if printf '%s\n' "$2" | grep -E -- "$3" >/dev/null; then ok "$1"; else bad "$1" "no /$3/ in: $2"; fi; }
 
 # Scripts as a client gets them: {{project_slug}} rendered, as install.sh does.
 # LV_TEST_SCRIPT_DIR points at another copy, to prove a test fails on old code
@@ -398,7 +398,7 @@ else
     "$(curl -fsS "http://127.0.0.1:$((8100 + n))/health" >/dev/null 2>&1 && echo true || echo false)"
   has "…and says the port is free"                    "$down_out" "port $((8100 + n)) free"
   assert_eq "…with no container claimed"              "false" \
-    "$(printf '%s' "$down_out" | grep -q 'Container' && echo true || echo false)"
+    "$(printf '%s' "$down_out" | grep 'Container' >/dev/null && echo true || echo false)"
 
   # A client's LVI-025: a feature worktree whose branch changes the start
   # command runs its own, not develop's.
@@ -490,7 +490,7 @@ Y
   down_out=$("$SD/lv-docker-down.sh" 2>&1)
   has "down stops the implement-commit server too"       "$down_out" "Implement-commit environment for .* stopped"
   assert_eq "…and the port is free, not STILL held"      "false:false" \
-    "$(curl -fsS "http://127.0.0.1:$((8100 + n))/health" >/dev/null 2>&1 && echo true || echo false):$(printf '%s' "$down_out" | grep -q 'STILL held' && echo true || echo false)"
+    "$(curl -fsS "http://127.0.0.1:$((8100 + n))/health" >/dev/null 2>&1 && echo true || echo false):$(printf '%s' "$down_out" | grep 'STILL held' >/dev/null && echo true || echo false)"
   ( .claude/on-implement-commit.sh stop ) >/dev/null 2>&1
   rm -rf .claude
 

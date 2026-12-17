@@ -23,7 +23,7 @@ trap cleanup EXIT
 ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad() { echo "  ✗ $1"; [ $# -gt 1 ] && echo "      $2"; FAIL=$((FAIL + 1)); }
 assert_eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "want [$2], got [$3]"; fi; }
-assert_has() { if printf '%s' "$3" | grep -qF -- "$2"; then ok "$1"; else bad "$1" "no [$2] in: $(printf '%s' "$3" | head -c 600)"; fi; }
+assert_has() { if printf '%s' "$3" | grep -F -- "$2" >/dev/null; then ok "$1"; else bad "$1" "no [$2] in: $(printf '%s' "$3" | head -c 600)"; fi; }
 unset LV_UNATTENDED LV_ROLE LV_ARTIFACT LV_WORKER_SESSION LV_SECURITY_TICK
 export LV_SUITE_WAIT_NO_CAFFEINATE=1 LV_HOUSEKEEP=0
 export LV_CLAUDE_PROJECTS="$TEST_DIR/projects"

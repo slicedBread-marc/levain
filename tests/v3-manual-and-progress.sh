@@ -43,7 +43,7 @@ assert_eq() {
 
 assert_contains() {
   local label="$1" needle="$2" haystack="$3"
-  if printf '%s' "$haystack" | grep -q -e "$needle"; then
+  if printf '%s' "$haystack" | grep -e "$needle" >/dev/null; then
     printf '  \033[32m✓\033[0m %s\n' "$label"; PASS=$((PASS + 1))
   else
     printf '  \033[31m✗\033[0m %s\n      expected to contain: %s\n      actual: %s\n' "$label" "$needle" "$haystack"
