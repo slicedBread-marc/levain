@@ -1114,6 +1114,22 @@ regress_tick() {
   fi
 }
 
+# security_tick — the daily scan of main (lv-security-daily.sh, a client's
+# LVI-079). Like the regression, it needs neither the develop checkout nor a
+# login, and it forks: the scan runs detached and files its own bugs.
+#
+# The daemon's job only: a one-off --sweep, or one item driven end to end,
+# never starts a scan as a side effect.
+security_tick() {
+  local why
+  [ "$mode" = daemon ] || [ "${LV_SECURITY_TICK:-}" = 1 ] || return 0
+  if $dry_run; then
+    why=$("$SELF_DIR/lv-security-daily.sh" --due) && echo "would start the security scan ($why)"
+    return 0
+  fi
+  "$SELF_DIR/lv-security-daily.sh" --tick || true
+}
+
 sweep() {
   local spawned=0 role cap running artifact
 
@@ -1123,6 +1139,7 @@ sweep() {
   SWEEP_LIVE=0
 
   regress_tick
+  security_tick
 
   # Nothing is dispatchable into a checkout somebody else is standing in.
   if ! checkout_available; then

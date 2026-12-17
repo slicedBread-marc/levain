@@ -193,7 +193,20 @@ plans_context() {
 # LVI-071: the library installs no tool, so the receipt names the missing one
 # and this is where a person sees it).
 security_banner() {
-  local f missing
+  local f missing st age
+  # The daily scan of main (a client's LVI-079): its age, so a project
+  # without the daemon sees how stale its picture of production is.
+  if [ -f "$ORCH/security/daily.state" ] || [ -n "$(git -C "$ROOT" rev-parse --verify -q refs/heads/main 2>/dev/null)" ]; then
+    st=$("$SELF_DIR/lv-security-daily.sh" --status 2>/dev/null)
+    age=$(printf '%s\n' "$st" | sed -n 's/^DAILY_SCAN_AGE_DAYS=//p')
+    if [ "$(printf '%s\n' "$st" | sed -n 's/^DAILY_SCAN_LAST=//p')" = never ]; then
+      printf '  %ssecurity scan of main: never run — lv-security-daily.sh --now%s\n\n' "$DIM" "$R"
+    elif [ "$age" != "-" ] && [ "${age:-0}" -ge 2 ]; then
+      printf '  %ssecurity scan of main%s: last %s days ago (%s)\n\n' "$YEL" "$R" "$age" "$(printf '%s\n' "$st" | sed -n 's/^DAILY_SCAN_RESULT=//p')"
+    else
+      printf '  %ssecurity scan of main: %s (%s)%s\n\n' "$DIM" "$([ "$age" = 0 ] && echo today || echo yesterday)" "$(printf '%s\n' "$st" | sed -n 's/^DAILY_SCAN_RESULT=//p')" "$R"
+    fi
+  fi
   f=$(ls -t "$ORCH/security"/last-tree.receipt "$ORCH/security"/last-diff.receipt 2>/dev/null | head -1)
   [ -n "$f" ] || return 0
   missing=$(sed -n 's/^SECSCAN_MISSING=//p' "$f" | head -1)

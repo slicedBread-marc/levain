@@ -302,6 +302,11 @@ security:
   allowlist: .levain/security-allow.txt
   # on: /lv-release and /lv-deploy refuse on a failing scan. off: they run it and report only.
   release_gate: on
+  # The daemon scans main once a day at or after this local hour (lv-security-daily.sh, a client's
+  # LVI-079) and files `security: <package> <advisory>` bugs (High) for new high or critical
+  # advisories that are not allowlisted and that no open bug names. /lv-tray shows the last scan's
+  # age; without the daemon, run `lv-security-daily.sh --now`.
+  scanHour: 06
   # The security catalogue (catalogue/security/web.md, a client's LVI-078). baseline: entries run
   # on the release tip by lv-regress.sh, report only, e.g. [SEC-HEADERS, SEC-HOST, SEC-REDIRECT].
   # The paths fill the catalogue's checks; a check whose path is unset is reported as not

@@ -6,6 +6,16 @@ commits.
 
 ## Unreleased
 
+## 16.85.0 — 2026-12-17
+
+- The daemon scans `main` once a day (a client's LVI-079). New `lv-security-daily.sh` runs
+  `lv-security-scan.sh --tree` in a detached worktree of `main` at or after `security.scanHour`
+  (new key, default 06, local), once a local day, and files each new high or critical advisory
+  that is not allowlisted and that no open bug names as `security: <package> <advisory>` (High,
+  `--source agent:security-scan`, `--regresses pre-existing`). Only the daemon's sweep starts it,
+  never a one-off `--sweep`. `/lv-tray` shows the last scan's age, so a project without the
+  daemon sees how stale it is (`lv-security-daily.sh --now` runs one by hand).
+
 ## 16.84.0 — 2026-12-17
 
 - A security catalogue (a client's LVI-078): `catalogue/security/web.md`, installed with the
