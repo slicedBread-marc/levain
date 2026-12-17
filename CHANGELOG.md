@@ -6,6 +6,18 @@ commits.
 
 ## Unreleased
 
+## 16.95.0 — 2026-12-17
+
+- The operator answers a sweep-left issue with a command, never by editing `WORKFLOW-ISSUES.md`
+  (the coordinator's LVI-104). `sweep-issues.sh --answer LVI-NNN --client <project> "<text>"`, and
+  `lv-issue.sh --answer LVI-NNN "<text>"` inside a client, write `**Answer:** Decided by the
+  operator <date> — <text>` directly under the entry's last `**Sweep:** left` note and commit it
+  as `chore(workflow): LVI-NNN answered`. They refuse an entry that is not waiting (exit 5), not
+  open (4) or missing (3). The rack's decide screen prints the exact `--answer` command under
+  each decision and a `--resolve` command under each not-library entry; its `a` session runs
+  those commands instead of hand-editing, and walks through not-library entries too. A blind
+  sweep is told an `**Answer:**` line overrides anything written earlier in the entry.
+
 ## 16.94.0 — 2026-12-17
 
 - A develop merge that moves a plan's build no longer has a person re-walk its criteria unless

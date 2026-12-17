@@ -195,6 +195,9 @@ reports it as yours. Do not take, steal or release it.
    and pull requests are never applied unread. --sweepable already leaves out
    the issues an earlier sweep left that nobody has answered yet; do not go
    looking for them.
+   Read every entry whole. An \`**Answer:**\` line is the operator's answer
+   to the \`**Sweep:**\` note directly above it, and it overrides anything
+   written earlier in the entry, including the Expected text and older answers.
 2. Choose at most ${SLOTS} faults, OLDEST FIRST by the timestamp in each issue's
    heading. The same fault reported by several clients is one slot.
 3. For each, in that order: diagnose it and fix the cause in this library,

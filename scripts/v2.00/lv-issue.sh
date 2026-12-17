@@ -23,6 +23,11 @@
 #   lv-issue.sh --list --all      including resolved
 #   lv-issue.sh --count           number of open issues (stdout, for scripts)
 #   lv-issue.sh --resolve LVI-003 "fixed in workflow v2.6.0"
+#   lv-issue.sh --answer LVI-003 "<the operator's answer>"
+#                                 "**Answer:** Decided by the operator <date> —
+#                                 <text>" under the entry's last Sweep note,
+#                                 committed (the coordinator's LVI-104). Exit 3
+#                                 no such entry, 4 not open, 5 not waiting
 #
 # The prefix comes from the ID map (lv-ids.sh, kind `issue`): LVI by default,
 # WFI before 14.0.0. Every accepted prefix shares one sequence, and --resolve
@@ -35,7 +40,7 @@
 # A filing or a --resolve is committed (WORKFLOW-ISSUES.md only) where it is
 # written; one that cannot be committed is kept, with a warning (LVI-060).
 #
-# Exit 0 on success. Exit 1 only on genuinely bad usage.
+# Exit 0 on success. Exit 1 only on genuinely bad usage (and --answer's 3/4/5).
 
 set -uo pipefail
 
@@ -170,6 +175,49 @@ case "${1:-}" in
     echo "$id: resolved — $note"
     exit 0
     ;;
+  --answer)
+    id="${2:?Usage: $0 --answer <LVI-NNN> <text>}"
+    [ -n "${3:-}" ] || { echo "Usage: $0 --answer <LVI-NNN> <text>" >&2; exit 1; }
+    [ -f "$ISSUES" ] || { echo "lv-issue.sh: no entry $id" >&2; exit 3; }
+    num="${id#*-}"
+    text=$(printf '%s' "$3" | tr '\n' ' ')
+    case "$text" in
+      "Decided by the operator"*) ;;
+      *) text="Decided by the operator $(wf_today) — $text" ;;
+    esac
+    wf_lock_acquire "workflow-issues" || exit 1
+    # Written only under a question: an entry is WAITING while its last
+    # non-blank line is a `**Sweep:** left` note (sweep-issues.sh, LVI-051).
+    # The answer becomes its last line, so the next sweep takes it again.
+    rc=0
+    NOTE="**Answer:** $text" awk -v num="$num" '
+      function flush(   i, st, last) {
+        for (i = 1; i <= nb; i++) if (buf[i] ~ /^\*\*Status:\*\*/) { st = buf[i]; break }
+        while (nb > 0 && buf[nb] ~ /^[ \t\r]*$/) nb--
+        last = (nb > 0) ? buf[nb] : ""
+        if (st !~ /^\*\*Status:\*\* *open/) rc = 4
+        else if (last !~ /^\*\*Sweep:\*\* left /) rc = 5
+        else rc = 0
+        for (i = 1; i <= nb; i++) print buf[i]
+        if (rc == 0) { print ""; print ENVIRON["NOTE"] }
+      }
+      BEGIN { rc = 3 }
+      intarget && /^## / { flush(); print ""; intarget = 0; done = 1 }
+      !done && !intarget && $0 ~ ("^## [A-Z]+-" num " ") { intarget = 1; nb = 0 }
+      intarget { buf[++nb] = $0; next }
+      { print }
+      END { if (intarget) flush(); exit rc }
+    ' "$ISSUES" > "$ISSUES.tmp" || rc=$?
+    if [ "$rc" -eq 0 ]; then mv -f "$ISSUES.tmp" "$ISSUES"; else rm -f "$ISSUES.tmp"; fi
+    wf_lock_release "workflow-issues" 2>/dev/null || true
+    case "$rc" in
+      0) commit_issues "chore(workflow): $id answered"; echo "$id: answered — $text"; exit 0 ;;
+      3) echo "lv-issue.sh: no entry $id" >&2 ;;
+      4) echo "lv-issue.sh: $id is not open, not answering it" >&2 ;;
+      5) echo "lv-issue.sh: $id is not waiting on an answer (its last line is not a Sweep left note)" >&2 ;;
+    esac
+    exit "$rc"
+    ;;
 esac
 
 # ── File mode ─────────────────────────────────────────────────────────────
@@ -187,14 +235,14 @@ while [ $# -gt 0 ]; do
     --actual)   actual="${2:-}"; shift 2 ;;
     --context)  context="${2:-}"; shift 2 ;;
     --notes)    notes="${2:-}"; shift 2 ;;
-    -h|--help)  sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "lv-issue.sh: unknown option '$1'" >&2; exit 1 ;;
   esac
 done
 
 if [ -z "$source_name" ] || [ -z "$actual" ]; then
   echo "Usage: $0 --source <skill-or-script> --expected <text> --actual <text> [--context <text>] [--notes <text>]" >&2
-  echo "       $0 --list [--all] | --count | --resolve <LVI-NNN> [note]" >&2
+  echo "       $0 --list [--all] | --count | --resolve <LVI-NNN> [note] | --answer <LVI-NNN> <text>" >&2
   exit 1
 fi
 [ -n "$expected" ] || expected="(not stated)"

@@ -2209,7 +2209,7 @@ state_meaning() {
     needs-attended) echo "decided, too big for a blind sweep: build it in an attended library session" ;;
     not-library)    echo "the fault is in the client, not the library: confirm, then resolve it" ;;
     unsure)         echo "the sweep could not tell: add evidence under its note, or let a sweep retry" ;;
-    held)           echo "on hold until a trigger you named: answer under its note to release it" ;;
+    held)           echo "on hold until a trigger you named: answer it (sweep-issues.sh --answer) to release it" ;;
     blocked)        echo "waits on other issues: clears by itself when they are resolved" ;;
   esac
 }
@@ -2264,6 +2264,7 @@ decide_list() {
     while IFS=$'\t' read -r client id cls date reason; do
       [ "$cls" = needs-operator ] || continue
       printf '  %s%s%s  %s  %sleft %s%s\n      %s\n' "$B" "$id" "$R" "$client" "$DIM" "${date%%T*}" "$R" "$reason"
+      printf '      %s%s%s\n' "$DIM" "$(decide_cmd answer "$id" "$client")" "$R"
     done < "$f"
   fi
   for c in $DECIDE_STATES; do
@@ -2273,12 +2274,25 @@ decide_list() {
     while IFS=$'\t' read -r client id cls date reason; do
       [ "$cls" = "$c" ] || continue
       printf '  %s  %s  %s\n' "$id" "$client" "$reason"
+      # A not-library entry is closed, not answered (the coordinator's LVI-104).
+      [ "$c" = not-library ] && printf '      %s%s%s\n' "$DIM" "$(decide_cmd resolve "$id" "$client")" "$R"
     done < "$f"
   done
   if [ "${n:-0}" -gt 0 ]; then
-    printf '\n%sAnswer under the **Sweep:** line in that client'"'"'s WORKFLOW-ISSUES.md;\n' "$DIM"
+    printf '\n%sAnswer with the command under each issue, never by editing the file;\n' "$DIM"
     printf 'the next sweep takes the issue again.%s\n' "$R"
   fi
+}
+
+# decide_cmd answer|resolve <id> <client> — the exact command that answers a
+# waiting issue or resolves a not-library one (the coordinator's LVI-104). The
+# file is never edited by hand: sweep-issues.sh writes the line and commits it.
+decide_cmd() {
+  local sweep="${LIB_DIR:+$LIB_DIR/}sweep-issues.sh"
+  case "$1" in
+    answer)  printf '%s --answer %s --client %s "<your answer>"' "$sweep" "$2" "$3" ;;
+    resolve) printf '%s --resolve %s --client %s "not-library: <why it is the client'"'"'s own>"' "$sweep" "$2" "$3" ;;
+  esac
 }
 
 # decide_issues_file <client> — that client's WORKFLOW-ISSUES.md, from the
@@ -2300,22 +2314,30 @@ decide_prompt() {
   local f="$SWEEP_STATE/left.tsv" client id cls date reason file
   printf 'Walk me through the issues a blind library sweep left for me to decide, one at a time.\n\n'
   while IFS=$'\t' read -r client id cls date reason; do
-    [ "$cls" = needs-operator ] || continue
+    case "$cls" in needs-operator|not-library) ;; *) continue ;; esac
     file=$(decide_issues_file "$client") \
       || file="(not on the board: find $client in the library's project registry${LIB_DIR:+, which $LIB_DIR/sweep-issues.sh walks})"
-    printf -- '- %s, client %s, in %s\n  The sweep'"'"'s question (left %s): %s\n' "$id" "$client" "$file" "${date%%T*}" "$reason"
+    if [ "$cls" = not-library ]; then
+      printf -- '- %s, client %s, in %s\n  The sweep judged it the client'"'"'s own fault, not the library'"'"'s (left %s): %s\n  To close it: %s\n' \
+        "$id" "$client" "$file" "${date%%T*}" "$reason" "$(decide_cmd resolve "$id" "$client")"
+    else
+      printf -- '- %s, client %s, in %s\n  The sweep'"'"'s question (left %s): %s\n  To answer it: %s\n' \
+        "$id" "$client" "$file" "${date%%T*}" "$reason" "$(decide_cmd answer "$id" "$client")"
+    fi
   done < "$f"
   cat <<'HOW'
 
 For each one: read the whole entry in that file (the issue, every earlier
 **Sweep:** note and **Answer:** line under it), tell me in a few lines what is
 being asked and what each choice would mean, and talk it through with me. Write
-nothing until I agree an answer. Then write it as one line,
-`**Answer:** <the decision, in my words>`, directly under that entry's LAST
-**Sweep:** line, with nothing between them, and commit only that file in that
-client's repository (`chore(workflow): <id> answered`). An answer below the note
-is what makes the issue sweepable again. If I skip one, write nothing for it.
-After the last one, tell me I can exit to return to the rack.
+nothing until I agree. Never edit WORKFLOW-ISSUES.md yourself: record an agreed
+answer only by running the --answer command shown for that issue, with the
+decision in my words as its last argument. It writes the **Answer:** line under
+the entry's last **Sweep:** note and commits it, which is what makes the issue
+sweepable again. For an issue the sweep judged not-library, ask me whether I
+agree the fault is the client's own; if I do, run the --resolve command shown,
+with my reason. If I skip one, run nothing for it. After the last one, tell me
+I can exit to return to the rack.
 HOW
 }
 

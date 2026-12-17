@@ -1614,6 +1614,19 @@ rm -f lvi060-other.txt
 LV_ISSUE_NO_COMMIT=1 "$SCRIPT_DIR/lv-issue.sh" --source lv-y --expected e --actual x >/dev/null 2>&1
 assert_eq "LV_ISSUE_NO_COMMIT=1 leaves it for the caller" " M WORKFLOW-ISSUES.md" "$(git status --porcelain -- WORKFLOW-ISSUES.md)"
 git commit -q -m "test: settle" -- WORKFLOW-ISSUES.md >/dev/null 2>&1
+# LVI-104: lv-issue.sh --answer, inside a client, writes under the last note.
+"$SCRIPT_DIR/lv-issue.sh" --answer LVI-022 "x" >/dev/null 2>&1; rc=$?
+assert_eq "lv-issue --answer refuses an entry not waiting with 5" "5" "$rc"
+awk '{ print } /^## LVI-022 /{ t=1 } t && /^```$/ && ++c == 2 { print ""; print "**Sweep:** left 2026-12-17T00:00:00Z — needs-operator: which?"; t=0 }' WORKFLOW-ISSUES.md > w.tmp && mv w.tmp WORKFLOW-ISSUES.md
+git commit -q -m "test: note" -- WORKFLOW-ISSUES.md >/dev/null 2>&1
+assert_ok "lv-issue --answer answers a waiting entry" "$SCRIPT_DIR/lv-issue.sh" --answer LVI-022 "this one"
+assert_eq "…as the entry's last line" "true" \
+  "$(awk -v RS='\n## ' '/^LVI-022 /' WORKFLOW-ISSUES.md | grep . | tail -1 | grep -qE '^\*\*Answer:\*\* Decided by the operator [0-9-]+ — this one$' && echo true || echo false)"
+assert_eq "…committed as answered" "chore(workflow): LVI-022 answered" "$(git log -1 --format=%s)"
+"$SCRIPT_DIR/lv-issue.sh" --answer LVI-021 "x" >/dev/null 2>&1; rc=$?
+assert_eq "…a resolved entry is refused with 4" "4" "$rc"
+"$SCRIPT_DIR/lv-issue.sh" --answer LVI-404 "x" >/dev/null 2>&1; rc=$?
+assert_eq "…an unknown one with 3" "3" "$rc"
 LVI060_DIR=$(mktemp -d)
 assert_eq "outside a repo it still files, exit 0" "0" \
   "$(cd "$LVI060_DIR" && "$SCRIPT_DIR/lv-issue.sh" --source z --expected e --actual x >/dev/null 2>&1; echo $?)"
@@ -1766,6 +1779,31 @@ before=$(cat "$SWEEP_B/WORKFLOW-ISSUES.md")
 assert_fails "a resolved entry is not noted" "$LIB_ROOT/sweep-issues.sh" --note WFI-002 --client client-b "unsure: x"
 assert_eq "and its file is untouched" "$before" "$(cat "$SWEEP_B/WORKFLOW-ISSUES.md")"
 assert_fails "an unknown id is not noted" "$LIB_ROOT/sweep-issues.sh" --note WFI-404 --client client-b "unsure: x"
+
+# LVI-104: the operator answers with a command, never by editing the file.
+# WFI-001 is waiting (its last line is the "unsure: still stuck" note).
+gitid "$LIB_ROOT/sweep-issues.sh" --answer WFI-001 --client client-a "go the second way" >/dev/null 2>&1; rc=$?
+assert_eq "--answer of a waiting entry exits 0" "0" "$rc"
+ans_entry=$(awk -v RS='\n## ' '/^WFI-001 /' "$SWEEP_A/WORKFLOW-ISSUES.md" | grep .)
+assert_eq "the answer is the entry's last line" "true" \
+  "$(printf '%s' "$ans_entry" | tail -1 | grep -qE '^\*\*Answer:\*\* Decided by the operator [0-9-]+ — go the second way$' && echo true || echo false)"
+assert_eq "directly under the last Sweep note" "true" \
+  "$(printf '%s' "$ans_entry" | tail -2 | head -1 | grep -q '^\*\*Sweep:\*\* left .*still stuck$' && echo true || echo false)"
+assert_eq "it is committed as answered" "chore(workflow): WFI-001 answered" "$(git -C "$SWEEP_A" log -1 --format=%s)"
+assert_eq "and only that file" "WORKFLOW-ISSUES.md" "$(git -C "$SWEEP_A" show --name-only --format= HEAD | xargs)"
+assert_eq "the answered entry is sweepable again" "" "$(sweep --left | grep 'client-a	WFI-001')"
+before=$(cat "$SWEEP_A/WORKFLOW-ISSUES.md")
+"$LIB_ROOT/sweep-issues.sh" --answer WFI-001 --client client-a "again" >/dev/null 2>&1; rc=$?
+assert_eq "an entry not waiting is refused with 5" "5" "$rc"
+assert_eq "and left untouched" "$before" "$(cat "$SWEEP_A/WORKFLOW-ISSUES.md")"
+"$LIB_ROOT/sweep-issues.sh" --answer WFI-002 --client client-b "x" >/dev/null 2>&1; rc=$?
+assert_eq "a resolved entry is refused with 4" "4" "$rc"
+"$LIB_ROOT/sweep-issues.sh" --answer WFI-404 --client client-b "x" >/dev/null 2>&1; rc=$?
+assert_eq "an unknown entry is refused with 3" "3" "$rc"
+gitid "$LIB_ROOT/sweep-issues.sh" --note WFI-001 --client client-a "needs-operator: and then?" >/dev/null 2>&1
+gitid "$LIB_ROOT/sweep-issues.sh" --answer WFI-001 --client client-a "Decided by the operator 2026-12-01 — stop there" >/dev/null 2>&1
+assert_eq "an answer already in the operator's form is not prefixed twice" "**Answer:** Decided by the operator 2026-12-01 — stop there" \
+  "$(awk -v RS='\n## ' '/^WFI-001 /' "$SWEEP_A/WORKFLOW-ISSUES.md" | grep . | tail -1)"
 
 # Decide states (2026-12-17): held and blocked are not decisions. A blocked
 # note lifts by itself once every id it names is resolved in the same file;

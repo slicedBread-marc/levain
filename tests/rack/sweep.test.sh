@@ -63,6 +63,7 @@ cat > "$FIX/claude" <<'STUB'
 ./lock.sh status >/dev/null 2>&1; echo "lock-status $?" >> "$CALLS"
 for a in "$@"; do case "$a" in *--upstream*NEVER*|*NEVER\ pass\ --upstream*) echo "told-no-upstream" >> "$CALLS" ;; esac; done
 for a in "$@"; do case "$a" in *"./sweep-issues.sh --sweepable"*) echo "told-sweepable" >> "$CALLS" ;; esac; done
+for a in "$@"; do case "$a" in *'An `**Answer:**` line is the operator'"'"'s answer'*"overrides anything"*) echo "told-answer" >> "$CALLS" ;; esac; done
 for a in "$@"; do case "$a" in *"SWEEP_LEFT <issue-id> <client> <needs-operator|needs-attended|not-library|held|blocked|unsure>"*) echo "told-class" >> "$CALLS" ;; esac; done
 [ -n "${STUB_TOUCH:-}" ] || { echo "nothing to do"; [ -n "${STUB_LEFT_LINES:-}" ] && printf '%s\n' "$STUB_LEFT_LINES"; exit 0; }
 # A real session takes minutes. One that is over before `start` first looks is
@@ -89,6 +90,7 @@ has "the session runs unattended, unprompted, under the baseline settings" \
   "$(grep '^claude' "$CALLS")" "unattended=1 -p --dangerously-skip-permissions --settings $STATE/settings.json"
 ck "the lock is the session's own while it runs" "$(grep '^lock-status' "$CALLS")" "lock-status 2"
 ck "it is told never to read the upstream list" "$(grep -c told-no-upstream "$CALLS")" "1"
+ck "it is told an Answer line overrides what is above it (LVI-104)" "$(grep -c told-answer "$CALLS")" "1"
 ck "the settings name the baseline guard, failing closed" \
   "$(python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))["hooks"]["PreToolUse"][0]; print(c["matcher"], "lv-guard-baseline.sh" in c["hooks"][0]["command"], c["hooks"][0]["command"].endswith("exit 2"))' "$STATE/settings.json")" \
   "* True True"
@@ -219,7 +221,9 @@ has "the header counts only decisions" "$out" "DECIDE  1 issue(s) need a decisio
 has "and sums every state under it" "$out" "decide 1 · close 1"
 has "the other states are listed apart, with what moves them" "$out" "close (1)  the fault is in the client, not the library: confirm, then resolve it
   LVI-002  gamma  csproj"
-has "and it says how to answer" "$out" "Answer under the **Sweep:** line"
+has "and it says how to answer" "$out" "Answer with the command under each issue, never by editing the file"
+has "each decision carries its exact --answer command (LVI-104)" "$out" "$LIB/sweep-issues.sh --answer LVI-041 --client coord \"<your answer>\""
+has "a not-library entry carries its --resolve command" "$out" "$LIB/sweep-issues.sh --resolve LVI-002 --client gamma"
 case "$out" in *"LVI-002  gamma  left"*) bad "a not-library issue is not a decision" ;; *) ok "a not-library issue is not a decision" ;; esac
 # LVI-065: a on the decide screen opens a Claude session in the coordinator on
 # a first message carrying each question, its file and how to write the answer.
@@ -236,8 +240,11 @@ ck "a opens the session in the coordinator" "$(cat "$FIX/decide.cwd" 2>/dev/null
 msg=$(cat "$FIX/decide.msg" 2>/dev/null)
 has "its first message names the issue and client" "$msg" "- LVI-041, client coord, in $FIX/coord/WORKFLOW-ISSUES.md"
 has "and the sweep's question" "$msg" "The sweep's question (left 2026-11-16): Which?"
-has "and how the answer is written" "$msg" "**Answer:** <the decision, in my words>"
-case "$msg" in *LVI-002*) bad "a not-library issue is not put to the operator" ;; *) ok "a not-library issue is not put to the operator" ;; esac
+has "and the command that records the answer (LVI-104)" "$msg" "To answer it: $LIB/sweep-issues.sh --answer LVI-041 --client coord"
+has "and that the file is never edited by hand" "$msg" "Never edit WORKFLOW-ISSUES.md yourself"
+case "$msg" in *"directly under that entry's LAST"*|*"commit only that file"*) bad "no hand-edit instruction is left" ;; *) ok "no hand-edit instruction is left" ;; esac
+has "a not-library issue is walked through too" "$msg" "- LVI-002, client gamma"
+has "with resolve offered for it" "$msg" "To close it: $LIB/sweep-issues.sh --resolve LVI-002 --client gamma"
 has "the session is told it is temporary" "$(cat "$FIX/decide.argv" 2>/dev/null)" "you are TEMPORARY"
 paths=()
 has "a client the board does not list points at the registry" "$(decide_prompt)" "(not on the board: find coord in the library's project registry"
@@ -256,7 +263,7 @@ case "$(library_sweep_line)" in *decide*) bad "holds alone show no decide" ;; *)
 out=$(decide_list)
 has "the screen says nothing needs a decision" "$out" "DECIDE  0 issue(s) need a decision"
 has "and counts each state" "$out" "held 2 · blocked 1"
-has "held comes before blocked" "$(printf '%s' "$out" | grep -E '^(held|blocked) \(' | tr '\n' ' ')" "held (2)  on hold until a trigger you named: answer under its note to release it blocked (1)"
+has "held comes before blocked" "$(printf '%s' "$out" | grep -E '^(held|blocked) \(' | tr '\n' ' ')" "held (2)  on hold until a trigger you named: answer it (sweep-issues.sh --answer) to release it blocked (1)"
 printf 'a ' | LV_ATTEND_CMD="$FIX/fake-claude" decide_screen > "$FIX/decide2.out" 2>&1
 case "$(cat "$FIX/decide2.out")" in *"answer them in a Claude session"*) bad "no session is offered with nothing to decide" ;; *) ok "no session is offered with nothing to decide" ;; esac
 STUB_LEFT="$(printf 'coord\tLVI-079\theld\t2026-12-15T00:00:00Z\tx\ncoord\tLVI-076\tneeds-attended\t2026-12-15T00:00:00Z\tbuild it')"

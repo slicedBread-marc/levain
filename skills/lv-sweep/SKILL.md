@@ -36,10 +36,11 @@ script refuses anything unsafe on its own.
    - what was left, its class (`needs-operator`, `needs-attended`, `not-library`, `held`,
      `blocked` or `unsure`) and why. The sweep
      writes each one onto the issue as a `**Sweep:** left` line, and later sweeps skip it until
-     somebody writes an answer under that line
+     the operator answers it with `sweep-issues.sh --answer`
    - **decide (N):** run `scripts/lv-exec.sh lv-rack.sh --decide` and give its count. When N is
-     above 0, list each issue's id, client and question, and say that an answer written under
-     the `**Sweep:**` line in that client's `WORKFLOW-ISSUES.md` lets the next sweep take it again
+     above 0, list each issue's id, client and question, and the `--answer` command `--decide`
+     prints under it: that command writes the answer and lets the next sweep take the issue
+     again. Never edit a `WORKFLOW-ISSUES.md` by hand
    - whether the sweep was held, and the reason
    For a held sweep, the operator reviews it and presses `U` on the board, which deploys and
    publishes it. After a deploy, say that a running board shows **restart required** and that `X`

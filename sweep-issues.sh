@@ -20,6 +20,13 @@
 #                                  The commit says "held by the operator";
 #                                  lv-library-sweep.sh passes --by sweep, and its
 #                                  commits say "left by a blind sweep"
+#   ./sweep-issues.sh --answer LVI-003 --client app "<the operator's answer>"
+#                                  write "**Answer:** Decided by the operator
+#                                  <date> — <text>" directly under the entry's
+#                                  last Sweep note, and commit it as
+#                                  "chore(workflow): LVI-003 answered" (the
+#                                  coordinator's LVI-104). Exit 3 no such entry,
+#                                  4 not open, 5 not waiting on an answer
 #
 # WAITING ON AN ANSWER (LVI-051)
 #
@@ -113,11 +120,12 @@ while [ $# -gt 0 ]; do
     --count)   mode="count"; shift ;;
     --resolve) mode="resolve"; resolve_id="${2:?--resolve requires LVI-NNN}"; shift 2 ;;
     --note)    mode="note"; resolve_id="${2:?--note requires LVI-NNN}"; resolve_note=""; shift 2 ;;
+    --answer)  mode="answer"; resolve_id="${2:?--answer requires LVI-NNN}"; resolve_note=""; shift 2 ;;
     --by)      note_by="${2:?--by requires sweep or operator}"; shift 2 ;;
     --sweepable) sweepable=true; shift ;;
     --left)    mode="left"; shift ;;
     --client)  resolve_client="${2:?--client requires a name}"; shift 2 ;;
-    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,47p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)         resolve_note="$1"; shift ;;
   esac
 done
@@ -132,6 +140,11 @@ if [ "$mode" = note ]; then
     operator) note_subject="held by the operator" ;;
     *) echo "sweep-issues.sh: --by takes sweep or operator, not '$note_by'" >&2; exit 2 ;;
   esac
+fi
+
+if [ "$mode" = answer ]; then
+  [ -n "$resolve_client" ] || { echo "sweep-issues.sh: --answer needs --client <name>" >&2; exit 2; }
+  [ -n "$resolve_note" ] || { echo "sweep-issues.sh: --answer needs the answer's text" >&2; exit 2; }
 fi
 
 # open_entries <WORKFLOW-ISSUES.md> — the entries whose status is open, whole.
@@ -255,8 +268,40 @@ add_note() {
   return "$rc"
 }
 
+# entry_waiting <file> <num> — exit 0 when the entry headed "## <PREFIX>-<num> "
+# is open and WAITING (its last non-blank line is a `**Sweep:** left` note),
+# 3 when there is no such entry, 4 when it is not open, 5 when it is open but
+# not waiting. An answer is only ever written under a question (LVI-104).
+entry_waiting() {
+  awk -v num="$2" '
+    function judge(   i, st, last) {
+      for (i = 1; i <= nb; i++) if (buf[i] ~ /^\*\*Status:\*\*/) { st = buf[i]; break }
+      if (st !~ /^\*\*Status:\*\* *open/) return 4
+      for (i = nb; i >= 1; i--) if (buf[i] ~ /[^ \t\r]/) { last = buf[i]; break }
+      return (last ~ /^\*\*Sweep:\*\* left /) ? 0 : 5
+    }
+    BEGIN { rc = 3 }
+    intarget && /^## / { rc = judge(); intarget = 0; done = 1 }
+    !done && !intarget && $0 ~ ("^## [A-Z]+-" num " ") { intarget = 1; nb = 0; next }
+    intarget { buf[++nb] = $0 }
+    END { if (intarget) rc = judge(); exit rc }
+  ' "$1"
+}
+
+# answer_text <text> — the operator's words, prefixed "Decided by the operator
+# <date> — " unless they already start that way, flattened to one line.
+answer_text() {
+  local t; t=$(printf '%s' "$1" | tr '\n' ' ')
+  case "$t" in
+    "Decided by the operator"*) printf '%s' "$t" ;;
+    *) printf 'Decided by the operator %s — %s' "$(date +%Y-%m-%d)" "$t" ;;
+  esac
+}
+
 total=0
 clients=0
+answered=0
+answer_rc=3
 noted=0
 resolved=0
 
@@ -376,6 +421,37 @@ while IFS= read -r client; do
       fi
       ;;
 
+    answer)
+      [ "$resolve_client" = "$name" ] || continue
+      [ -f "$issues" ] || continue
+      arc=0; entry_waiting "$issues" "${resolve_id#*-}" || arc=$?
+      case "$arc" in
+        0) ;;
+        3) echo -e "${YELLOW}  $name: no entry $resolve_id${NC}"; answer_rc=3; continue ;;
+        4) echo -e "${YELLOW}  $name: $resolve_id is not open, not answering it${NC}"; answer_rc=4; continue ;;
+        *) echo -e "${YELLOW}  $name: $resolve_id is not waiting on an answer (its last line is not a Sweep left note)${NC}"; answer_rc=5; continue ;;
+      esac
+      text=$(answer_text "$resolve_note")
+      nrc=0
+      add_note "$issues" "${resolve_id#*-}" "**Answer:** $text" || nrc=$?
+      [ "$nrc" -eq 0 ] || { echo -e "${YELLOW}  $name: could not write the answer${NC}"; answer_rc=1; continue; }
+      # Committed for the reason --note is: an unstaged edit is swept away by
+      # the client's next merge.
+      crc=0
+      cout=$( cd "$client" \
+        && git add WORKFLOW-ISSUES.md \
+        && git commit -q -m "chore(workflow): $resolve_id answered" \
+             -m "$text" -- WORKFLOW-ISSUES.md 2>&1 ) || crc=$?
+      if [ "$crc" -eq 0 ]; then
+        echo -e "${GREEN}  $name: $resolve_id answered and committed${NC}"
+        answered=$((answered + 1)); answer_rc=0
+      else
+        echo -e "${YELLOW}  $name: $resolve_id answered but NOT committed${NC}"
+        printf '%s\n' "$cout" | sed 's/^/      /'
+        answer_rc=1
+      fi
+      ;;
+
     list)
       # An entry's status is its OWN `**Status:**` line — the first one that
       # starts a line inside the record — not any occurrence anywhere in it.
@@ -416,6 +492,9 @@ if [ "$mode" = "list" ]; then
 fi
 
 [ "$mode" = note ] && { [ "$noted" -gt 0 ]; exit; }
+# --answer: 0 answered and committed; 3 no such entry (or no such client), 4 not
+# open, 5 not waiting, 1 written but not committed.
+[ "$mode" = answer ] && exit "$answer_rc"
 # --resolve: 0 when the entry ends resolved and committed (or already was), 1 when
 # no client holds it or the write was not committed. lv-library-sweep.sh's
 # resolve-pending keeps an entry on 1; falling through to the open count below
