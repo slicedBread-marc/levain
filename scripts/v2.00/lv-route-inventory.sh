@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lv-route-inventory.sh [<base>] [--tree]
+# lv-route-inventory.sh [<base>] [--tree | --removed]
 #
 # Lists the entry points — endpoints, routes and their auth attributes — that a
 # diff declares or changes, so verify's security reviewer judges every one of
@@ -20,6 +20,10 @@
 #   file-route     changed files under app/ or pages/ (page.*, route.*, api/),
 #                  routes/, Pages/*.cshtml, *.razor carrying @page
 #
+# --removed reads the lines the diff REMOVED instead (base-side line numbers,
+# deleted files for file-route) — the routes a plan took away, for
+# lv-docs-drift.sh (a client's LVI-085).
+#
 # Output: one per line, `file:line<TAB>kind<TAB>excerpt` (excerpt cut at 120
 # characters; a file-route line has line 0 and the path as its excerpt). Exit 0,
 # with nothing printed when nothing matched; 2 on a usage error.
@@ -29,10 +33,11 @@ set -uo pipefail
 # shellcheck source=lv-orch-lib.sh
 source "$(dirname "$0")/lv-orch-lib.sh"
 
-base="develop"; tree=false
+base="develop"; tree=false; removed=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --tree) tree=true; shift ;;
+    --removed) removed=true; shift ;;
     -h|--help) wf_usage; exit 0 ;;
     -*) wf_bad_option "$1" ;;
     *) base="$1"; shift ;;
@@ -53,6 +58,16 @@ if $tree; then
     | awk '{ i = index($0, ":"); f = substr($0, 1, i - 1); r = substr($0, i + 1); j = index(r, ":");
              printf "%s\t%s\t%s\n", f, substr(r, 1, j - 1), substr(r, j + 1) }'; }
   files() { git ls-files 2>/dev/null; }
+elif $removed; then
+  git rev-parse --verify -q "$base^{commit}" >/dev/null 2>&1 || { echo "lv-route-inventory: no such base '$base'" >&2; exit 2; }
+  stream() { git diff --no-color -U0 "$base...HEAD" 2>/dev/null | awk '
+    /^diff --git / { hdr = 1; next }
+    hdr && /^--- / { f = substr($0, 5); sub(/^a\//, "", f); next }
+    hdr && /^\+\+\+ / { next }
+    /^@@ / { hdr = 0; split($0, a, "-"); split(a[2], b, /[, ]/); ln = b[1] + 0; next }
+    hdr { next }
+    /^-/ { if (f != "/dev/null") printf "%s\t%d\t%s\n", f, ln, substr($0, 2); ln++ }'; }
+  files() { git diff --name-only --diff-filter=D "$base...HEAD" 2>/dev/null; }
 else
   git rev-parse --verify -q "$base^{commit}" >/dev/null 2>&1 || { echo "lv-route-inventory: no such base '$base'" >&2; exit 2; }
   stream() { git diff --no-color -U0 "$base...HEAD" 2>/dev/null | awk '
@@ -78,7 +93,7 @@ emit() {   # emit <kind> <ERE>
   emit express "$RE_EXPRESS"
   files | grep -E -- "$RE_FILE" | while IFS= read -r f; do
     case "$f" in
-      *.razor) grep -q '^@page' "$f" 2>/dev/null || continue ;;
+      *.razor) $removed || grep -q '^@page' "$f" 2>/dev/null || continue ;;
     esac
     printf '%s:0\tfile-route\t%s\n' "$f" "$f"
   done

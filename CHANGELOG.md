@@ -6,6 +6,21 @@ commits.
 
 ## Unreleased
 
+## 16.92.0 — 2026-12-17
+
+- A plan that renames or removes something documented also fixes the docs (a client's LVI-085).
+  New `lv-docs-drift.sh <base>` collects what the diff removed or renamed and that no tracked
+  non-markdown file still names — deleted or moved paths and their basenames (scripts included),
+  config keys removed from `appsettings*.json`, `levain.yml` and `.env.example`, environment
+  variable names, route templates (new `lv-route-inventory.sh --removed`) and public type names —
+  and greps tracked `*.md` outside `plans/`, `bugs/`, `CHANGELOG.md`, `decisions/`,
+  `docs/archive/` and the new `docs.drift.exclude` globs. Each hit is `**Docs**: <file>:<line>
+  still mentions <identifier>, removed in this plan ← PLAN-SCOPED` (20 at most, then one summary
+  line). `lv-verify` runs it on every plan, every lane, express included, and those findings — and
+  `/lv-test`'s `**A11y**` findings — route the plan to `active`, not draft
+  (`lv-findings-route.sh`): fixing docs is in scope for any plan without an amendment. `--tree`
+  checks the whole repo's backticked paths by hand; it is never scheduled.
+
 ## 16.91.0 — 2026-12-17
 
 - Pages a plan changes are checked for accessibility, with no human (a client's LVI-084). New

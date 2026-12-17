@@ -80,7 +80,7 @@ HTML
   assert_eq "a new serious violation: exit 1" "1" "$rc"
   assert_has "…as a PLAN-SCOPED line" "**A11y**: /page.html label (critical) #email ← PLAN-SCOPED" "$out"
   assert_has "…appended unchecked to findings.md" "- [ ] **A11y**: /page.html button-name (critical) #go ← PLAN-SCOPED" "$(cat plans/PLN-008-form/findings.md)"
-  assert_has "…routing the plan away from shipping" "escalated" "$("$S/lv-findings-route.sh" plans/PLN-008-form 2>/dev/null)"
+  assert_has "…routing the plan back to active" "active" "$("$S/lv-findings-route.sh" plans/PLN-008-form 2>/dev/null)"
   printf 'project_slug: "ay"\naccessibility:\n  failOn: critical\n  viewports:\n    - 390x844\n    - 1024x768\n' > levain.yml
   cat > "$W/low.html" <<'HTML'
 <!doctype html><html lang="en"><head><title>Low</title></head><body><main><h1>Low</h1>

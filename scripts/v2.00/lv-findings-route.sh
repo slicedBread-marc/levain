@@ -128,8 +128,20 @@ wf_tagged() {   # wf_tagged <file> <TAG> → 0 if any UNCHECKED finding carries 
   grep -qE "^- \[ \].*(←|<-)[[:space:]]*$2$BUG_SUFFIX[[:space:]]*$" "$1" 2>/dev/null
 }
 
-# Check for ESCALATED items or PLAN-SCOPED security findings (unchecked)
-if wf_tagged "$findings" ESCALATED || wf_tagged "$findings" PLAN-SCOPED; then
+# Check for ESCALATED items or PLAN-SCOPED security findings (unchecked).
+#
+# Two PLAN-SCOPED kinds are not design questions and go to `active` with the
+# other unchecked items below, by the operator's decisions: a `**Docs**` line
+# from lv-docs-drift.sh (fixing docs is in scope for any plan without an
+# amendment, a client's LVI-085) and an `**A11y**` line from lv-a11y-check.sh
+# (a mechanical axe violation, LVI-084).
+plan_scoped_design() {
+  local tagged
+  tagged=$(grep -E "^- \[ \].*(←|<-)[[:space:]]*PLAN-SCOPED$BUG_SUFFIX[[:space:]]*$" "$1" 2>/dev/null || true)
+  [ -n "$tagged" ] || return 1
+  [ -n "$(printf '%s\n' "$tagged" | grep -vE '^- \[ \][[:space:]]*\*\*(Docs|A11y)\*\*:' || true)" ]
+}
+if wf_tagged "$findings" ESCALATED || plan_scoped_design "$findings"; then
   echo "escalated"
   exit 0
 fi

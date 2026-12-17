@@ -259,6 +259,15 @@ post_deploy_smoke: ""
 # Empty: `post-deploy logs: not configured`.
 post_deploy_logs_command: ""
 
+# Docs drift (a client's LVI-085). lv-verify runs lv-docs-drift.sh develop on every plan: paths,
+# scripts, config keys, env vars, routes and public types the plan removed or renamed that tracked
+# *.md still mention (outside plans/, bugs/, CHANGELOG.md, decisions/, docs/archive/) become
+# `**Docs**: … ← PLAN-SCOPED` findings, and the plan goes back to active. More globs to skip:
+# docs:
+#   drift:
+#     exclude:
+#       - "docs/history/**"
+
 # Accessibility (a client's LVI-084). /lv-test runs lv-a11y-check.sh once on every distinct path
 # its headless criteria visited: axe-core (pinned, provisioned like Playwright), WCAG 2.1 A + AA,
 # compared with the tracked .levain/a11y-baseline.json (path + rule + target). A new violation at or

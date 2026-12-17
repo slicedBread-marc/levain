@@ -343,6 +343,11 @@ The reason this exists: `#### Manual` used to cost the planner nothing, so crite
   - Steps are specific commands, not general descriptions
   - Data migration reversibility is explicitly assessed
 - All plan steps have corresponding implementation
+- **Docs drift — every plan, every lane, express included** (a client's LVI-085). In the feature worktree:
+  ```bash
+  cd feature-branches/PLN-NNN-<slug> && ../../scripts/lv-exec.sh lv-docs-drift.sh develop
+  ```
+  Exit 0 (`DOCS_DRIFT=clean`) — nothing to write. Exit 1 — copy each printed `**Docs**: … ← PLAN-SCOPED` line (and the summary line, if any) into findings.md as an unchecked `- [ ] ` finding, verbatim. They route the plan to `active`, not draft: fixing the docs a plan made stale is in scope for any plan without an amendment. Only drift this plan caused is reported; never run `--tree` here.
 
 **3. Design soundness**
 - Plan's approach is compatible with discovered constraints
