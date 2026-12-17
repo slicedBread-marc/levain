@@ -884,17 +884,34 @@ fi
 #
 # Pathspec-scoped via lv-commit.sh: this commit carries the transition and the
 # findings that justify it, and nothing a concurrent worker left staged.
+transition_committed=false
 if [ -n "$commit_msg" ]; then
   "$SELF_DIR/lv-commit.sh" "$commit_msg" --allow-empty \
     --add "$REGISTRY" "${add_files[@]+"${add_files[@]}"}"
+  transition_committed=true
 elif ! $no_commit; then
   # No message from the caller: commit the row on its own anyway. A failure
   # here is worth saying out loud but is not the caller's fault — the write it
   # asked for landed, and it is staged for whatever commits next.
-  if ! "$SELF_DIR/lv-commit.sh" "registry($plan_id): $from_state → $to_state" \
+  if "$SELF_DIR/lv-commit.sh" "registry($plan_id): $from_state → $to_state" \
         --add "$REGISTRY" "${add_files[@]+"${add_files[@]}"}"; then
+    transition_committed=true
+  else
     echo "lv-registry-update: the transition is staged but could not be committed — commit plans/REGISTRY.md before another worker does" >&2
   fi
+fi
+
+# --- One transition event, after the commit (a client's LVI-074) ---
+#
+# `transition <ID> <from>→<to> <who>` in events.log, so time in state and fix
+# cycles can be measured (lv-quality.sh, LVI-075); state history used to live
+# only in commit subjects. Written once the commit has succeeded — a failed
+# commit (which exits above under set -e, or is reported) writes none.
+# --no-commit leaves the commit to the caller and writes none either.
+if $transition_committed; then
+  if [ "${LV_UNATTENDED:-}" = "1" ]; then t_who="worker:${LV_ROLE:-unknown}"
+  else t_who="human:$(git config user.name 2>/dev/null | tr ' ' '_' || true)"; fi
+  "$SELF_DIR/lv-event.sh" transition "$plan_id" "${from_state}→${to_state} ${t_who:-human}" >/dev/null 2>&1 || true
 fi
 
 # --- Why it went to a person (a client's LVI-058) ---

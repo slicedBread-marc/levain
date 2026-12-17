@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.80.0 — 2026-12-17
+
+- Each committed state change is in events.log (a client's LVI-074). After its commit succeeds,
+  `lv-registry-update.sh` appends `transition <ID> <from>→<to> <who>` through lv-event.sh, `<who>`
+  being `worker:<role>` for an unattended worker and `human:<git user>` otherwise. A failed commit
+  writes none, and neither does `--no-commit`. events.log stays local; `lv-quality.sh` reads it.
+
 ## 16.79.0 — 2026-12-17
 
 - lv-verify's security reviewer runs on a model able to judge authorization, limits and data flow,
