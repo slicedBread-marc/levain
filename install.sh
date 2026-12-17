@@ -866,6 +866,45 @@ done
 
 prune_legacy_prefix
 
+# skill_model_role <skill-name> — the orchestrator.models key that decides a
+# skill's model, or nothing for a skill no key covers.
+skill_model_role() {
+    case "$1" in
+        lv-spec) echo spec ;;          lv-implement) echo implement ;;
+        lv-verify) echo verify ;;      lv-test) echo test ;;
+        lv-accept) echo accept ;;      lv-consistency) echo consistency ;;
+        lv-release) echo release ;;    lv-deploy) echo deploy ;;
+    esac
+}
+
+# configured_model <role> — levain.yml's orchestrator.models.<role>, or nothing.
+# The daemon (lv-spawn.sh) reads the same key, so an attended /lv-test and a
+# daemon test worker run the same model. Before this the tiers reached only
+# daemon spawns: an attended run took the SKILL.md's static `model:` line, so
+# /lv-spec ran on haiku while the daemon planned on opus, and lv-test and
+# lv-accept could not be configured at all (a client's LVI-057). A value that
+# is not a plain model name is refused, not rendered into the frontmatter.
+configured_model() {
+    local v
+    v=$(awk -v want="$1" '
+        { sub(/\r$/, "") }
+        /^orchestrator:/ { o = 1; next }
+        o && /^[^[:space:]#]/ { exit }
+        o && /^  [^ #]/ { m = ($0 ~ /^  models:[[:space:]]*(#.*)?$/); next }
+        o && m && /^    [^ #]/ {
+            k = $0; sub(/^ +/, "", k); sub(/:.*/, "", k)
+            if (k != want) next
+            v = $0; sub(/^[^:]*:[[:space:]]*/, "", v); sub(/[[:space:]]+#.*$/, "", v)
+            gsub(/^["'\'']|["'\'']$/, "", v); print v; exit
+        }' "$CONFIG_FILE" 2>/dev/null)
+    [ -z "$v" ] && return 0
+    if ! printf '%s' "$v" | grep -qE '^[A-Za-z0-9][A-Za-z0-9._:-]*$'; then
+        echo -e "${YELLOW}  orchestrator.models.$1: '$v' is not a model name — the skill keeps its default${NC}" >&2
+        return 0
+    fi
+    printf '%s' "$v"
+}
+
 # Copy and templatize skills
 echo "Installing skills..."
 mkdir -p "$TARGET_DIR/.claude/skills"
@@ -876,6 +915,12 @@ for skill_dir in "$SCRIPT_DIR/skills"/*/; do
     # former coordinator install left here is removed, not refreshed.
     case " $COORD_ONLY_SKILLS " in *" $SKILL_NAME "*) rm -rf "$DEST_DIR"; continue ;; esac
     mkdir -p "$DEST_DIR"
+
+    # The model: line in the frontmatter (the first one, before the closing
+    # ---) comes from orchestrator.models when the project sets one.
+    SKILL_ROLE=$(skill_model_role "$SKILL_NAME")
+    SKILL_MODEL=""
+    [ -n "$SKILL_ROLE" ] && SKILL_MODEL=$(configured_model "$SKILL_ROLE")
 
     sed -e "s|{{build_command}}|$(sed_lit "$BUILD_CMD")|g" \
         -e "s|{{test_command}}|$(sed_lit "$TEST_CMD")|g" \
@@ -888,9 +933,15 @@ for skill_dir in "$SCRIPT_DIR/skills"/*/; do
         -e "s|{{project_slug}}|$(sed_lit "$PROJECT_SLUG")|g" \
         -e "s|{{production_logs_url}}|$(sed_lit "$PRODUCTION_LOGS_URL")|g" \
         -e "s|{{production_url}}|$(sed_lit "$PRODUCTION_URL")|g" \
-        "$skill_dir/SKILL.md" | render_ids | atomic_write "$DEST_DIR/SKILL.md"
+        "$skill_dir/SKILL.md" \
+      | awk -v model="$SKILL_MODEL" '
+            NR == 1 && /^---/ { fm = 1; print; next }
+            fm && /^---/ { fm = 0 }
+            fm && model != "" && /^model:/ { print "model: " model; next }
+            { print }' \
+      | render_ids | atomic_write "$DEST_DIR/SKILL.md"
 
-    echo -e "${GREEN}  Installed /$(basename "$skill_dir")${NC}"
+    echo -e "${GREEN}  Installed /$(basename "$skill_dir")${NC}${SKILL_MODEL:+ (model: $SKILL_MODEL)}"
 done
 
 install_referenced_docs "$TARGET_DIR/.claude/skills" "$TARGET_DIR/.claude/docs"

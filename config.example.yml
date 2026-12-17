@@ -755,12 +755,21 @@ orchestrator:
 
   # Model tier per role — the whole point is that grunt work runs cheap.
   # spec gets the expensive model because planning is where judgment lives.
+  # Any role may name any model, opus included. The daemon reads these at each
+  # spawn; install.sh also writes each into the matching skill's `model:` line
+  # (lv-spec, lv-implement, lv-verify, lv-test, lv-consistency, lv-release,
+  # lv-deploy, and lv-accept, which only ever runs attended), so an attended
+  # /lv-test runs what a daemon test worker runs. That half applies at the next
+  # deploy-all.sh, not before. A role left out keeps its default, shown here.
   models:
     spec: opus
     implement: sonnet
     verify: sonnet
     test: haiku
     consistency: sonnet
+    # accept: sonnet
+    # release: haiku
+    # deploy: haiku
 
   # Cross-plan consistency pass. When a plan with declared Deps reaches `ready`,
   # a worker reads it plus its whole dependency closure and checks only the

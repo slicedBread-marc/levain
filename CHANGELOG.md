@@ -6,6 +6,16 @@ commits.
 
 ## Unreleased
 
+## 16.57.0 — 2026-12-17
+
+- `orchestrator.models` in `levain.yml` now decides the model of attended runs too: `install.sh`
+  writes each role's key into the matching skill's `model:` line (`lv-spec`, `lv-implement`,
+  `lv-verify`, `lv-test`, `lv-consistency`, `lv-release`, `lv-deploy`, and a new `accept` key for
+  `lv-accept`). Any role may name opus. A change applies at the next `deploy-all.sh`. With no key,
+  `/lv-spec` now runs on opus and `/lv-implement` on sonnet, the tiers the daemon already used;
+  they ran attended on haiku, and `lv-test` and `lv-accept` could not be configured at all
+  (a client's LVI-057).
+
 ## 16.56.0 — 2026-12-17
 
 - The headless runner has three new steps: `goBack` and `goForward` (the browser's own buttons,

@@ -2,7 +2,7 @@
 name: lv-spec
 description: Convert a decided brief or open bug into a step-by-step implementation plan. Creates immovable plan folders in plans/. Use when the user wants to create or amend an implementation plan.
 user_invocable: true
-model: haiku
+model: opus
 ---
 
 # Spec Role

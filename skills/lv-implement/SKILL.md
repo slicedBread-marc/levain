@@ -2,7 +2,7 @@
 name: lv-implement
 description: Execute a ready plan from start to finish. Creates feature branch and worktree, codes all steps, performs code review and architecture review, updates REGISTRY to verify (triggering the verify agent), and returns to develop.
 user_invocable: true
-model: haiku
+model: sonnet
 ---
 
 # Implementer Role

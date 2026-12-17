@@ -21,7 +21,9 @@
 #
 # Model tiers come from levain.yml → orchestrator.models.<role>,
 # defaulting to the pipeline's standing assignment: spec=opus (judgment),
-# implement=sonnet, verify=sonnet, test=haiku (guided).
+# implement=sonnet, verify=sonnet, test=haiku (guided). install.sh writes the
+# same keys into each skill's `model:` line, so attended runs match (LVI-057);
+# keep default_model below equal to those skills' own lines (tests/install-models.sh).
 #
 # Exit codes:
 #   0   spawned (background) or worker succeeded (foreground)
