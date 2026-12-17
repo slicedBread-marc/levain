@@ -12,7 +12,8 @@
 #     (`runActions(page, actions)`) both scripts import, so the interaction
 #     vocabulary (click, fill, press, keyboard, hover, focus, mouse,
 #     mouseDown, mouseUp, drag, touchSwipe, selectOption, check/uncheck, waitForSelector, waitForURL,
-#     waitForLoadState, wait, goto, reload, download, upload, clipboard,
+#     waitForLoadState, wait, goto, reload, goBack, goForward, evaluate,
+#     download, upload, clipboard,
 #     clipboardWrite, emulateMedia, throttle, blockRequests, delayRequests,
 #     unblockRequests, clearRequests, virtualAuthenticator) is defined in exactly one place. A click, press,
 #     keyboard, check/uncheck or selectOption that starts a navigation waits
@@ -408,6 +409,30 @@ async function runStep(page, step, timeout) {
       case 'goto':
         await page.goto(step.url, { waitUntil: 'load', timeout: step.timeout || 15000 });
         break;
+      case 'goBack':
+      case 'goForward': {
+        // Browser Back / Forward. A same-document entry (pushState, a hash)
+        // resolves too. Going nowhere, or back past the page the run opened
+        // (to about:blank), is an error here: a criterion about Back that left
+        // the app did not test Back (a client's LVI-055: with no such verb, a
+        // browser-Back criterion went to a human as "no verb").
+        const opts = { waitUntil: 'load', timeout: step.timeout || 15000 };
+        const before = page.url();
+        const res = step.type === 'goBack' ? await page.goBack(opts) : await page.goForward(opts);
+        if ((res === null && page.url() === before) || page.url() === 'about:blank') {
+          throw new Error(`${step.type}: no history entry to go to from ${before}`);
+        }
+        break;
+      }
+      case 'evaluate': {
+        // A mid-flow script in the page: {"js": "localStorage.setItem('k', 'v')"}.
+        // An expression or an arrow function; a returned promise is awaited.
+        // Storage, a global, a dispatched event — what no other verb reaches.
+        // A throw is the step's error, so a bad script is ERROR, never FAIL.
+        if (typeof step.js !== 'string' || step.js.trim() === '') throw new Error('evaluate needs "js": an expression run in the page');
+        await page.evaluate(step.js);
+        break;
+      }
       case 'waitForURL':
         // Explicit: the page must arrive at this URL (a redirect chain's end).
         await page.waitForURL(urlMatcher(step.url), { waitUntil: 'load', timeout: step.timeout || 15000 });

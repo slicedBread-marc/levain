@@ -6,6 +6,14 @@ commits.
 
 ## Unreleased
 
+## 16.56.0 — 2026-12-17
+
+- The headless runner has three new steps: `goBack` and `goForward` (the browser's own buttons,
+  client-side routes included) and `evaluate`, which runs a script in the page between steps — edit
+  or clear storage, set a global, dispatch an event. `lv-test` documents them in step 3c. A
+  browser-Back criterion and an edited-stored-value criterion used to go to a human as "no verb",
+  and the accepting session then scripted both in two minutes (a client's LVI-055).
+
 ## 16.55.2 — 2026-12-16
 
 - When a project's E2E filter matches no test and the full suite runs in its place, the log and the

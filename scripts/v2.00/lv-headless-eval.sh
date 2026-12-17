@@ -65,6 +65,17 @@
 #     {"type":"wait","ms":300}
 #     {"type":"goto","url":"..."}   — navigate again (e.g. to check a redirect)
 #     {"type":"reload"}             — for persistence checks (survives refresh)
+#     {"type":"goBack"} / {"type":"goForward"}
+#                                   — browser Back / Forward (a pushState or
+#                                     hash entry counts); ERROR when there is
+#                                     no entry, or only the blank page before
+#                                     the run's first load
+#     {"type":"evaluate","js":"localStorage.setItem('k','v')"}
+#                                   — run a script in the page mid-flow: edit
+#                                     storage, set a global, dispatch an event.
+#                                     Follow a storage edit with a reload when
+#                                     the page reads it only at load. A throw
+#                                     is ERROR (a client's LVI-055)
 #     {"type":"download","selector":"#export","name":"csv"}
 #                                   — click, keep the file: downloads[i] is
 #                                     {name, filename, size, sha256, text, failure}

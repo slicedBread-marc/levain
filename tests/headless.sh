@@ -387,6 +387,31 @@ HTML
   has "…and with no url too" \
     "$(run lv-headless-eval.sh "$W" "true" '[{"type":"delayRequests","ms":10}]')" '^2\|ERROR delayRequests needs "url"'
 
+  echo "  browser Back/Forward and a mid-flow script (a client's LVI-055)"
+  cat > "$TEST_DIR/www/hist.html" <<'HTML'
+<!doctype html><html><body><div id="v"></div><button id="next" onclick="history.pushState({}, '', '?step=2'); show()">next</button><script>
+function show() { v.textContent = (location.search || '?step=1') + '|' + (localStorage.getItem('draft') || 'none'); }
+addEventListener('popstate', show); show();
+</script></body></html>
+HTML
+  Y="http://127.0.0.1:$PORT/hist.html"
+  assert_eq "goBack across documents returns to the page before" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$Y" "location.pathname === '/hist.html'" '[{"type":"goto","url":"'"http://127.0.0.1:$PORT/home.html"'"},{"type":"goBack"}]')"
+  assert_eq "goBack over a pushState entry fires popstate" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$Y" "v.textContent === '?step=1|none'" '[{"type":"click","selector":"#next"},{"type":"goBack"}]')"
+  assert_eq "goForward redoes it" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$Y" "v.textContent.startsWith('?step=2')" '[{"type":"click","selector":"#next"},{"type":"goBack"},{"type":"goForward"}]')"
+  has "goBack past the first page is ERROR, not FAIL" \
+    "$(run lv-headless-eval.sh "$Y" "true" '[{"type":"goBack"}]')" '^2\|ERROR .*goBack: no history entry'
+  assert_eq "evaluate edits storage mid-flow; a reload reads it" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$Y" "v.textContent === '?step=1|edited'" '[{"type":"evaluate","js":"localStorage.setItem(\"draft\", \"edited\")"},{"type":"reload"}]')"
+  assert_eq "evaluate awaits a returned promise" '0|PASS true' \
+    "$(run lv-headless-eval.sh "$Y" "window.late === 1" '[{"type":"evaluate","js":"new Promise(r => setTimeout(() => { window.late = 1; r(); }, 200))"}]')"
+  has "a throw in evaluate is ERROR, not FAIL" \
+    "$(run lv-headless-eval.sh "$Y" "true" '[{"type":"evaluate","js":"(() => { throw new Error(\"boom\") })()"}]')" '^2\|ERROR .*boom'
+  has "evaluate with no js is ERROR, naming what it needs" \
+    "$(run lv-headless-eval.sh "$Y" "true" '[{"type":"evaluate"}]')" '^2\|ERROR evaluate needs "js"'
+
   echo "  passkeys: a virtual authenticator (a client's LVI-058)"
   K="http://localhost:$PORT/passkey.html"
   assert_eq "enrol, then sign in with the passkey it made, all headless" '0|PASS true' \

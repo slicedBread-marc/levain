@@ -59,7 +59,7 @@
 #               lv-headless-eval.sh's — click, fill, press, keyboard, hover, focus, mouse,
 #               mouseDown, mouseUp, drag, touchSwipe, selectOption,
 #               check/uncheck, waitForSelector, waitForURL, waitForLoadState,
-#               wait, goto, reload, emulateMedia, throttle, blockRequests,
+#               wait, goto, reload, goBack, goForward, evaluate, emulateMedia, throttle, blockRequests,
 #               delayRequests, unblockRequests, clearRequests,
 #               virtualAuthenticator. A navigating click waits for the new page.
 #               A virtualAuthenticator belongs to its context's page, so a
