@@ -6,6 +6,11 @@ commits.
 
 ## Unreleased
 
+## 16.102.3 — 2026-12-17
+
+- `check-shellcheck.sh` passes its own check: a comment that began with the word `shellcheck` was
+  read as a malformed directive (SC1072/SC1073) once the script was tracked.
+
 ## 16.102.2 — 2026-12-17
 
 - The public `shellcheck` job asserts there is no real `claude` on the runner first, like every

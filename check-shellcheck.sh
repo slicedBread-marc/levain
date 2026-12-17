@@ -64,7 +64,7 @@ for p in sys.stdin.buffer.read().split(b"\0"):
         print(p.decode())
 ' > "$files"
 
-# shellcheck exits 1 whenever it finds anything; only its output matters here.
+# A run that finds anything exits 1; only its output matters here.
 tr '\n' '\0' < "$files" | xargs -0 shellcheck -S warning -f json1 > "$found.json" 2>"$found.err"
 rc=$?
 if [ ! -s "$found.json" ]; then
