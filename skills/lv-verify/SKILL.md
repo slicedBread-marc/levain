@@ -196,12 +196,34 @@ Agent(model: haiku, prompt: "Read all new/modified files in feature-branches/PLN
   interface segregation, dependency inversion. Report violations with file:line. 
   Response under 1500 chars.")
 
-Agent(model: haiku, prompt: "Read all new/modified files in feature-branches/PLN-NNN-<slug>/. 
-  Security review: SQL/command injection, missing auth checks, hardcoded secrets, 
-  data leaks in logs/errors, unvalidated input at boundaries, CSRF/CORS issues. 
-  The package audit is NOT yours: lv-security-scan.sh runs it (LVI-071). 
-  Report findings with file:line and severity. Response under 1500 chars.")
+Agent(model: sonnet, prompt: "Security review of PLN-NNN-<slug>. You are given, below: <!-- lv:model securityReview -->
+  (1) the full diff, `git diff develop...HEAD` run in feature-branches/PLN-NNN-<slug>/;
+  (2) the plan's ## Goal, ## Steps and ## Security section (when it has one);
+  (3) the lv-security-scan.sh receipt (SECSCAN_* lines) — the package audit and secret scan are
+      already done; do not redo them;
+  (4) the entry-point inventory from lv-route-inventory.sh develop (a heuristic: also look for
+      routes it missed).
+  For EVERY new or changed entry point, answer each of these, citing file:line:
+    authentication? · authorization rule (who may call it)? · attempt or rate limit?
+    input validation? · redirect targets (only local paths)? · Host or X-Forwarded-* header use?
+    whose data it returns (can account A read B's)?
+  Then check the recurring classes by name, each found in shipped code at a client:
+    attempt limits on sign-in, codes, magic links and resets · account enumeration
+    (register, reset and sign-in answer alike) · open redirect after sign-in · CSRF on
+    state-changing POSTs · Host-header trust in emailed or rendered links · cross-account
+    access · cookie flags (Secure; HttpOnly; SameSite) · security headers (HSTS, CSP) · plus
+    injection, hardcoded secrets, and data leaks in logs or errors.
+  Report each finding with file:line, severity and whether the diff introduced it. If there is
+  nothing, say 'no findings'. Response under 2500 chars.")
 ```
+
+**The security reviewer's model is `orchestrator.models.securityReview`** (default sonnet, opus allowed; install.sh renders it into the line above, a client's LVI-073). Before spawning it, gather its inputs in one call and paste them into the prompt:
+```bash
+cd feature-branches/PLN-NNN-<slug>
+git diff develop...HEAD
+../../scripts/lv-exec.sh lv-route-inventory.sh develop
+```
+with the plan sections from `$PLAN_DIR/plan.md` and the `lv-security-scan.sh --diff develop` receipt (*5. Security* below). A clean answer is written as `Security: no findings (<model>)`, plain text.
 
 ### When the test run is killed by the timeout
 

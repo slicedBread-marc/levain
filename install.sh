@@ -905,6 +905,24 @@ configured_model() {
     printf '%s' "$v"
 }
 
+# render_agent_models — a subagent's `Agent(model: X, …)` line carrying the
+# marker `<!-- lv:model <key> -->` takes orchestrator.models.<key> when the
+# project sets one (a client's LVI-073: verify's security reviewer, key
+# securityReview, default sonnet). The line keeps its own default otherwise.
+render_agent_models() {
+    local line key v
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [[ "$line" == *"<!-- lv:model "* ]]; then
+            key=$(printf '%s' "$line" | sed -n 's/.*<!-- lv:model \([A-Za-z0-9_-]*\) -->.*/\1/p')
+            v=""; [ -n "$key" ] && v=$(configured_model "$key")
+            if [ -n "$v" ]; then
+                line=$(printf '%s' "$line" | sed -E "s/Agent\(model: [^,]*,/Agent(model: $v,/")
+            fi
+        fi
+        printf '%s\n' "$line"
+    done
+}
+
 # templatize_skill_file <file> — a skill file with this project's values
 # substituted, on stdout. SKILL.md and every file under a skill's reference/
 # go through the same substitutions (a client's LVI-067).
@@ -946,6 +964,7 @@ for skill_dir in "$SCRIPT_DIR/skills"/*/; do
             fm && /^---/ { fm = 0 }
             fm && model != "" && /^model:/ { print "model: " model; next }
             { print }' \
+      | render_agent_models \
       | render_ids | atomic_write "$DEST_DIR/SKILL.md"
 
     # Reference files the skill reads on demand (skills/<name>/reference/*.md,

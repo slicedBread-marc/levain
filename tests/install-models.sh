@@ -107,6 +107,71 @@ assert_eq "lv-test keeps haiku" "haiku" "$(m lv-test)"
 if grep -q "orchestrator.models.test: .* is not a model name" "$TEST_DIR/bad.log"; then ok "…and install says so"; else bad "…and install says so" "$(grep -i model "$TEST_DIR/bad.log" | head -3)"; fi
 
 echo
+echo "5. verify's security reviewer: orchestrator.models.securityReview (a client's LVI-073)"
+sec_model() { grep 'lv:model securityReview' "$1" | sed -n 's/.*Agent(model: \([^,]*\),.*/\1/p'; }
+assert_eq "the library's line carries the marker once" "1" "$(grep -c 'lv:model securityReview' "$REPO_ROOT/skills/lv-verify/SKILL.md")"
+assert_eq "its default equals lv-spawn.sh's securityReview default" "$(spawn_default securityReview)" \
+  "$(sec_model "$REPO_ROOT/skills/lv-verify/SKILL.md")"
+new_client secplain 'project_slug: "models-secplain"
+'
+assert_eq "no key: sonnet" "sonnet" "$(sec_model "$C/.claude/skills/lv-verify/SKILL.md")"
+assert_eq "the verify worker's own model is untouched" "sonnet" "$(m lv-verify)"
+new_client secopus 'project_slug: "models-secopus"
+orchestrator:
+  models:
+    verify: haiku
+    securityReview: opus
+'
+assert_eq "securityReview: opus is rendered into the Agent line" "opus" "$(sec_model "$C/.claude/skills/lv-verify/SKILL.md")"
+assert_eq "…and the marker survives for the next install" "1" "$(grep -c 'lv:model securityReview' "$C/.claude/skills/lv-verify/SKILL.md")"
+assert_eq "…while lv-verify's frontmatter follows verify" "haiku" "$(m lv-verify)"
+assert_eq "no other Agent line changed" "$(grep -c 'Agent(model: haiku' "$REPO_ROOT/skills/lv-verify/SKILL.md")" \
+  "$(grep -c 'Agent(model: haiku' "$C/.claude/skills/lv-verify/SKILL.md")"
+new_client secbad 'project_slug: "models-secbad"
+orchestrator:
+  models:
+    securityReview: opus, prompt: "x"
+'
+assert_eq "a value that is not a model name keeps the default" "sonnet" "$(sec_model "$C/.claude/skills/lv-verify/SKILL.md")"
+
+echo
+echo "6. lv-route-inventory.sh lists the entry points a diff declares or changes"
+R="$TEST_DIR/routes"; mkdir -p "$R"; cd "$R" || exit 1
+git init -q -b develop . && git config user.email t@t && git config user.name t
+printf 'x\n' > README; git add -A; git commit -qm init
+git checkout -qb feature/x
+mkdir -p src/Web src/App app/admin pages/api
+cat > src/Web/Endpoints.cs <<'CS'
+app.MapPost("/reset", Reset).AllowAnonymous();
+var g = app.MapGroup("/admin").RequireAuthorization("Admin");
+[HttpGet("{id}")]
+[Authorize(Roles = "Admin")]
+public class Plain {}
+CS
+printf "router.post('/login', handler)\napp.use(cors())\nconst x = data.get(1)\n" > src/server.js
+printf 'export default function Page() {}\n' > app/admin/page.tsx
+printf 'export default function h() {}\n' > pages/api/me.ts
+printf '@page "/account"\n' > src/App/Account.razor
+printf 'no page here\n' > src/App/Widget.razor
+git add -A; git commit -qm routes
+out=$("$REPO_ROOT/scripts/v2.00/lv-route-inventory.sh" develop)
+has() { if printf '%s' "$out" | grep -qF -- "$2"; then ok "$1"; else bad "$1" "no [$2] in: $out"; fi; }
+has "a minimal-API MapPost" "src/Web/Endpoints.cs:1	aspnet-map"
+has "…its AllowAnonymous" "src/Web/Endpoints.cs:1	auth-attr"
+has "a MapGroup with RequireAuthorization" "src/Web/Endpoints.cs:2	aspnet-map"
+has "an [HttpGet] attribute" "src/Web/Endpoints.cs:3	aspnet-attr"
+has "an [Authorize] attribute" "src/Web/Endpoints.cs:4	auth-attr"
+has "an Express-style router.post" "src/server.js:1	express"
+has "app.use middleware" "src/server.js:2	express"
+has "a file-based app route" "app/admin/page.tsx:0	file-route"
+has "a pages/api route" "pages/api/me.ts:0	file-route"
+has "a razor @page" "src/App/Account.razor:0	file-route"
+if printf '%s' "$out" | grep -q "data.get\|Widget.razor\|README"; then bad "nothing else is listed" "$out"; else ok "nothing else is listed"; fi
+assert_eq "an empty diff lists nothing" "" "$(git checkout -q develop && "$REPO_ROOT/scripts/v2.00/lv-route-inventory.sh" develop)"
+git checkout -q feature/x
+assert_eq "--tree reads the whole tree" "true" "$("$REPO_ROOT/scripts/v2.00/lv-route-inventory.sh" --tree | grep -q 'src/server.js:1	express' && echo true || echo false)"
+
+echo
 echo "================="
 echo "Passed: $PASS   Failed: $FAIL"
 [ "$FAIL" -eq 0 ]

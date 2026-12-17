@@ -881,6 +881,9 @@ orchestrator:
     verify: sonnet
     test: haiku
     consistency: sonnet
+    # lv-verify's security reviewer subagent (a client's LVI-073). Not a worker of its own:
+    # install.sh writes it into lv-verify's security Agent(model: …) line. opus is allowed.
+    securityReview: sonnet
     # accept: sonnet
     # release: haiku
     # deploy: haiku

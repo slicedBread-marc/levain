@@ -132,6 +132,9 @@ default_model() {
     consistency) echo "sonnet" ;;
     release)     echo "haiku" ;;
     deploy)      echo "haiku" ;;
+    # Not worker roles of their own: lv-verify's security reviewer subagent
+    # (a client's LVI-073), rendered into the skill by install.sh.
+    securityReview) echo "sonnet" ;;
   esac
 }
 model="${model_override:-$(wf_cfg "orchestrator.models.$role" "$(default_model "$role")")}"

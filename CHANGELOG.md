@@ -6,6 +6,21 @@ commits.
 
 ## Unreleased
 
+## 16.79.0 — 2026-12-17
+
+- lv-verify's security reviewer runs on a model able to judge authorization, limits and data flow,
+  and sees every entry point the plan changed (a client's LVI-073). New key
+  `orchestrator.models.securityReview` (default sonnet, opus allowed); install.sh renders it into
+  the reviewer's `Agent(model: …)` line, found by its `<!-- lv:model securityReview -->` marker.
+  The reviewer gets the full `git diff develop...HEAD`, the plan's Goal, Steps and `## Security`
+  section, the `lv-security-scan.sh` receipt, and the output of the new `lv-route-inventory.sh`
+  (a documented heuristic listing ASP.NET `Map*`/`[Http*]`/`[Route]`/`[Authorize]`/
+  `[AllowAnonymous]`, Express-style `app.|router.<verb>(` and file-based routes in a diff, or the
+  whole tree with `--tree`). For every new or changed entry point it must answer authentication,
+  authorization rule, attempt limit, input validation, redirect targets, Host-header use and whose
+  data it returns, and its checklist names attempt limits, enumeration, open redirect, CSRF,
+  Host-header trust, cross-account access, cookie flags and security headers.
+
 ## 16.78.0 — 2026-12-17
 
 - A credential is refused before it is committed, by harness and human commits alike (a client's
