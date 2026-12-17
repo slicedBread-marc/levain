@@ -27,6 +27,7 @@
 #  11. lv-gate-close.sh --express: one attended spec-approval answer approves
 #      the plan and accepts the lane's warnings; refused unattended, without
 #      an approve, and for a plan with no declared lane.
+#  14. --diff downgrades an express plan on what its code changed (LVI-070).
 #  12. A trusted declaration waives every warning while the project is
 #      pre-launch, records what it waived, and lapses once live_from passes;
 #      plain express on a governed project; a hand-added "(trusted)" field
@@ -514,12 +515,16 @@ big_plan "plans/$PT-photo" "> **Bug:** $BUG_ID — Photo tool"
 add_row "$PT" photo draft "security,ux"
 git add -A; git commit -qm plan
 out=$("$S/lv-lane.sh" check "$PT" 2>&1); rc=$?
-assert_eq "the motivating case holds express when trusted (exit 0)" 0 "$rc"
-assert_has "…saying what it waived" "trusted, pre-launch — waived:" "$out"
-assert_has "…tag:security among them" "tag:security" "$out"
-assert_has "plan.md lists the waived reasons" "**Waived (trusted, pre-launch):**" "$(cat "plans/$PT-photo/plan.md")"
-assert_has "…with their text" "10 steps, over the limit of 5" "$(cat "plans/$PT-photo/plan.md")"
-assert_eq "spec-approval is answered" 0 "$("$S/lv-lane.sh" answer "$PT" spec-approval --no-commit >/dev/null 2>&1; echo $?)"
+# A client's LVI-070: auth/route policy, secrets and the security tag are never
+# waived, so the motivating case (a security tag and a route policy) takes the
+# normal lane even trusted; size and build surface are still waived.
+assert_eq "trusted, the motivating case still downgrades on its security reasons (exit 1)" 1 "$rc"
+assert_has "…the security tag stays open" "tag \`security\`" "$out"
+assert_has "…so does the route policy" "auth or route policy" "$out"
+assert_has "plan.md lists what trust did waive" "**Waived (trusted, pre-launch):**" "$(cat "plans/$PT-photo/plan.md")"
+assert_has "…size among them" "10 steps, over the limit of 5" "$(cat "plans/$PT-photo/plan.md")"
+assert_not "…and not the security tag" "Waived (trusted, pre-launch):** tag:security" "$(cat "plans/$PT-photo/plan.md")"
+assert_eq "spec-approval is not answered by the lane" 1 "$("$S/lv-lane.sh" answer "$PT" spec-approval --no-commit >/dev/null 2>&1; echo $?)"
 eval "$("$S/lv-lane.sh" status "$PT")"
 assert_eq "status reports the trust" active "$LANE_TRUST"
 printf '  live_from: "2026-01-01"\n' >> levain.yml
@@ -529,8 +534,11 @@ assert_has "…saying so" "trust lapsed" "$out"
 assert_has "…in plan.md too" "**Trust lapsed:**" "$(cat "plans/$PT-photo/plan.md")"
 git checkout -q levain.yml
 
+# A size reason (waivable) rather than the security tag, which trust no longer
+# waives (LVI-070).
+printf 'lane:\n  express:\n    maxSteps: 1\n' >> levain.yml
 small_plan "plans/PLN-078-forged" "> **Lane:** express, trusted (declared by Someone, 2026-10-05)"
-add_row PLN-078 forged draft security
+add_row PLN-078 forged draft ux
 "$S/lv-lane.sh" declare PLN-078 --no-commit >/dev/null 2>&1
 git add -A; git commit -qm forged
 out=$("$S/lv-lane.sh" check PLN-078 2>&1); rc=$?
@@ -614,6 +622,52 @@ out=$("$S/lv-lane.sh" deferred-covered -- pl-test --not "$PL_BASE" 2>&1); rc=$?
 assert_eq "once live_from has passed, a non-lane row gates again (exit 1)" 1 "$rc"
 cp "$TEST_DIR/levain.keep" levain.yml
 if [ "$dc_had" = 1 ]; then cp "$TEST_DIR/dc.keep" plans/deferred-criteria.md; else rm -f plans/deferred-criteria.md; fi
+
+# ── 14. The diff (a client's LVI-070) ──────────────────────────────────────
+echo ""
+echo "14. --diff judges what the code changed, not what the plan said"
+new_client
+small_plan "plans/PLN-090-ui" ""
+add_row PLN-090 ui draft ux
+git add -A; git commit -qm plan
+"$S/lv-lane.sh" declare PLN-090 >/dev/null 2>&1
+"$S/lv-lane.sh" check PLN-090 >/dev/null 2>&1
+assert_eq "the plan text is express" 0 "$("$S/lv-lane.sh" check PLN-090 >/dev/null 2>&1; echo $?)"
+git checkout -q -b feature/PLN-090-ui
+printf '<button>Print sheet</button>\n' > src/print.html; git add -A; git commit -qm "implement(PLN-090-ui): label"
+git checkout -q develop
+out=$("$S/lv-lane.sh" --diff PLN-090 --stage verify 2>&1); rc=$?
+assert_eq "a diff the plan described keeps the lane (exit 0)" 0 "$rc"
+git checkout -q feature/PLN-090-ui
+printf '[Authorize(Roles = "Admin")]\npublic class PrintController {}\n' > src/PrintController.cs
+git add -A; git commit -qm "implement(PLN-090-ui): controller"
+git checkout -q develop
+out=$("$S/lv-lane.sh" --diff PLN-090 --stage verify 2>&1); rc=$?
+assert_eq "an authorization attribute in the diff downgrades (exit 1)" 1 "$rc"
+assert_has "…naming the reason" "auth or route policy" "$out"
+assert_has "## Lane says where" "downgraded at verify: auth or route policy" "$(cat plans/PLN-090-ui/plan.md)"
+assert_has "…a lane-downgrade event is logged" "lane-downgrade	PLN-090	downgraded at verify:" "$(cat .claude/orchestrator/events.log)"
+assert_eq "every later check reads the downgrade" 1 "$("$S/lv-lane.sh" check PLN-090 >/dev/null 2>&1; echo $?)"
+eval "$("$S/lv-lane.sh" status PLN-090)"
+assert_eq "…status says normal" normal "$LANE"
+assert_eq "the registry state is untouched — never back to spec" draft "$(awk -F'|' '$2 ~ /PLN-090/ { gsub(/ /, "", $4); print $4 }' plans/REGISTRY.md)"
+assert_eq "a second --diff on a normal plan is a no-op (exit 0)" 0 "$("$S/lv-lane.sh" --diff PLN-090 >/dev/null 2>&1; echo $?)"
+
+printf 'projectProfile:\n  tier: pre-launch\n' >> levain.yml
+small_plan "plans/PLN-091-tool" ""
+add_row PLN-091 tool draft ux
+git add -A; git commit -qm "plan 91"
+"$S/lv-lane.sh" declare PLN-091 --trust >/dev/null 2>&1
+git checkout -q -b feature/PLN-091-tool
+printf 'FROM alpine\n' > Dockerfile; git add -A; git commit -qm "implement(PLN-091-tool): image"
+git checkout -q develop
+assert_eq "trusted pre-launch: a build file in the diff is waived (exit 0)" 0 \
+  "$("$S/lv-lane.sh" --diff PLN-091 >/dev/null 2>&1; echo $?)"
+git checkout -q feature/PLN-091-tool
+printf 'ApiKey = Environment("STRIPE_SECRET")\n' > src/pay.txt; git add -A; git commit -qm "implement(PLN-091-tool): pay"
+git checkout -q develop
+assert_eq "…but a secret in the diff is never waived (exit 1)" 1 \
+  "$("$S/lv-lane.sh" --diff PLN-091 --stage verify >/dev/null 2>&1; echo $?)"
 
 echo ""
 echo "$PASS passed, $FAIL failed"

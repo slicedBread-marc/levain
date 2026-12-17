@@ -6,6 +6,19 @@ commits.
 
 ## Unreleased
 
+## 16.76.0 — 2026-12-17
+
+- A change touching auth, secrets or a security-tagged plan always takes the full path (a client's
+  LVI-070). Under a trusted express declaration on a pre-launch project, the auth or route-policy,
+  secrets and gating-tag reasons (`security` and `specApproval.gateTags`) are no longer waived: they
+  stay open and the plan takes the normal lane. Size, build surface, migrations and a new
+  dependency stay waivable. New `lv-lane.sh --diff PLN-NNN [--stage <name>]` runs the same checks
+  over what the code changed (`develop...feature/<plan>`, or the plan's commits on `release` once
+  the branch is gone) and the diff's added lines; a hit downgrades an express plan to normal,
+  writes `downgraded at <stage>: <reason>` in `## Lane`, logs `lane-downgrade`, and every later
+  verdict reads it. lv-verify runs it first, lv-release before its push, and `push-covered` on
+  each plan it would cover. The plan continues where it is; no human gate is added.
+
 ## 16.75.0 — 2026-12-17
 
 - A security finding can no longer leave the pipeline unread (a client's LVI-068, LVI-069).

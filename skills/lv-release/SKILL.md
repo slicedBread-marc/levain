@@ -282,6 +282,11 @@ release-branches/release → release's own permanent worktree — staging enviro
    modified tracked files. **Exit 1 means the local ref is still ahead**: say so in the failure
    report and tell the user the deploy signal is untrustworthy until it is reconciled — never
    report "release was not advanced" over a refusal.
+7b. **Re-judge each express plan on its code** (a client's LVI-070). For every plan in this batch whose `## Lane` reads express, before anything is pushed:
+   ```bash
+   scripts/lv-exec.sh lv-lane.sh --diff PLN-NNN --stage release
+   ```
+   Exit **1** means the diff touched something the plan text did not declare (auth or route policy, secrets, a build file…) and the plan has been downgraded to the normal lane, recorded in its `## Lane` and as a `lane-downgrade` event. It is not a failure of this release and the plan is not sent back to spec: carry on and say so in the report. What changes is downstream — `push-covered` no longer counts that plan, so the production push asks for a human (or a standing grant) like any normal plan's.
 8. **Push release branch** — only reached once tests pass:
    ```bash
    git push origin release

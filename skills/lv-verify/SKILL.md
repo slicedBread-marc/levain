@@ -72,6 +72,7 @@ You receive a plan ID (e.g. `PLN-003`) as context. From this:
 > usage error that reads like a rejected plan name (WFI-107).
 3. **Read the plan** — `$PLAN_DIR/plan.md` on develop, and its live directives: `scripts/lv-exec.sh lv-direct.sh list PLN-NNN`. A `constraint` directive is part of the spec you verify against; code that contradicts one is an `ESCALATED` finding quoting the directive (`D-n`), because the plan and an overseer's instruction disagree and that is a planner's call, not a builder's.
 4. **Read the code** — in the feature worktree at `feature-branches/$PLAN_NAME/`
+5. **Re-judge the lane on the code, first** (a client's LVI-070): `scripts/lv-exec.sh lv-lane.sh --diff PLN-NNN --stage verify`. On a plan with no express lane it does nothing (exit 0). On an express plan whose diff touches auth or route policy, secrets, or another disqualifier the plan text never declared, it downgrades the plan to the normal lane (exit 1) and records why in `## Lane`. That is not a finding and changes nothing about how you verify or route; the plan simply stops being express from here on.
 
 ## What you check
 

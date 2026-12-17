@@ -10,6 +10,8 @@
 #   lv-lane.sh push-covered [--spend] [--quiet]
 #   lv-lane.sh deferred-covered [--quiet] -- <git log revision args...>
 #   lv-lane.sh budget                                     the limits, for /lv-spec
+#   lv-lane.sh --diff   <PLN-NNN> [--stage <name>] [--no-commit]
+#                       judge what the code changed, not what the plan said
 #
 # WHAT IT IS
 #
@@ -76,6 +78,25 @@
 # lv-profile.sh reports that drift. An uncorroborated declaration is never
 # trusted, and nothing above under NEVER BYPASSED changes.
 #
+# NEVER WAIVED, even trusted and pre-launch (a client's LVI-070): the auth or
+# route-policy, secrets and tag reasons (`security` and specApproval.gateTags),
+# and a downgrade found in the diff. They stay open, so such a plan takes the
+# normal lane — no human gate is added (pre-launch policy, 15.17.0), but the
+# automated path is never skipped. Size, build surface, migrations and a new
+# dependency stay waivable.
+#
+# THE DIFF (`--diff PLN-NNN`, LVI-070). The check above reads plan text, so a
+# plan described as a UI tweak that edits an authorization attribute stayed
+# express. `--diff` runs the same match_globs and match_text over the files
+# the code changed (`git diff --name-only develop...feature/<plan>`) and the
+# diff's added lines; with no feature branch left (release), over the commits
+# naming the plan in origin/main..release. lv-verify runs it first, lv-release
+# before the push, and `push-covered` runs it on each plan it would cover. A
+# hit that is not accepted or waivable downgrades an express plan to normal:
+# `downgraded at <stage>: <reason>` in `## Lane`, a `lane-downgrade` event, and
+# every later verdict reads that event. The plan continues on the normal path
+# from where it is; it is never sent back to spec.
+#
 # WHY THE DECLARATION IS CORROBORATED
 #
 # The header field is text in a tracked file, and a worker can write text. So a
@@ -110,6 +131,8 @@
 #   push-covered     0 covered · 1 not covered (reason on stderr)
 #   declare          0 done · 1 refused or error
 #   status           0 always, unless the plan cannot be resolved (2)
+#   --diff           0 not downgraded (or no express lane) · 1 downgraded now
+#                    · 2 usage or error
 
 set -euo pipefail
 
@@ -134,6 +157,7 @@ accept=false
 spend=false
 quiet=false
 trust=false
+stage=""
 range_args=()
 
 while [ $# -gt 0 ]; do
@@ -144,6 +168,7 @@ while [ $# -gt 0 ]; do
     --accept-warnings) accept=true; shift ;;
     --trust)           trust=true; shift ;;
     --spend)           spend=true; shift ;;
+    --stage)           stage="${2:?--stage requires a name}"; shift 2 ;;
     --quiet)           quiet=true; shift ;;
     --)                shift; range_args=("$@"); break ;;
     -h|--help)         wf_usage; exit 0 ;;
@@ -479,6 +504,99 @@ evaluate_plan() {
   rm -rf "$tmp"
 }
 
+# never_waived <key> — reasons a trusted pre-launch declaration cannot waive
+# (LVI-070): auth or route policy, secrets, a gating tag, a diff downgrade.
+never_waived() {
+  case "$1" in auth:*|secrets:*|tag:*|downgrade:*) return 0 ;; esac
+  return 1
+}
+
+# add_downgrades <PLN> — every recorded `lane-downgrade` is a standing reason.
+add_downgrades() {
+  [ -f "$EVENTS" ] || return 0
+  local n=0 msg
+  while IFS= read -r msg; do
+    [ -n "$msg" ] || continue
+    n=$((n + 1))
+    add_reason "downgrade:$n" "$msg"
+  done < <(awk -F'\t' -v a="$1" '$2 == "lane-downgrade" && $3 == a { print $4 }' "$EVENTS")
+}
+
+# diff_material <PLN> <files-out> <text-out> — what the plan's code changed.
+diff_material() {
+  local plan_id="$1" files="$2" text="$3" dir br origin_main tip c subj
+  : > "$files"; : > "$text"
+  dir=$(basename "$(dirname "$PLAN_MD")")
+  br="feature/$dir"
+  if git rev-parse --verify -q "refs/heads/$br" >/dev/null 2>&1; then
+    git diff --name-only "develop...$br" -- . ':(exclude)plans' ':(exclude)bugs' 2>/dev/null > "$files" || true
+    git diff --no-color -U0 "develop...$br" -- . ':(exclude)plans' ':(exclude)bugs' 2>/dev/null \
+      | grep -E '^\+' | grep -vE '^\+\+\+ ' | cut -c2- > "$text" || true
+    DIFF_SOURCE="develop...$br"
+    return 0
+  fi
+  origin_main=$(git rev-parse --verify -q refs/remotes/origin/main 2>/dev/null || git rev-parse --verify -q refs/heads/main 2>/dev/null || true)
+  tip=$(git rev-parse --verify -q refs/heads/release 2>/dev/null || git rev-parse --verify -q refs/heads/main 2>/dev/null || true)
+  [ -n "$tip" ] || return 1
+  DIFF_SOURCE="commits naming $plan_id in ${origin_main:+${origin_main:0:9}..}${tip:0:9}"
+  while IFS= read -r c; do
+    [ -n "$c" ] || continue
+    subj=$(git log -1 --format=%s "$c")
+    printf '%s' "$subj" | grep -qE "\($plan_id(-|\))" || continue
+    git diff-tree --no-commit-id --name-only -r "$c" -- . ':(exclude)plans' ':(exclude)bugs' >> "$files" 2>/dev/null || true
+    git show --no-color -U0 --format= "$c" -- . ':(exclude)plans' ':(exclude)bugs' 2>/dev/null \
+      | grep -E '^\+' | grep -vE '^\+\+\+ ' | cut -c2- >> "$text" || true
+  done < <(git rev-list --no-merges ${origin_main:+"$origin_main.."}"$tip" 2>/dev/null)
+  sort -u "$files" -o "$files"
+}
+
+# diff_check <PLN> <stage> — downgrade an express plan on what its code changed.
+# Returns 0 when nothing was downgraded, 1 when it was.
+diff_check() {
+  local plan_id="$1" st="$2" tmp r k acc hits=() reason
+  verdict "$plan_id" "$PLAN_MD"
+  [ "$LANE" = express ] || return 0
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/lv-lane.XXXXXX")
+  DIFF_SOURCE=""
+  diff_material "$plan_id" "$tmp/files" "$tmp/text" || { rm -rf "$tmp"; return 0; }
+  local saved=(${REASONS[@]+"${REASONS[@]}"})
+  REASONS=()
+  match_globs build     "build/deploy surface"         "$BUILD_GLOBS $(cfg_globs lane.express.buildPaths)" "$tmp/files"
+  match_text  build     "build/deploy surface"         "$TXT_BUILD" "$tmp/text" nocode
+  match_globs auth      "auth or route policy"         "$AUTH_GLOBS" "$tmp/files"
+  match_text  auth      "auth or route policy"         "$TXT_AUTH" "$tmp/text"
+  match_globs secrets   "secrets"                      "$SECRET_GLOBS" "$tmp/files"
+  match_text  secrets   "secrets"                      "$TXT_SECRET" "$tmp/text"
+  match_globs migration "schema/data migration or persistent data" "$MIGRATION_GLOBS" "$tmp/files"
+  match_text  migration "schema/data migration or persistent data" "$TXT_MIGRATION" "$tmp/text"
+  match_globs dependency "dependency manifest (a new third-party dependency)" "$DEP_GLOBS" "$tmp/files"
+  match_text  dependency "new third-party dependency"  "$TXT_DEP" "$tmp/text"
+  match_globs contract  "contract shared with another repo" "$(cfg_globs lane.express.contractPaths)" "$tmp/files"
+  rm -rf "$tmp"
+  acc=$(accepted_keys "$plan_id")
+  for r in ${REASONS[@]+"${REASONS[@]}"}; do
+    k="${r%%$'\t'*}"
+    # Already judged on the plan text and let through (accepted or waived).
+    if [ -n "$acc" ] && printf '%s\n' "$acc" | grep -qxF -- "$k"; then continue; fi
+    case " $LANE_WAIVED " in *" $k "*) continue ;; esac
+    # Waivable under a trusted pre-launch declaration, as on the plan text.
+    if [ "$LANE_TRUST" = active ] && ! never_waived "$k"; then continue; fi
+    hits+=("${r#*$'\t'}")
+  done
+  REASONS=(${saved[@]+"${saved[@]}"})
+  [ "${#hits[@]}" -gt 0 ] || { say "$plan_id: the diff ($DIFF_SOURCE) holds nothing the express lane rules out"; return 0; }
+  for reason in "${hits[@]}"; do
+    wf_event lane-downgrade "$plan_id" "downgraded at $st: $reason"
+  done
+  verdict "$plan_id" "$PLAN_MD"
+  write_lane_section "$PLAN_MD"
+  commit_paths "lane($plan_id): express lane downgraded at $st — the diff changes what the plan text did not say" "$PLAN_MD" || true
+  echo "$plan_id: express lane downgraded at $st ($DIFF_SOURCE):"
+  for reason in "${hits[@]}"; do echo "  ✗ $reason"; done
+  echo "  → the normal lane from here on; the plan continues where it is."
+  return 1
+}
+
 # accepted_keys <PLN> → the keys the latest corroborated lane-accept covers.
 accepted_keys() {
   local ev
@@ -497,6 +615,7 @@ verdict() {
   resolve_declaration "$plan_md" "$plan_id"
   [ -n "$DECL_ID" ] || return 0
   evaluate_plan "$plan_id" "$plan_md"
+  add_downgrades "$plan_id"
   if ! $DECL_OK; then
     LANE=normal; LANE_OPEN=("declaration"$'\t'"declaration: $DECL_NOTE"); return 0
   fi
@@ -510,8 +629,12 @@ verdict() {
   if $DECL_TRUSTED; then
     if wf_prelaunch; then
       LANE_TRUST=active
-      for r in ${LANE_OPEN[@]+"${LANE_OPEN[@]}"}; do LANE_WAIVED="${LANE_WAIVED:+$LANE_WAIVED }${r%%$'\t'*}"; done
-      LANE_OPEN=()
+      local kept=()
+      for r in ${LANE_OPEN[@]+"${LANE_OPEN[@]}"}; do
+        if never_waived "${r%%$'\t'*}"; then kept+=("$r"); continue; fi
+        LANE_WAIVED="${LANE_WAIVED:+$LANE_WAIVED }${r%%$'\t'*}"
+      done
+      LANE_OPEN=(${kept[@]+"${kept[@]}"})
     else
       LANE_TRUST=lapsed
     fi
@@ -599,6 +722,13 @@ print_verdict() {
 # ── Commands ───────────────────────────────────────────────────────────────
 
 case "$cmd" in
+
+--diff|diff)
+  [ -n "$id" ] || { echo "Usage: $0 --diff <$LV_PLN-NNN> [--stage <name>]" >&2; exit 2; }
+  resolve_plan
+  if diff_check "$PLAN_ID" "${stage:-verify}"; then exit 0; fi
+  exit 1
+  ;;
 
 declare)
   [ -n "$id" ] || { echo "Usage: $0 declare <$LV_BUG|$LV_BRF|$LV_PLN-NNN> [--trust] [--by <who>] [--clear]" >&2; exit 1; }
@@ -1050,6 +1180,7 @@ push-covered)
     id="$p"; resolve_plan
     [ "$(wf_registry_field "$PLAN_ID" state)" = complete ] \
       || { say "express: $PLAN_ID is not complete — not covered"; exit 1; }
+    diff_check "$PLAN_ID" push >/dev/null || true
     verdict "$PLAN_ID" "$PLAN_MD"
     [ "$LANE" = express ] || { say "express: $PLAN_ID is not in the express lane ($LANE) — not covered"; exit 1; }
     if [ -f "$spent_dir/$PLAN_ID.pushed" ] && [ "$(cat "$spent_dir/$PLAN_ID.pushed")" != "$main" ]; then
