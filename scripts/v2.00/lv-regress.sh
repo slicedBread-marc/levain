@@ -15,6 +15,11 @@
 #   --gate       may a deploy go ahead? Exit 1, saying why, while a red run
 #                blocks it
 #
+# With `regression.headlessReplay: true` each run then replays the saved
+# headless checks of every complete plan on the same tip, report only (a
+# client's LVI-066): --status adds REGRESS_HEADLESS_FAIL ("headless regression
+# PLN-NNN #N; …") and REGRESS_HEADLESS_STALE, and --gate ignores both.
+#
 # WHY THIS EXISTS (the coordinator's LVI-074, phase 3)
 #
 # Under testMode: relaxed no plan runs the full suite: a pilot client ran it
@@ -295,6 +300,51 @@ prepare_tree() {
   "$SELF_DIR/lv-worktree-harness.sh" "$WT" || true
 }
 
+# headless_replay — the saved headless checks of every complete plan whose
+# verdict was PASS, replayed on the release tip (a client's LVI-066). Opt-in,
+# `regression.headlessReplay: true`, for a project whose suite has no browser
+# tests (test_only_e2e: "") and whose one-off headless checks would otherwise
+# protect nothing once their plan shipped. Report only: a replay FAIL is
+# listed in --status and /lv-tray as `headless regression PLN-NNN #N` and never
+# blocks --gate; an ERROR is reported as stale (the check no longer runs),
+# not as a regression. Retire a check by deleting its c<N>.json. The app comes
+# up the way lv-test brings it up, as the pseudo-plan REG-0-regress.
+headless_replay() {
+  [ "$(wf_cfg regression.headlessReplay false)" = "true" ] || return 0
+  local up port id slug f n line v tmp="$ST/headless.tmp.$$"
+  printf 'TIP\t%s\n' "$tip" > "$tmp"
+  if ! up=$(cd "$WT" && "$SELF_DIR/lv-docker-up.sh" REG-0-regress 2>>"$ORCH/logs/regress.log"); then
+    printf 'NOAPP\t\t\tthe app did not come up on the release tip\n' >> "$tmp"
+    mv -f "$tmp" "$ST/headless"
+    wf_event regression "${tip:0:9}" "headless replay: the app did not come up"
+    return 0
+  fi
+  port=$(printf '%s\n' "$up" | sed -n 's/^\(export \)\{0,1\}FEATURE_PORT=//p' | tail -1 | tr -d "'\"")
+  while IFS=$'\t' read -r id slug; do
+    for f in "$ROOT/plans/$id-$slug/headless"/c*.json; do
+      [ -f "$f" ] || continue
+      grep -q '^  "verdict": "PASS"' "$f" || continue
+      n=$(basename "$f" .json); n="${n#c}"
+      line=$(cd "$WT" && FEATURE_PORT="$port" "$SELF_DIR/lv-headless-replay.sh" "$id" "$n" --no-save 2>/dev/null \
+        | sed -n 's/^REPLAY c[0-9]* //p' | tail -1)
+      case "$line" in PASS*|OK*) v=PASS ;; FAIL*) v=FAIL ;; *) v=STALE ;; esac
+      printf '%s\t%s\t%s\t%s\n' "$v" "$id" "$n" "$line" >> "$tmp"
+    done
+  done < <(awk -F'|' 'function t(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+                      t($4) == "complete" { print t($2) "\t" t($3) }' "$ROOT/plans/REGISTRY.md" 2>/dev/null)
+  (cd "$WT" && "$SELF_DIR/lv-docker-down.sh" REG-0-regress) >/dev/null 2>&1 || true
+  mv -f "$tmp" "$ST/headless"
+  wf_event regression "${tip:0:9}" "headless replay: $(grep -c '^PASS' "$ST/headless") pass, $(grep -c '^FAIL' "$ST/headless") fail, $(grep -c '^STALE' "$ST/headless") stale"
+}
+
+# headless_report — the last replay's FAILs and stale checks, for --status.
+headless_report() {
+  [ -f "$ST/headless" ] || return 0
+  printf 'REGRESS_HEADLESS_TIP=%s\n' "$(awk -F'\t' '$1 == "TIP" { print $2 }' "$ST/headless")"
+  printf 'REGRESS_HEADLESS_FAIL=%s\n' "$(awk -F'\t' '$1 == "FAIL" { printf "%sheadless regression %s #%s", sep, $2, $3; sep = "; " }' "$ST/headless")"
+  printf 'REGRESS_HEADLESS_STALE=%s\n' "$(awk -F'\t' '$1 == "STALE" { printf "%s%s #%s", sep, $2, $3; sep = "; " } $1 == "NOAPP" { printf "%sno app: %s", sep, $4; sep = "; " }' "$ST/headless")"
+}
+
 case "$mode" in
   due)
     due_reason
@@ -336,6 +386,7 @@ case "$mode" in
       "${L_TIP:-none}" "${L_RESULT:-none}" "${L_LOG:-none}"
     why=$(blocked) || why="no"
     printf 'REGRESS_BLOCKS_DEPLOY=%s\n' "$why"
+    headless_report
     [ -n "$tip" ] || exit 2
     # Last first: an on-demand re-run that went red outranks an older green.
     [ "$tip:red" = "$L_TIP:$L_RESULT" ] && exit 1
@@ -413,6 +464,7 @@ case "$rc:$result" in
   *) verdict=error ;;
 esac
 put last "$tip" "$verdict" "$(now)" "${log:-$ORCH/logs/regress.log}"
+headless_replay
 wf_event regression "${tip:0:9}" "$verdict — ${result:-no result}; log ${log:-none}"
 if [ "$verdict" = red ] && [ "$(wf_test_mode)" = "relaxed" ]; then
   # The block first: filing can fail, and the deploy must still wait.

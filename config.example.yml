@@ -563,6 +563,15 @@ tunnel_command: "cloudflared tunnel --url http://localhost:$FEATURE_PORT"
 #     at: "02:00"
 #     maxAge: 24h
 #     onRed: block-deploy
+#     headlessReplay: false   # true: after each run, bring the app up on the
+#                             # release tip and replay every complete plan's
+#                             # saved headless PASS checks (plans/*/headless/
+#                             # c<N>.json). Report only, never blocks a deploy:
+#                             # a FAIL is "headless regression PLN-NNN #N" in
+#                             # lv-regress.sh --status and /lv-tray, an ERROR is
+#                             # stale. For projects with no E2E tests
+#                             # (test_only_e2e: ""). Retire a check by deleting
+#                             # it (a client's LVI-066)
 # Going live (`live_from` reached, or `tier: governed`) makes the project strict
 # again by itself. Get a green regression first: `lv-end-state.sh --ready`.
 #

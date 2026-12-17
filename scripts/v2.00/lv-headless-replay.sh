@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lv-headless-replay.sh <PLN-ID> [N...]
+# lv-headless-replay.sh <PLN-ID> [N...] [--no-save]
 #
 # Replays a plan's saved headless checks (plans/PLN-NNN-<slug>/headless/
 # c<N>.json, written by lv-headless-run.sh) against the app on $FEATURE_PORT,
@@ -16,6 +16,9 @@
 # pointed at $FEATURE_PORT before the run. The account is the saved one.
 # A screenshot replays as CAPTURED: Read it and record the verdict with
 # `lv-headless-run.sh <PLN-ID> <N> --judge PASS|FAIL`.
+#
+# --no-save replays without touching the files (lv-regress.sh's release-tip
+# replay, LVI-066): same runs, same lines, nothing written.
 #
 # Output: each check's own output, then one line per criterion:
 #   REPLAY c<N> <verdict line>
@@ -40,7 +43,10 @@ slug=$(wf_registry_field "$plan_id" slug "$ROOT/plans/REGISTRY.md")
 [ -n "$slug" ] || { echo "lv-headless-replay: $plan_id is not in the registry" >&2; exit 64; }
 DIR="$ROOT/plans/$plan_id-$slug/headless"
 
-wanted=("$@")
+no_save=0; wanted=()
+for a in "$@"; do
+  case "$a" in --no-save) no_save=1 ;; *) wanted+=("$a") ;; esac
+done
 if [ ${#wanted[@]} -eq 0 ]; then
   while IFS= read -r f; do wanted+=("$f"); done < <(ls "$DIR" 2>/dev/null | sed -n 's/^c\([0-9][0-9]*\)\.json$/\1/p' | sort -n)
 fi
@@ -49,7 +55,7 @@ fi
 field() { sed -n "s/^  \"$2\": \"\(.*\)\",\{0,1\}\$/\1/p" "$1" 2>/dev/null | head -1; }
 
 any_fail=false; any_error=false; replayed=0
-for n in "${wanted[@]}"; do
+for n in ${wanted[@]+"${wanted[@]}"}; do
   f="$DIR/c$n.json"
   if [ ! -f "$f" ]; then
     echo "REPLAY c$n ERROR no saved check (plans/$plan_id-$slug/headless/c$n.json)"
@@ -69,14 +75,19 @@ for n in "${wanted[@]}"; do
   if [ "$runner" = mjs ]; then
     [ -f "$DIR/c$n.mjs" ] || { echo "REPLAY c$n ERROR c$n.mjs is missing beside c$n.json"; any_error=true; continue; }
     args[0]="$DIR/c$n.mjs"
-    out=$("$SELF_DIR/lv-headless-run.sh" "$plan_id" "$n" --account "$account" --verb-gap "${gap:-recorded before verb-gap was required}" mjs "${args[@]}" 2>/dev/null)
+    out=$(LV_HEADLESS_NO_SAVE=$no_save "$SELF_DIR/lv-headless-run.sh" "$plan_id" "$n" --account "$account" --verb-gap "${gap:-recorded before verb-gap was required}" mjs "${args[@]}" 2>/dev/null)
   else
-    out=$("$SELF_DIR/lv-headless-run.sh" "$plan_id" "$n" --account "$account" "$runner" ${args[@]+"${args[@]}"} 2>/dev/null)
+    out=$(LV_HEADLESS_NO_SAVE=$no_save "$SELF_DIR/lv-headless-run.sh" "$plan_id" "$n" --account "$account" "$runner" ${args[@]+"${args[@]}"} 2>/dev/null)
   fi
   rc=$?
   [ -n "$out" ] && printf '%s\n' "$out"
   replayed=$((replayed + 1))
-  echo "REPLAY c$n $(field "$f" output)"
+  if [ "$no_save" = 1 ]; then
+    line=$(printf '%s\n' "$out" | grep -E '^(PASS|FAIL|ERROR|OK)( |$)' | tail -1)
+    echo "REPLAY c$n ${line:-ERROR (exit $rc, no verdict line)}"
+  else
+    echo "REPLAY c$n $(field "$f" output)"
+  fi
   case "$rc" in 0) ;; 1) any_fail=true ;; *) any_error=true ;; esac
 done
 

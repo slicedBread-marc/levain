@@ -283,6 +283,42 @@ done
 "$REG" --no-reuse >/dev/null; settle
 assert_eq "on demand works under strict" "$((before + 1)):green" "$(runs):$(field LAST_RESULT)"
 
+section "Saved headless checks replay on the release tip (a client's LVI-066)"
+cfg pre-launch relaxed "regression:
+  headlessReplay: true"
+cat > "$SD/lv-docker-up.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "export FEATURE_PORT=7777"
+STUB
+printf '#!/usr/bin/env bash\nexit 0\n' > "$SD/lv-docker-down.sh"
+cat > "$SD/lv-headless-eval.sh" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in *:7777/*) ;; *) echo "ERROR wrong port: $1"; exit 2 ;; esac
+case "$2" in true) echo "PASS true"; exit 0 ;; false) echo "FAIL false"; exit 1 ;; *) echo "ERROR selector gone"; exit 2 ;; esac
+STUB
+chmod +x "$SD/lv-docker-up.sh" "$SD/lv-docker-down.sh" "$SD/lv-headless-eval.sh"
+mkdir -p plans/PLN-009-shipped/headless plans/PLN-010-open/headless
+awk '/^<!-- Counter/ { print "| PLN-009 | shipped | complete | — | — | 2026-12-17 | 16.74.0 | — | — |"; print "| PLN-010 | open | testing | — | — | 2026-12-17 | 16.74.0 | — | — |" } { print }' plans/REGISTRY.md > plans/REGISTRY.md.new && mv plans/REGISTRY.md.new plans/REGISTRY.md
+saved() {  # saved <plan-dir> <N> <expr> <verdict>
+  printf '{\n  "criterion": %s,\n  "runner": "eval",\n  "args": ["http://localhost:5001/x", "%s", "[]"],\n  "account": "",\n  "build": "abc",\n  "verdict": "%s",\n  "output": "x"\n}\n' "$2" "$3" "$4" > "plans/$1/headless/c$2.json"
+}
+saved PLN-009-shipped 1 true PASS
+saved PLN-009-shipped 2 false PASS
+saved PLN-009-shipped 3 gone PASS
+saved PLN-009-shipped 4 false FAIL
+saved PLN-010-open 1 false PASS
+cp plans/PLN-009-shipped/headless/c2.json "$TEST_DIR/c2.before"
+git add -A; git commit -qm "headless checks"; ship nine
+"$REG" --no-reuse >/dev/null; settle
+st=$("$REG" --status)
+has "a PASS check that now fails is a headless regression" "$st" "^REGRESS_HEADLESS_FAIL=headless regression PLN-009 #2$"
+has "an ERROR on replay is stale, not a regression" "$st" "^REGRESS_HEADLESS_STALE=PLN-009 #3$"
+has "only complete plans, only saved PASSes" "$st" "^REGRESS_HEADLESS_FAIL=[^;]*$"
+"$REG" --gate >/dev/null; assert_eq "report only: it never blocks the gate" 0 "$?"
+assert_eq "and the saved checks are not rewritten" "" "$(diff "$TEST_DIR/c2.before" plans/PLN-009-shipped/headless/c2.json)"
+has "on the record" "$(cat .claude/orchestrator/events.log)" "headless replay: 1 pass, 1 fail, 1 stale"
+cfg pre-launch relaxed
+
 echo ""
 echo "regress: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

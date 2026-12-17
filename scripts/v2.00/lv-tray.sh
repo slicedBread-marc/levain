@@ -1020,6 +1020,12 @@ render() {
     # Why plans went to a person, last 30 days (a client's LVI-058).
     local handoffs
     handoffs=$("$SELF_DIR/lv-handoff-report.sh" 2>/dev/null || true)
+    # Saved headless checks that failed on the release tip (a client's
+    # LVI-066). Report only: they never block a deploy.
+    if [ -f "$ORCH/regression/headless" ]; then
+      awk -F'\t' '$1 == "FAIL" { print "headless regression " $2 " #" $3 }' "$ORCH/regression/headless" \
+        | while IFS= read -r hline; do printf '  %s%s%s\n' "$YEL" "$hline" "$R"; done
+    fi
     # And ERROR rows that cited no evidence (a client's LVI-087).
     local hline
     while IFS= read -r hline; do

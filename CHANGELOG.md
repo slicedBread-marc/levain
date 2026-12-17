@@ -6,6 +6,17 @@ commits.
 
 ## Unreleased
 
+## 16.74.0 — 2026-12-17
+
+- Opt-in `regression.headlessReplay: true` makes each `lv-regress.sh` run bring the app up on the
+  release tip and replay the saved headless PASS checks of every complete plan, so one-off checks
+  keep protecting the build in projects with no E2E tests. Report only: a FAIL shows as
+  `headless regression PLN-NNN #N` in `lv-regress.sh --status` (`REGRESS_HEADLESS_FAIL`) and in
+  `/lv-tray`, an ERROR is reported as stale (`REGRESS_HEADLESS_STALE`), and `--gate` ignores both.
+  Replays never rewrite the saved files (`lv-headless-replay.sh --no-save`). A check is retired by
+  deleting it, which `lv-implement` now does when a step changes the behaviour it asserts
+  (a client's LVI-066).
+
 ## 16.73.0 — 2026-12-17
 
 - Every Chrome-Assisted criterion names its start state after the route:

@@ -47,6 +47,9 @@
 #
 # Commit it with test-progress.md: `--add plans/PLN-NNN-<slug>/headless`.
 #
+# LV_HEADLESS_NO_SAVE=1 runs exactly the same way and writes nothing: the
+# release-tip replay in lv-regress.sh reads saved checks, never rewrites them.
+#
 # Exit: the runner's own (0 PASS, 1 FAIL, 2 ERROR). 64 when this script's own
 # arguments are wrong — nothing ran and nothing was saved.
 
@@ -127,12 +130,14 @@ mkdir -p "$DIR"
 saved_args=("$@")
 if [ "$runner" = mjs ]; then
   # The saved copy is the one that runs, so a replay runs what was recorded.
-  [ "$(cd "$(dirname "$src")" && pwd)/$(basename "$src")" = "$DIR/c$n.mjs" ] || cp -f "$src" "$DIR/c$n.mjs"
+  [ "${LV_HEADLESS_NO_SAVE:-}" = "1" ] || [ "$(cd "$(dirname "$src")" && pwd)/$(basename "$src")" = "$DIR/c$n.mjs" ] \
+    || cp -f "$src" "$DIR/c$n.mjs"
   saved_args=("headless/c$n.mjs" "${@:2}")
   # shellcheck source=lv-headless-common.sh
   source "$SELF_DIR/lv-headless-common.sh"
+  mjs_src="$DIR/c$n.mjs"; [ "${LV_HEADLESS_NO_SAVE:-}" = "1" ] && mjs_src="$src"
   out=$( { wf_headless_ensure_ready || exit 2
-           run="$CACHE_DIR/run-c$n-$$.mjs"; cp -f "$DIR/c$n.mjs" "$run"
+           run="$CACHE_DIR/run-c$n-$$.mjs"; cp -f "$mjs_src" "$run"
            wf_run_in_tmp headless-mjs node "$run" "${@:2}"; rc=$?; rm -f "$run"; exit $rc; } )
   rc=$?
 else
@@ -149,6 +154,9 @@ case "$rc" in
   *) verdict=ERROR ;;
 esac
 [ -n "$line" ] || line="$verdict (exit $rc, no output)"
+
+# A regression replay reads the saved checks and writes none (LVI-066).
+[ "${LV_HEADLESS_NO_SAVE:-}" = "1" ] && exit "$rc"
 
 levain=$(tr -d '[:space:]' < "$ROOT/.claude/workflow-version" 2>/dev/null || true)
 {
