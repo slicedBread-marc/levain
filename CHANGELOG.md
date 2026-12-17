@@ -6,6 +6,12 @@ commits.
 
 ## Unreleased
 
+## 16.102.6 — 2026-12-17
+
+- A `.gitattributes` checks every text file out with LF line endings, so a Windows clone under
+  `core.autocrlf=true` no longer hands bash a CR: `lv-exec.sh` read the generation from a CRLF
+  `scripts/version-map.txt` as `v2.00\r` and found no directory for it.
+
 ## 16.102.5 — 2026-12-17
 
 - The public release job finishes on a later push what a failed run started: a minor's Release is
