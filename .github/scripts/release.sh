@@ -6,10 +6,11 @@
 # GITHUB_TOKEN (contents: write). Never run in the private library: the
 # workflow's repository guard keeps it to the public copy.
 #
-#   VERSION is X.Y.Z. If the tag vX.Y.Z exists, nothing happens. Otherwise the
-#   pushed commit is tagged vX.Y.Z. When X.Y differs from the newest existing
+#   VERSION is X.Y.Z. The pushed commit is tagged vX.Y.Z unless that tag
+#   exists already, so a rerun finishes what a failed run started. When X.Y differs from the newest existing
 #   v* tag's (or there is none, the first run), a GitHub Release vX.Y.0 is
-#   created on the commit that first carried X.Y.0 (HEAD when none did), its
+#   created on the commit that first carried X.Y.0 (HEAD when none did, or
+#   when that commit's .github/workflows differ from HEAD's), its
 #   notes the CHANGELOG.md sections of every version after the previous
 #   Release, up to X.Y.Z. On the first run, with no Release yet, the notes
 #   are the current minor's sections only: nothing older is backfilled.
@@ -30,31 +31,23 @@ out() { [ -n "${GITHUB_OUTPUT:-}" ] && printf '%s\n' "$1" >> "$GITHUB_OUTPUT"; r
 out "version=$V"
 
 git fetch --tags --force --quiet origin 2>/dev/null || true
-if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-  echo "release.sh: $TAG exists already; nothing to do"
-  out "release="
-  exit 0
-fi
 
 # version_key X.Y.Z — sortable.
 version_key() { awk -F. '{ printf "%06d%06d%06d\n", $1, $2, $3 }' <<< "$1"; }
-newest_tag=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | sed 's/^v//' \
-  | while IFS= read -r t; do printf '%s %s\n' "$(version_key "$t")" "$t"; done | sort | tail -1 | cut -d' ' -f2)
-
-git tag "$TAG" HEAD
-git push origin "refs/tags/$TAG"
-echo "release.sh: tagged $TAG"
-
-minor="${V%.*}"
-if [ -n "$newest_tag" ] && [ "${newest_tag%.*}" = "$minor" ]; then
-  echo "release.sh: $V is a patch of $minor; its notes roll into the next minor's Release"
-  out "release="
-  exit 0
+if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+  echo "release.sh: $TAG exists already"
+else
+  git tag "$TAG" HEAD
+  git push origin "refs/tags/$TAG"
+  echo "release.sh: tagged $TAG"
 fi
 
+# A minor's Release is due until it exists, so one a failed run left out is
+# opened by the next push, whichever patch that carries.
+minor="${V%.*}"
 REL="v$minor.0"
 if gh release view "$REL" >/dev/null 2>&1; then
-  echo "release.sh: Release $REL exists already"
+  echo "release.sh: Release $REL exists already; $V's notes roll into the next minor's"
   out "release="
   exit 0
 fi
@@ -74,6 +67,13 @@ awk -v lo="$lo" -v hi="$hi" '
 [ -s "$notes" ] || printf 'Levain %s.\n' "$V" > "$notes"
 
 target=$(git log --reverse --format=%H -G "^${minor//./\\.}\\.0\$" -- VERSION | awk 'NR == 1')
+# GitHub refuses the workflow token a new ref on a commit whose workflow files
+# differ from the pushed ones (it needs the workflows permission), so such a
+# minor's Release goes on the pushed commit instead.
+if [ -n "$target" ] && ! git diff --quiet "$target" HEAD -- .github/workflows; then
+  echo "release.sh: $minor.0's commit has other workflow files; the Release goes on the pushed commit"
+  target=""
+fi
 [ -n "$target" ] || target=$(git rev-parse HEAD)
 if ! git rev-parse -q --verify "refs/tags/$REL" >/dev/null; then
   git tag "$REL" "$target"

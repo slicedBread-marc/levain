@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.102.5 — 2026-12-17
+
+- The public release job finishes on a later push what a failed run started: a minor's Release is
+  due until it exists, whichever patch is pushed, and a minor whose X.Y.0 commit carries other
+  workflow files than the pushed one gets its Release on the pushed commit, since the workflow
+  token may not tag the older one.
+
 ## 16.102.4 — 2026-12-17
 
 - `tests/error-signatures.sh` builds its fake live-key fixture from two strings, so the source holds no

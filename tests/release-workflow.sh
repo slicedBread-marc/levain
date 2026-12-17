@@ -9,6 +9,9 @@
 #   4. The next minor opens its Release with every section since the last one.
 #   5. A push that jumps past X.Y.0 tags the pushed commit and opens vX.Y.0 on
 #      the commit that first carried X.Y.0.
+#   6. A rerun after a run that tagged but opened no Release opens it.
+#   7. When X.Y.0's commit has other workflow files than the pushed one, the
+#      Release goes on the pushed commit (the workflow token cannot tag it).
 #
 # Usage: ./tests/release-workflow.sh     Exit 0 if all pass, 1 on any failure.
 
@@ -87,6 +90,20 @@ has "the pushed commit is tagged" "$(git ls-remote --tags origin)" "refs/tags/v1
 has "v1.4.0 is opened" "$(ls "$T/releases" | xargs)" "v1.4.0"
 assert_eq "on the commit that first carried 1.4.0" "target=$first" "$(head -1 "$T/releases/v1.4.0")"
 has "its notes reach the pushed version" "$(cat "$T/releases/v1.4.0")" "- change 1.4.1"
+
+echo "── a rerun after a failure past the tag ──"
+commit 1.5.0; git tag v1.5.0 HEAD && git push -q origin refs/tags/v1.5.0 2>/dev/null
+out=$(run)
+has "opens the Release the failed run left out" "$(ls "$T/releases")" "v1.5.0"
+rm "$T/releases/v1.5.0"; commit 1.5.1; out=$(run)
+has "and so does the next patch's push" "$(ls "$T/releases")" "v1.5.0"
+
+echo "── X.Y.0's commit has other workflow files ──"
+commit 1.6.0; mkdir -p .github/workflows; echo 'name: ci' > .github/workflows/ci.yml
+commit 1.6.1; out=$(run)
+has "v1.6.0 is opened" "$(ls "$T/releases")" "v1.6.0"
+assert_eq "on the pushed commit instead" "target=$(git rev-parse HEAD)" "$(head -1 "$T/releases/v1.6.0")"
+has "and says why" "$out" "other workflow files"
 
 echo
 echo "Passed: $PASS   Failed: $FAIL"
