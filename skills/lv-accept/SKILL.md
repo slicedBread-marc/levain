@@ -24,7 +24,8 @@ If `LV_UNATTENDED=1` is set, print `lv-accept is attended only — accept:manual
 | Source of truth | Read it with |
 |-|-|
 | Which plans wait on a human | `scripts/lv-exec.sh lv-list-acceptable.sh [PLN-NNN]` |
-| What is left and why | `eval "$(scripts/lv-exec.sh lv-manual-gate.sh PLN-NNN)"`, then `$GATE_REASON`, and the open gate's question in `lv-list-gates.sh PLN-NNN` |
+| What is left | `eval "$(scripts/lv-exec.sh lv-manual-gate.sh PLN-NNN)"`, then `$GATE_REASON`, and the open gate's question in `lv-list-gates.sh PLN-NNN` |
+| Why each one reached the human | `scripts/lv-exec.sh lv-accept-why.sh PLN-NNN <N>...`, run **after** step 6's replays and reruns (LVI-064) |
 | The numbered criteria | `scripts/lv-exec.sh lv-manual-lint.sh PLN-NNN --live`. Its first column is the number you show and the one `test-progress.md`'s `#` column uses |
 | What is already settled, and on which build | `plans/PLN-NNN-<slug>/test-progress.md`: its `TREE` line and its Build column |
 
@@ -91,7 +92,11 @@ If `LV_UNATTENDED=1` is set, print `lv-accept is attended only — accept:manual
    ```
    This sets `FEATURE_PORT`, `TEST_ACCOUNT` and `BUILD`. `$TEST_ACCOUNT` is `test_account_note` verbatim and may be several paragraphs. Show it with every URL, and follow it, including when it says not to use the container. Use `--tunnel` and hand over `$PUBLIC_URL` when a criterion needs a real phone or tablet. A LAN address loses a `Secure` session cookie silently (WFI-113). A container that will not build is a fact about the host, never a criterion result. Say so and stop.
 
-6. **Show only what is left.** From `lv-manual-lint.sh PLN-NNN --live` and `test-progress.md`, list every live criterion with its current record, then mark the ones you will walk: those `test-progress.md` does not show as PASS on the current build, **excluding** anything ticked in plan.md (deferred, cosmetic-filed, scoped out). Show `$GATE_REASON` above the list, so the human sees why each one reached them: an eyes judgment, a disagreement between two readings, a `needs: oauth|device|extension|profile`, or a headless `ERROR`.
+6. **Show only what is left.** From `lv-manual-lint.sh PLN-NNN --live` and `test-progress.md`, list every live criterion with its current record, then mark the ones you will walk: those `test-progress.md` does not show as PASS on the current build, **excluding** anything ticked in plan.md (deferred, cosmetic-filed, scoped out). **Work out the list after the replays and reruns below, never before** — a list computed first shows the first pass's stale reasons (a client's LVI-064). For each criterion you will walk, show what `lv-accept-why.sh` prints:
+   ```bash
+   ../../scripts/lv-exec.sh lv-accept-why.sh PLN-NNN <N> <N>...
+   ```
+   its reason category (`unreached-state`, `needs-human`, `setup-failed`, `disputed-fail`), the saved check's last verdict line and build, and the account to use — or `no headless attempt on record` when nothing was saved. **Never show `lv-test`'s Notes prose as the reason**: it stays in `test-progress.md`'s history, and the first pass's prose is exactly the stale, wrong context walkthroughs used to show. Do not invent a reason where the script printed none.
 
    **Replay what `/lv-test` saved, first.** `../../scripts/lv-exec.sh lv-headless-replay.sh PLN-NNN` reruns every `headless/c<N>.json` against this app and prints `REPLAY c<N> <verdict line>` (a client's LVI-061). Its verdicts are this build's results, recorded as below. Write a new check only for a criterion with no saved file, or whose replay still prints `ERROR`, and run it through `lv-headless-run.sh PLN-NNN <N> …` so it is saved too; commit `plans/PLN-NNN-<slug>/headless` with `test-progress.md`.
 
@@ -99,16 +104,18 @@ If `LV_UNATTENDED=1` is set, print `lv-accept is attended only — accept:manual
 
    ```
    Accepting: PLN-NNN — <plan title>
-   App: http://localhost:$FEATURE_PORT      Sign in: $TEST_ACCOUNT
+   App: http://localhost:$FEATURE_PORT
    Build: Apr 08 14:32 (f4e5d6c) — the build accept:auto tested
-   Why you: <$GATE_REASON>
 
-   Already settled by accept:auto
+   Already settled (accept:auto, or replayed just now)
      1. criterion one — PASS (headless)
-     2. criterion two — PASS (headless screenshot 390+1280)
-   For you
-     3. criterion three — headless FAIL vs prior human PASS on a1b2c3d — which is right?
-     5. criterion five — eyes:blocking — "the summary reads clearly"
+     2. criterion two — PASS (replayed headless/c2.json on f4e5d6c)
+   For you — why, as lv-accept-why.sh printed it after the reruns
+     3. criterion three
+        reason: disputed-fail · last run: FAIL scrollWidth 464 > 390 on f4e5d6c · account: learner-c3@example.test
+        a prior human PASS on a1b2c3d disagrees — which is right?
+     5. criterion five — (eyes:blocking) "the summary reads clearly"
+        reason: needs-human · no headless attempt on record · account: per the sign-in recipe
 
    [each] walk them   [all] they all pass   [stop] save and leave
    ```

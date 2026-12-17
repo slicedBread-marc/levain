@@ -87,6 +87,15 @@ has "a typed LEFT passes through" "$out" "^LEFT 3 unreached-state the fixture ro
 out=$("$S/lv-test-escalate.sh" collect PLN-005 "$T/reply")
 has "no answer at all (timeout) is setup-failed" "$out" "^LEFT 2 setup-failed no answer from level 2"
 
+# A client's LVI-064: lv-accept shows the typed reason, the saved check's last
+# line and build, and the account — never the tester's prose.
+printf '{\n  "criterion": 2,\n  "runner": "eval",\n  "account": "t-c2@x",\n  "build": "%s",\n  "verdict": "ERROR",\n  "output": "ERROR waitForURL timed out"\n}\n' "$(git rev-parse HEAD)" > plans/PLN-005-round/headless/c2.json
+out=$("$S/lv-accept-why.sh" PLN-005 2 3)
+has "a criterion with a saved check: reason, last line, build, account" "$out" \
+  "^#2  reason: unreached-state  ·  last run: ERROR waitForURL timed out on $(git rev-parse --short=7 HEAD)  ·  account: t-c2@x$"
+has "one with none says so, and invents nothing" "$out" "^#3  reason: unreached-state  ·  no headless attempt on record  ·  account: per the sign-in recipe$"
+if grep -q "no history-back verb" <<< "$out"; then bad "the first pass's Notes prose is never shown"; else ok "the first pass's Notes prose is never shown"; fi
+
 sed -i.bak 's/  enabled: true/  enabled: false/' levain.yml && rm -f levain.yml.bak
 eval "$("$S/lv-test-escalate.sh" prepare PLN-005)"
 assert_eq "enabled: false skips it" "false testEscalate.enabled is false" "$ESCALATE $ESCALATE_WHY"

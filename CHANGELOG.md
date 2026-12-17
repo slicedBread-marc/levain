@@ -6,6 +6,15 @@ commits.
 
 ## Unreleased
 
+## 16.72.0 — 2026-12-17
+
+- `/lv-accept` now shows why each criterion reached the human on the evidence as it stands after its
+  own replays and reruns, not the first pass's `$GATE_REASON`. The new `lv-accept-why.sh <PLN> <N>…`
+  prints, per criterion, the typed reason category, the saved check's last verdict line and build,
+  and the account, or `no headless attempt on record`. The tester's Notes prose is never shown as
+  the reason. The operator reported walkthroughs showing invalid data and missing context
+  (a client's LVI-064).
+
 ## 16.71.0 — 2026-12-17
 
 - Level 2 of acceptance. Before `lv-test` moves a plan to `accept:manual`, attended or not, it now
