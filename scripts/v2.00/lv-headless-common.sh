@@ -41,6 +41,10 @@
 #   lv-suite-run --reuse refuse the tree (a client's LVI-026). Prints
 #   "ERROR <reason>" and returns 2, like wf_headless_ensure_ready.
 
+# wf_run_in_tmp: each run's node process gets its own temp dir (LVI-077).
+# shellcheck source=lv-run-tmp.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lv-run-tmp.sh"
+
 wf_headless_check_args() {
   local actions="$1" width="$2" height="$3" extra="$4" out="${5-}"
   if [ "$extra" -gt 0 ]; then

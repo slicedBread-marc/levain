@@ -91,5 +91,6 @@ try {
 }
 NODE
 
-node "$RUNNER" "$URL" "$OUT" "$ACTIONS" "$WIDTH" "$HEIGHT" "$FULL_PAGE"
+# Its own temp dir, gone after a clean exit (a client's LVI-077).
+wf_run_in_tmp headless-screenshot node "$RUNNER" "$URL" "$OUT" "$ACTIONS" "$WIDTH" "$HEIGHT" "$FULL_PAGE"
 exit $?

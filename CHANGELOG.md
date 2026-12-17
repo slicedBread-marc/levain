@@ -6,6 +6,18 @@ commits.
 
 ## Unreleased
 
+## 16.62.0 — 2026-12-17
+
+- Every suite, headless and staging run now gets its own temp dir. `lv-suite-run.sh`, the
+  `lv-headless-*` scripts and `lv-stage-start.sh` run their child with `TMPDIR`, `TMP` and
+  `TEMP` at a fresh `$TMPDIR/lv-run-<stage>-<id>/`: removed after a pass, kept after a fail
+  and named in the receipt as `SUITE_TMP_KEPT=`. What a project's tests still write straight to
+  the machine's temp dir is named as `SUITE_TMP_LEAKS=`, which `/lv-test` reports as one
+  report-only line. The daily tick (`lv-housekeep.sh --tmp`) removes `lv-*`, `wf-*` and
+  `dotnet-diagnostic-*` entries in `$TMPDIR` and `/tmp` that the user owns and nothing inside
+  has touched for two days, never following a symlink. One client's `$TMPDIR` held ~7 GB in
+  171k entries from test runs (a client's LVI-077).
+
 ## 16.61.0 — 2026-12-17
 
 - Finished plans' Docker images and surplus build cache are now given back.

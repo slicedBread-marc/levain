@@ -122,7 +122,8 @@ fi
 
 echo "lv-stage-start: staging $staged_branch from $tree on port $port as $project" >&2
 
-if ! docker compose -f "$compose_file" -p "$project" up --build -d >&2; then
+# The build's temp files in a dir of its own, gone after it (LVI-077).
+if ! wf_run_in_tmp stage docker compose -f "$compose_file" -p "$project" up --build -d >&2; then
   echo "lv-stage-start: compose failed — nothing is staged" >&2
   exit 1
 fi

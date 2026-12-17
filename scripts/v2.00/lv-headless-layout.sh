@@ -280,5 +280,6 @@ try {
 }
 NODE
 
-node "$RUNNER" "$URL" "$ACTIONS" "$SIZES" "$MIN_TARGET"
+# Its own temp dir, gone after a clean exit (a client's LVI-077).
+wf_run_in_tmp headless-layout node "$RUNNER" "$URL" "$ACTIONS" "$SIZES" "$MIN_TARGET"
 exit $?

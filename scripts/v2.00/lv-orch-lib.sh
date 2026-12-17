@@ -3251,3 +3251,10 @@ wf_slot_status() {
   for e in "$d"/queue/*; do [ -f "$e" ] && n=$((n + 1)); done
   printf 'queued\t%s\n' "$n"
 }
+
+
+# Per-run temp dirs (a client's LVI-077): wf_run_tmp_make, wf_run_in_tmp.
+# Only if present: a coordinator's install carries a slice of the scripts and
+# runs no suite.
+# shellcheck source=lv-run-tmp.sh
+[ -f "$(dirname "${BASH_SOURCE[0]}")/lv-run-tmp.sh" ] && source "$(dirname "${BASH_SOURCE[0]}")/lv-run-tmp.sh" || true

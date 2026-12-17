@@ -627,11 +627,45 @@ printf 'SUITE_PID=%s\n' "$$" >> "$LOG.meta"
 # that dies holding it would otherwise queue every suite on the machine behind
 # a dead pid until somebody reaped it.
 finished=false
+RUN_RESULT=""
 on_exit() {
   if [ -n "$child" ] && ! $finished; then
     printf "SUITE_LOG=%s\nSUITE_RESULT=fail (the suite process died before it finished — see the log)\n" "$LOG" > "$LOG.status"
   fi
   slot_release
+  # A pass's temp files are spent; anything else keeps them for diagnosis
+  # (LVI-077). lv-housekeep.sh removes those two days on.
+  case "$RUN_RESULT" in pass*) [ -n "$RUN_TMP" ] && rm -rf "$RUN_TMP" ;; esac
+}
+
+# ── Per-run temp dir (a client's LVI-077) ────────────────────────────────
+#
+# The build and the suite run with TMPDIR, TMP and TEMP at a fresh
+# $TMPDIR/lv-run-<label>-<id>/ (lv-run-tmp.sh): a client's $TMPDIR had grown
+# to ~7 GB in 171k entries from test runs. Removed after a pass; after a fail
+# it is kept, and named in the receipt as SUITE_TMP_KEPT=. The library does not
+# edit a project's tests, so what they still write straight to the machine's
+# temp dir is named as SUITE_TMP_LEAKS= — the top-level names that appeared
+# there during the run — and left where it is.
+RUN_TMP=""; PARENT_TMP=""
+run_tmp_setup() {
+  [ -z "$RUN_TMP" ] || return 0
+  PARENT_TMP="${TMPDIR:-/tmp}"; PARENT_TMP="${PARENT_TMP%/}"
+  RUN_TMP=$(wf_run_tmp_make "$label") || { RUN_TMP=""; return 0; }
+  # The start of the run, as a file nothing else writes: what appeared in the
+  # machine's temp dir after it is what the run left there. One pass of find
+  # rather than two listings: that dir can hold six figures of entries.
+  : > "$RUN_TMP/.lv-run-start"
+  export TMPDIR="$RUN_TMP/" TMP="$RUN_TMP" TEMP="$RUN_TMP"
+}
+tmp_receipt() {
+  local leaks
+  [ -n "$RUN_TMP" ] || return 0
+  case "$1" in pass*) ;; *) printf 'SUITE_TMP_KEPT=%s\n' "$RUN_TMP" ;; esac
+  leaks=$(find "$PARENT_TMP" -mindepth 1 -maxdepth 1 -newer "$RUN_TMP/.lv-run-start" ! -name 'lv-run-*' 2>/dev/null \
+    | sed 's|.*/||' | sort | head -10 | paste -sd ';' -)
+  [ -n "$leaks" ] && printf 'SUITE_TMP_LEAKS=%s\n' "$leaks"
+  return 0
 }
 trap on_exit EXIT
 trap 'exit 143' INT TERM
@@ -731,8 +765,11 @@ rc=0
 # identical receipt whether it ran the suite inline or waited for one.
 EXTRA_RECEIPT=""   # SUITE_FLAKY= / SUITE_FAILED= lines, from the rerun below
 finish() {
-  local result="$1" cmd="$2" clean_end=0
+  local result="$1" cmd="$2" clean_end=0 tmp_lines
+  RUN_RESULT="$result"
+  tmp_lines=$(tmp_receipt "$result")
   [ -n "$SLOT_HELD" ] && printf 'SUITE_QUEUED=%s\n' "$QUEUED_S"
+  [ -n "$tmp_lines" ] && printf '%s\n' "$tmp_lines"
   [ -n "$EXTRA_RECEIPT" ] && printf '%s\n' "$EXTRA_RECEIPT"
   printf 'SUITE_CMD=%s\nSUITE_LOG=%s\nSUITE_RESULT=%s\n' "$cmd" "$LOG" "$result"
   # Still the tree it started on, still clean? A commit or an edit made
@@ -766,6 +803,7 @@ finish() {
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$clean_end"
     [ "${INCONCLUSIVE:-0}" = "1" ] && printf 'SUITE_INCONCLUSIVE=1\n'
     [ -n "$SLOT_HELD" ] && printf 'SUITE_QUEUED=%s\n' "$QUEUED_S"
+    [ -n "$tmp_lines" ] && printf '%s\n' "$tmp_lines"
     [ -n "$EXTRA_RECEIPT" ] && printf '%s\n' "$EXTRA_RECEIPT"
   } > "$LOG.status"
   # Inline, the verdict reached its caller on stdout just now — so it is
@@ -784,6 +822,7 @@ fi
 # Only the full suite queues for a slot; a scope that falls back to it queues
 # at that point (below).
 [ "$SCOPE" = "full" ] && slot_acquire
+run_tmp_setup
 
 if [ -n "$BUILD_CMD" ]; then
   echo "  build:  $BUILD_CMD" | tee -a "$LOG"
