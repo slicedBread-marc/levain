@@ -123,6 +123,31 @@ LV_UNATTENDED=1 "$S/lv-gate-open.sh" PLN-001 spec-approval "Approve PLN-001, rou
 GATE_DECISION=""; eval "$("$S/lv-gate-status.sh" PLN-001 spec-approval 2>/dev/null)"
 assert_eq "an Approved security verdict is self-answered approve" "approve" "${GATE_DECISION:-}"
 
+echo "4. the security catalogue (a client's LVI-078)"
+CAT="$S/lv-security-catalogue.sh"
+ids=$("$CAT" --list | cut -f1 | paste -sd' ' -)
+assert_eq "the catalogue lists its nine entries" "SEC-RATE SEC-ENUM SEC-REDIRECT SEC-CSRF SEC-HOST SEC-XACCT SEC-ROLE SEC-HEADERS SEC-PASSWORD" "$ids"
+out=$("$CAT" --match PLN-001); rc=$?
+assert_eq "a reset entry point matches" "0" "$rc"
+assert_has "…attempt limits" "[security] SEC-RATE:" "$out"
+assert_has "…enumeration" "[security] SEC-ENUM:" "$out"
+assert_has "…the password policy" "[security] SEC-PASSWORD:" "$out"
+assert_has "…as a Chrome-Assisted criterion with a [start:] token" "[start: anonymous] — [security] SEC-ENUM" "$out"
+assert_has "…and its check as a comment" "<!-- check: lv-headless-http.sh" "$out"
+case "$out" in *SEC-ROLE*) bad "…but not the admin entry" "$out" ;; *) ok "…but not the admin entry" ;; esac
+# What --match prints passes the start-token lint (LVI-065).
+{ printf '\n#### Chrome-Assisted\n'; printf '%s\n' "$out"; } > "$TEST_DIR/crit.md"
+awk -v f="$TEST_DIR/crit.md" '/^#### Manual/ { while ((getline l < f) > 0) print l; print ""; } { print }' plans/PLN-001-reset/plan.md > plans/PLN-001-reset/plan.md.new && mv plans/PLN-001-reset/plan.md.new plans/PLN-001-reset/plan.md
+lo=$("$S/lv-manual-lint.sh" PLN-001 2>&1 || true)
+case "$lo" in *no-start*|*unknown-start*) bad "the proposed criteria pass lv-manual-lint's start tokens" "$lo" ;; *) ok "the proposed criteria pass lv-manual-lint's start tokens" ;; esac
+out=$("$CAT" --match PLN-001); case "$out" in *SEC-RATE*) bad "an entry the plan already names is not proposed again" "$out" ;; *) ok "an entry the plan already names is not proposed again" ;; esac
+"$CAT" --check SEC-RATE >/dev/null 2>&1; assert_eq "a check with no configured path is unresolved (exit 3)" "3" "$?"
+printf 'project_slug: "pl"\nsecurity:\n  attemptLimit: 3\n  minPasswordLength: 10\n  paths:\n    signin: /Account/Login\n    register: /Account/Register\n' > levain.yml
+assert_has "paths and the attempt limit fill the check" "lv-headless-http.sh http://x.test/Account/Login -X POST" "$("$CAT" --check SEC-RATE --base http://x.test)"
+assert_has "…attemptLimit + 1 attempts" "--repeat 4 --expect-status 429,423" "$("$CAT" --check SEC-RATE --base http://x.test)"
+pw=$("$CAT" --check SEC-PASSWORD --base http://x.test | sed -n 's/.*&Password=\([^&]*\)&.*/\1/p')
+assert_eq "a short password is minPasswordLength - 1 characters" "9" "${#pw}"
+
 echo
 echo "plan-lint: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

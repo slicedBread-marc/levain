@@ -6,6 +6,22 @@ commits.
 
 ## Unreleased
 
+## 16.84.0 — 2026-12-17
+
+- A security catalogue (a client's LVI-078): `catalogue/security/web.md`, installed with the
+  skills under `.claude/docs/catalogue/`, writes down once the weaknesses that recurred across
+  projects — SEC-RATE, SEC-ENUM, SEC-REDIRECT, SEC-CSRF, SEC-HOST, SEC-XACCT, SEC-ROLE,
+  SEC-HEADERS, SEC-PASSWORD — each with applies-when, criterion text and a check template.
+  New `lv-security-catalogue.sh --match PLN-NNN` proposes the entries whose applies-when
+  matches the plan's `### Entry points`, as `[security]` Chrome-Assisted criteria with `[start:]`
+  tokens; `/lv-spec` adds them. New `lv-headless-http.sh` (curl: status, headers, body, local
+  redirects, cookie flags, `--same-as-data` for enumeration; never prints a cookie value) is
+  `lv-headless-run.sh`'s new `http` runner, so the checks are saved and replayed. New
+  `security.baseline: [SEC-…]` runs the listed checks on the release tip through `lv-regress.sh`,
+  report only (`REGRESS_SECURITY_FAIL` / `_STALE`, and a line in `/lv-tray`). New keys
+  `security.minPasswordLength` (12), `security.attemptLimit` (5), `security.returnParam` and
+  `security.paths.*` fill the checks.
+
 ## 16.83.0 — 2026-12-17
 
 - Plans carry a `## Security` section, and a plan that touches auth or route policy, secrets, a

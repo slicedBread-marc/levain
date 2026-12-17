@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # lv-headless-run.sh <PLN-ID> <N> [--account <id>] [--verb-gap "<what was missing>"] \
-#                    <eval|session|screenshot|mjs> <args...>
+#                    <eval|session|screenshot|http|mjs> <args...>
 # lv-headless-run.sh <PLN-ID> <N> --judge PASS|FAIL [--why "<what you saw>"]
 #
 # Runs one headless check for criterion N of a plan and SAVES it, so the check
@@ -15,6 +15,9 @@
 #   eval|session|screenshot   runs lv-headless-<runner>.sh <args...> unchanged
 #                             (same arguments, same exit contract, same
 #                             stdout) and saves what it ran
+#   http <url> [options]      lv-headless-http.sh: status, header and body
+#                             checks over curl, no browser — the `[security]`
+#                             criteria from the catalogue (a client's LVI-078)
 #   mjs <script.mjs> [args]   raw Playwright, only when no verb fits. Needs
 #                             --verb-gap, which the row's Notes repeat as
 #                             `verb-gap: <what was missing>` so the vocabulary
@@ -34,7 +37,7 @@
 #   {
 #     "criterion": N,
 #     "text": "<criterion as lv-manual-lint.sh --live prints it>",
-#     "runner": "eval|session|screenshot|mjs",
+#     "runner": "eval|session|screenshot|http|mjs",
 #     "args": ["<exact argument>", ...],
 #     "account": "<sign-in used, or empty>",
 #     "build": "<full sha of HEAD where it ran>",
@@ -113,13 +116,13 @@ fi
 
 runner="${1:-}"; shift || true
 case "$runner" in
-  eval|session|screenshot) script="$SELF_DIR/lv-headless-$runner.sh" ;;
+  eval|session|screenshot|http) script="$SELF_DIR/lv-headless-$runner.sh" ;;
   mjs)
     [ -n "$verb_gap" ] || { echo "lv-headless-run: raw Playwright needs --verb-gap \"<what no verb could do>\" — the row's Notes repeat it as verb-gap:, so the vocabulary grows" >&2; exit 64; }
     src="${1:-}"
     [ -n "$src" ] && [ -f "$src" ] || { echo "lv-headless-run: mjs needs the script's path, got '${src}'" >&2; exit 64; }
     ;;
-  *) echo "lv-headless-run: runner must be eval, session, screenshot or mjs, got '$runner'" >&2; exit 64 ;;
+  *) echo "lv-headless-run: runner must be eval, session, screenshot, http or mjs, got '$runner'" >&2; exit 64 ;;
 esac
 
 build=$(git rev-parse HEAD 2>/dev/null || echo unknown)

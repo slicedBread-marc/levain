@@ -319,6 +319,25 @@ assert_eq "and the saved checks are not rewritten" "" "$(diff "$TEST_DIR/c2.befo
 has "on the record" "$(cat .claude/orchestrator/events.log)" "headless replay: 1 pass, 1 fail, 1 stale"
 cfg pre-launch relaxed
 
+section "security.baseline runs the catalogue's checks on the release tip (a client's LVI-078)"
+cfg pre-launch relaxed "security:
+  baseline: [SEC-HEADERS, SEC-RATE, SEC-NOPE]"
+cat > "$SD/lv-headless-http.sh" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in http://localhost:7777/) ;; *) echo "ERROR wrong base: $1"; exit 2 ;; esac
+echo "FAIL no Content-Security-Policy header"; exit 1
+STUB
+chmod +x "$SD/lv-headless-http.sh"
+export LV_SECURITY_CATALOGUE="$REPO_ROOT/catalogue/security/web.md"
+"$REG" --no-reuse >/dev/null; settle
+st=$("$REG" --status)
+has "a failing baseline check is reported" "$st" "^REGRESS_SECURITY_FAIL=security baseline SEC-HEADERS: no Content-Security-Policy header$"
+has "a check with no configured path is stale, not failed" "$st" "^REGRESS_SECURITY_STALE=SEC-RATE not configured: \\{signin_path\\}; SEC-NOPE no such catalogue entry$"
+"$REG" --gate >/dev/null; assert_eq "report only: it never blocks the gate" 0 "$?"
+has "on the record" "$(cat .claude/orchestrator/events.log)" "security baseline: 0 pass, 1 fail, 2 stale"
+unset LV_SECURITY_CATALOGUE
+cfg pre-launch relaxed
+
 echo ""
 echo "regress: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

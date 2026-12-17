@@ -988,6 +988,23 @@ done
 
 install_referenced_docs "$TARGET_DIR/.claude/skills" "$TARGET_DIR/.claude/docs"
 
+# The security catalogue (a client's LVI-078): catalogue/*/*.md, installed with
+# the skills under .claude/docs/catalogue/ (generated, git-ignored with the
+# rest of .claude/docs/), where lv-security-catalogue.sh reads it. Subtractive.
+if [ -d "$SCRIPT_DIR/catalogue" ]; then
+    for cf in "$SCRIPT_DIR/catalogue"/*/*.md; do
+        [ -f "$cf" ] || continue
+        rel="${cf#"$SCRIPT_DIR/catalogue/"}"
+        mkdir -p "$TARGET_DIR/.claude/docs/catalogue/$(dirname "$rel")"
+        render_ids < "$cf" | atomic_write "$TARGET_DIR/.claude/docs/catalogue/$rel"
+    done
+    for cf in "$TARGET_DIR/.claude/docs/catalogue"/*/*.md; do
+        [ -f "$cf" ] || continue
+        [ -f "$SCRIPT_DIR/catalogue/${cf#"$TARGET_DIR/.claude/docs/catalogue/"}" ] || rm -f "$cf"
+    done
+    echo -e "${GREEN}  Installed the security catalogue → .claude/docs/catalogue/${NC}"
+fi
+
 # Install local env script (only if local_deploy_command is set)
 if [ -n "$LOCAL_DEPLOY" ]; then
     sed -e "s|{{local_start_command}}|$(sed_lit "$LOCAL_START")|g" \

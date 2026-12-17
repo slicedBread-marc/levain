@@ -1045,6 +1045,12 @@ render() {
       awk -F'\t' '$1 == "FAIL" { print "headless regression " $2 " #" $3 }' "$ORCH/regression/headless" \
         | while IFS= read -r hline; do printf '  %s%s%s\n' "$YEL" "$hline" "$R"; done
     fi
+    # Security-catalogue baseline checks that failed on the release tip (a
+    # client's LVI-078). Report only, like the replay above.
+    if [ -f "$ORCH/regression/security" ]; then
+      awk -F'\t' '$1 == "FAIL" { print "security baseline " $2 ": " $3 }' "$ORCH/regression/security" \
+        | while IFS= read -r hline; do printf '  %s%s%s\n' "$YEL" "$hline" "$R"; done
+    fi
     # And ERROR rows that cited no evidence (a client's LVI-087).
     local hline
     while IFS= read -r hline; do

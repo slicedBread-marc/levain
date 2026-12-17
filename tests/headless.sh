@@ -616,6 +616,85 @@ else
   echo "  - mjs run skipped: no cached headless browser"
 fi
 
+# ═════════════════════════════════════════════════════════════════════════════
+echo
+echo "4. lv-headless-http.sh — status, header and body checks over curl (a client's LVI-078)"
+cat > "$TEST_DIR/secapp.py" <<'PY'
+import http.server, sys, urllib.parse, itertools
+hits = {"n": 0}; tok = itertools.count()
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, code, body=b"", hdrs=()):
+        self.send_response(code)
+        for k, v in hdrs: self.send_header(k, v)
+        self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
+        ret = q.get("ReturnUrl", ["/"])[0]
+        if u.path == "/bad-login": self.send(302, b"", [("Location", ret)])
+        elif u.path == "/good-login": self.send(302, b"", [("Location", ret if ret.startswith("/") and not ret.startswith("//") else "/")])
+        elif u.path == "/headers": self.send(200, b"ok", [("Content-Security-Policy", "default-src 'self'"), ("Set-Cookie", "sid=s3cr3tvalue; path=/; httponly; samesite=lax")])
+        elif u.path == "/noheaders": self.send(200, b"ok", [("Set-Cookie", "sid=s3cr3tvalue; path=/")])
+        elif u.path == "/host-echo": self.send(200, ("<a href=http://%s/reset>reset</a>" % self.headers.get("X-Forwarded-Host", "app")).encode())
+        elif u.path == "/host-safe": self.send(200, b"<a href=http://app.example/reset>reset</a>")
+        else: self.send(404, b"no")
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0)); body = urllib.parse.parse_qs(self.rfile.read(n).decode())
+        u = urllib.parse.urlparse(self.path).path; email = body.get("Email", [""])[0]
+        if u == "/rate":
+            hits["n"] += 1; self.send(429 if hits["n"] > 5 else 200, b"try")
+        elif u == "/reset-leaky":
+            self.send(200, (b"no such account" if "unknown" in email else b"check your email"))
+        elif u == "/reset-alike":
+            self.send(200, ('<input name=__t value="%d"> If %s exists, check your email' % (next(tok), email)).encode())
+        else: self.send(404, b"no")
+srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+print(srv.server_address[1], flush=True); srv.serve_forever()
+PY
+python3 -u "$TEST_DIR/secapp.py" > "$TEST_DIR/secapp.port" 2>/dev/null &
+SECAPP=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TEST_DIR/secapp.port" ] && break; sleep 0.3; done
+SP_=$(head -1 "$TEST_DIR/secapp.port"); B="http://127.0.0.1:$SP_"
+HT="$SD/lv-headless-http.sh"
+out=$("$HT" "$B/rate" -X POST -d "Email=x" --repeat 6 --expect-status 429,423); rc=$?
+assert_eq "--repeat judges the last answer: the 6th attempt is refused" "0" "$rc"
+has "…with a PASS line naming the status" "$out" '^PASS status 429'
+out=$("$HT" "$B/rate" -X POST -d "Email=x" --expect-status 200); rc=$?
+assert_eq "a single request is judged on its own status" "1" "$rc"
+has "…a FAIL names what was wanted" "$out" '^FAIL status 429, wanted 200'
+out=$("$HT" "$B/bad-login?ReturnUrl=%2F%2Fevil.example%2F" --expect-local-redirect); rc=$?
+assert_eq "an open redirect to //evil fails --expect-local-redirect" "1" "$rc"
+has "…naming where it went" "$out" 'redirects off-site: //evil.example/'
+assert_eq "a backslash return URL fails too" "1" "$("$HT" "$B/bad-login?ReturnUrl=%2F%5Cevil.example" --expect-local-redirect >/dev/null; echo $?)"
+assert_eq "an absolute https return URL fails too" "1" "$("$HT" "$B/bad-login?ReturnUrl=https%3A%2F%2Fevil.example" --expect-local-redirect >/dev/null; echo $?)"
+assert_eq "a redirect kept on the site passes" "0" "$("$HT" "$B/good-login?ReturnUrl=%2F%2Fevil.example%2F" --expect-local-redirect --never 'evil\.example' >/dev/null; echo $?)"
+out=$("$HT" "$B/headers" --expect-header "Content-Security-Policy: ." --https-header "Strict-Transport-Security: max-age" --cookie-flags); rc=$?
+assert_eq "CSP present, cookie HttpOnly + SameSite, HSTS skipped on http: PASS" "0" "$rc"
+case "$out" in *s3cr3tvalue*) bad "the output never carries a cookie value" "$out" ;; *) ok "the output never carries a cookie value" ;; esac
+out=$("$HT" "$B/noheaders" --expect-header "Content-Security-Policy: ." --cookie-flags); rc=$?
+assert_eq "no CSP and a bare cookie: FAIL" "1" "$rc"
+has "…naming both" "$out" 'no Content-Security-Policy header; cookie sid lacks HttpOnly SameSite'
+case "$out" in *s3cr3tvalue*) bad "…still without the cookie's value" "$out" ;; *) ok "…still without the cookie's value" ;; esac
+assert_eq "a forged X-Forwarded-Host echoed into a link fails --never" "1" "$("$HT" "$B/host-echo" -H "Host: evil.example" -H "X-Forwarded-Host: evil.example" --never 'evil\.example' >/dev/null; echo $?)"
+assert_eq "…and a page that ignores it passes" "0" "$("$HT" "$B/host-safe" -H "X-Forwarded-Host: evil.example" --never 'evil\.example' >/dev/null; echo $?)"
+out=$("$HT" "$B/reset-leaky" -d "Email=known%40example.test" --same-as-data "Email=unknown%40example.test"); rc=$?
+assert_eq "a reset that tells known from unknown accounts fails --same-as-data" "1" "$rc"
+has "…pages differ" "$out" 'pages differ'
+out=$("$HT" "$B/reset-alike" -d "Email=known%40example.test" --same-as-data "Email=unknown%40example.test"); rc=$?
+assert_eq "…one that answers alike passes, its echoed address and token aside" "0|PASS answers alike (200)" "$rc|$(printf '%s' "$out" | tail -1)"
+assert_eq "no answer is ERROR (exit 2)" "2" "$("$HT" "http://127.0.0.1:9/x" --expect-status 200 >/dev/null 2>&1; echo $?)"
+assert_eq "an unknown option is ERROR (exit 2)" "2" "$("$HT" "$B/rate" --bogus >/dev/null 2>&1; echo $?)"
+# Saved and replayed like any runner (LVI-061): the http runner is lv-headless-run.sh's.
+printf -- '- [ ] /headers [start: anonymous] — [security] SEC-HEADERS: headers\n' >> "$P/plans/PLN-001-demo/plan.md"
+n3=$(cd "$P" && "$SD/lv-manual-lint.sh" PLN-001 --live 2>/dev/null | awk -F'\t' '/SEC-HEADERS/ { print $1; exit }')
+out=$(cd "$P" && "$SD/lv-headless-run.sh" PLN-001 "${n3:-3}" http "$B/headers" --expect-header "Content-Security-Policy: ." 2>/dev/null); rc=$?
+assert_eq "lv-headless-run.sh runs the http runner" "0" "$rc"
+has "…and saves it with runner http" "$(cat "$H/c${n3:-3}.json" 2>/dev/null)" '"runner": "http"'
+out=$(cd "$P" && FEATURE_PORT="$SP_" "$SD/lv-headless-replay.sh" PLN-001 "${n3:-3}" --no-save 2>/dev/null); rc=$?
+assert_eq "…and replays it" "0" "$rc"
+has "…with its verdict line" "$out" "^REPLAY c${n3:-3} PASS"
+kill "$SECAPP" 2>/dev/null; wait "$SECAPP" 2>/dev/null
+
 echo
 echo "================"
 echo "Passed: $PASS   Failed: $FAIL"

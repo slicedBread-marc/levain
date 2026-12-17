@@ -68,6 +68,12 @@ touch "$C/.claude/skills/lv-test/reference/retired.md"
 LV_INSTALL_NO_COMMIT=1 bash "$REPO_ROOT/install.sh" "$C" >/dev/null 2>&1
 assert_eq "a reference the library no longer ships is removed" "false" \
   "$([ -f "$C/.claude/skills/lv-test/reference/retired.md" ] && echo true || echo false)"
+# A client's LVI-078: the security catalogue is installed with the skills,
+# under the git-ignored .claude/docs/, and the catalogue script finds it there.
+assert_eq "the security catalogue is installed" "true" \
+  "$([ -f "$C/.claude/docs/catalogue/security/web.md" ] && echo true || echo false)"
+assert_eq "…and read from there" "SEC-RATE" \
+  "$(cd "$C" && LV_SECURITY_CATALOGUE="" "$REPO_ROOT/scripts/v2.00/lv-security-catalogue.sh" --list | head -1 | cut -f1)"
 
 echo
 echo "3. orchestrator.models decides, opus included"

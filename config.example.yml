@@ -302,6 +302,21 @@ security:
   allowlist: .levain/security-allow.txt
   # on: /lv-release and /lv-deploy refuse on a failing scan. off: they run it and report only.
   release_gate: on
+  # The security catalogue (catalogue/security/web.md, a client's LVI-078). baseline: entries run
+  # on the release tip by lv-regress.sh, report only, e.g. [SEC-HEADERS, SEC-HOST, SEC-REDIRECT].
+  # The paths fill the catalogue's checks; a check whose path is unset is reported as not
+  # configured, never failed.
+  baseline: []
+  minPasswordLength: 12
+  attemptLimit: 5          # SEC-RATE sends attemptLimit + 1 and expects 429 or a lockout
+  returnParam: ReturnUrl
+  #   paths:
+  #     signin: /Account/Login
+  #     register: /Account/Register
+  #     reset: /Account/ForgotPassword
+  #     admin: /admin
+  #     post: /Account/Manage   # any state-changing form
+  #     otherResource: ""       # account B's resource, for SEC-XACCT
 
 # Local dev environment — auto-start on implement commits (optional).
 # If set, a 60-minute idle timer starts on every implement( commit and on manual start.

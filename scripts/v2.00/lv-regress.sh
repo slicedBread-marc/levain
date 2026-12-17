@@ -20,6 +20,11 @@
 # client's LVI-066): --status adds REGRESS_HEADLESS_FAIL ("headless regression
 # PLN-NNN #N; …") and REGRESS_HEADLESS_STALE, and --gate ignores both.
 #
+# With `security.baseline: [SEC-…]` the same app also answers the listed
+# security-catalogue checks (lv-security-catalogue.sh --baseline, a client's
+# LVI-078), report only too: --status adds REGRESS_SECURITY_FAIL ("security
+# baseline SEC-… ; …") and REGRESS_SECURITY_STALE (not configured, no answer).
+#
 # WHY THIS EXISTS (the coordinator's LVI-074, phase 3)
 #
 # Under testMode: relaxed no plan runs the full suite: a pilot client ran it
@@ -310,16 +315,35 @@ prepare_tree() {
 # not as a regression. Retire a check by deleting its c<N>.json. The app comes
 # up the way lv-test brings it up, as the pseudo-plan REG-0-regress.
 headless_replay() {
-  [ "$(wf_cfg regression.headlessReplay false)" = "true" ] || return 0
-  local up port id slug f n line v tmp="$ST/headless.tmp.$$"
+  local replay=false baseline=false
+  [ "$(wf_cfg regression.headlessReplay false)" = "true" ] && replay=true
+  [ -n "$(wf_cfg_list security.baseline)$(wf_cfg security.baseline "" | tr -d '[] ')" ] && baseline=true
+  $replay || $baseline || return 0
+  local up port id slug f n line v tmp="$ST/headless.tmp.$$" stmp="$ST/security.tmp.$$"
   printf 'TIP\t%s\n' "$tip" > "$tmp"
+  printf 'TIP\t%s\n' "$tip" > "$stmp"
   if ! up=$(cd "$WT" && "$SELF_DIR/lv-docker-up.sh" REG-0-regress 2>>"$ORCH/logs/regress.log"); then
     printf 'NOAPP\t\t\tthe app did not come up on the release tip\n' >> "$tmp"
-    mv -f "$tmp" "$ST/headless"
+    printf 'NOAPP\t\tthe app did not come up on the release tip\n' >> "$stmp"
+    if $replay; then mv -f "$tmp" "$ST/headless"; else rm -f "$tmp"; fi
+    if $baseline; then mv -f "$stmp" "$ST/security"; else rm -f "$stmp"; fi
     wf_event regression "${tip:0:9}" "headless replay: the app did not come up"
     return 0
   fi
   port=$(printf '%s\n' "$up" | sed -n 's/^\(export \)\{0,1\}FEATURE_PORT=//p' | tail -1 | tr -d "'\"")
+  if $baseline; then
+    (cd "$WT" && FEATURE_PORT="$port" "$SELF_DIR/lv-security-catalogue.sh" --baseline --base "http://localhost:$port" 2>/dev/null) \
+      | awk '$1 == "BASELINE" { v = $3; id = $2; $1 = $2 = $3 = ""; sub(/^ +/, ""); print v "\t" id "\t" $0 }' >> "$stmp"
+    mv -f "$stmp" "$ST/security"
+    wf_event regression "${tip:0:9}" "security baseline: $(grep -c '^PASS' "$ST/security") pass, $(grep -c '^FAIL' "$ST/security") fail, $(grep -c '^STALE' "$ST/security") stale"
+  else
+    rm -f "$stmp"
+  fi
+  if ! $replay; then
+    rm -f "$tmp"
+    (cd "$WT" && "$SELF_DIR/lv-docker-down.sh" REG-0-regress) >/dev/null 2>&1 || true
+    return 0
+  fi
   while IFS=$'\t' read -r id slug; do
     for f in "$ROOT/plans/$id-$slug/headless"/c*.json; do
       [ -f "$f" ] || continue
@@ -339,6 +363,10 @@ headless_replay() {
 
 # headless_report — the last replay's FAILs and stale checks, for --status.
 headless_report() {
+  if [ -f "$ST/security" ]; then
+    printf 'REGRESS_SECURITY_FAIL=%s\n' "$(awk -F'\t' '$1 == "FAIL" { printf "%ssecurity baseline %s: %s", sep, $2, $3; sep = "; " }' "$ST/security")"
+    printf 'REGRESS_SECURITY_STALE=%s\n' "$(awk -F'\t' '$1 == "STALE" || $1 == "NOAPP" { printf "%s%s %s", sep, $2, $3; sep = "; " }' "$ST/security")"
+  fi
   [ -f "$ST/headless" ] || return 0
   printf 'REGRESS_HEADLESS_TIP=%s\n' "$(awk -F'\t' '$1 == "TIP" { print $2 }' "$ST/headless")"
   printf 'REGRESS_HEADLESS_FAIL=%s\n' "$(awk -F'\t' '$1 == "FAIL" { printf "%sheadless regression %s #%s", sep, $2, $3; sep = "; " }' "$ST/headless")"
