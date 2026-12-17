@@ -154,6 +154,10 @@ if [ -z "$lane" ]; then
   lane=normal
   standing=$(wf_cfg lane.default "")
   case "$source_who" in
+    # The monthly grouped dependency bug — patch and minor updates only — may
+    # take a standing trusted lane; nothing else an agent files does (a
+    # client's LVI-086).
+    agent:deps) { [ "${LV_DEPS_GROUPED:-}" = 1 ] && [ "$standing" = trusted ]; } || standing="" ;;
     agent:*) standing="" ;;
     cross-project:*) case "${LV_GROUP_FROM:-}" in coordinator:*) ;; *) standing="" ;; esac ;;
   esac

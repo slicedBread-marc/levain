@@ -6,6 +6,21 @@ commits.
 
 ## Unreleased
 
+## 16.93.0 — 2026-12-17
+
+- Dependencies and runtimes are kept current on a schedule (a client's LVI-086). New
+  `lv-deps-outdated.sh`, run by the daily scan of main once a month (the 1st, or the first scan
+  after it) in its worktree of main: `deps.outdated_command`, or detected `dotnet list <sln>
+  package --outdated` / `npm outdated --json`, direct dependencies only. Patch and minor updates
+  go into ONE grouped Low bug, `deps: monthly update YYYY-MM` (`agent:deps`), listing package,
+  from and to — skipped, with an event, while last month's is still open; it alone may take the
+  operator's standing trusted lane (`lv-bug-new.sh` now allows that for it). Each major is its own
+  Medium bug, `deps: <pkg> <from>→<to> major`, deduped by title, normal lane. The runtime
+  (TargetFramework, `engines.node`, a dotnet or node Dockerfile `FROM` tag) counts as a major, filed
+  only when at least one major behind the newest GA release still in support. Ignores live in
+  `.levain/deps-ignore.txt`, in the security allowlist's format with its 90-day limit. Nothing is
+  auto-merged.
+
 ## 16.92.0 — 2026-12-17
 
 - A plan that renames or removes something documented also fixes the docs (a client's LVI-085).

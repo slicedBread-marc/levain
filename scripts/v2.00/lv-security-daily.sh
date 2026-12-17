@@ -93,6 +93,10 @@ run() {
   wf_event security-daily "${main:0:9}" "main scanned: ${result:-error (exit $rc)}; $filed filed, $known already open"
   # The same tick reads a day of production logs (a client's LVI-083).
   "$SELF_DIR/lv-post-deploy-logs.sh" --daily 2>&1 | grep '^POSTDEPLOY_LOGS=' || true
+  # And, once a month, outdated dependencies and runtimes on main (a client's LVI-086).
+  if LV_DEPS_TODAY="$today" "$SELF_DIR/lv-deps-outdated.sh" --due >/dev/null 2>&1; then
+    (cd "$ROOT" && LV_DEPS_TODAY="$today" "$SELF_DIR/lv-deps-outdated.sh" --tree "$wt" 2>>"$ORCH/logs/security-daily.log") | grep '^DEPS_OUTDATED=' || true
+  fi
   echo "daily scan of main ${main:0:9}: ${result:-error (exit $rc)} — $filed bug(s) filed, $known already open"
 }
 

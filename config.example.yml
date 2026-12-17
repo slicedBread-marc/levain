@@ -259,6 +259,15 @@ post_deploy_smoke: ""
 # Empty: `post-deploy logs: not configured`.
 post_deploy_logs_command: ""
 
+# Outdated dependencies (a client's LVI-086). Once a month the daily scan of main runs this —
+# empty means detected (`dotnet list <sln> package --outdated`, `npm outdated --json`). It may print
+# either tool's output, or `<package>\t<from>\t<to>` lines. Patch/minor → one grouped Low bug a
+# month; each major, and a runtime a major behind the newest supported, → its own Medium bug.
+# Ignores: .levain/deps-ignore.txt, `<package|package@version|runtime:dotnet|runtime:node>
+# <expires YYYY-MM-DD> <reason>`, at most 90 days out.
+# deps:
+#   outdated_command: ""
+
 # Docs drift (a client's LVI-085). lv-verify runs lv-docs-drift.sh develop on every plan: paths,
 # scripts, config keys, env vars, routes and public types the plan removed or renamed that tracked
 # *.md still mention (outside plans/, bugs/, CHANGELOG.md, decisions/, docs/archive/) become
