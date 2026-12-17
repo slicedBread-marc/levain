@@ -853,6 +853,11 @@ render() {
       "${YEL}${B}" "${R}" "$(cut -f2 "$ORCH/limit-hold" | head -1)" "$(wf_show_time "$(cut -f1 "$ORCH/limit-hold" | head -1)")"
   fi
   security_banner
+  # One line of the pipeline's own quality (a client's LVI-075), once there is
+  # anything to measure.
+  if ! $stats_only && [ -f "$ORCH/events.log" ] && grep -q "$(printf '\t')transition$(printf '\t')" "$ORCH/events.log" 2>/dev/null; then
+    printf '  %s%s%s\n\n' "$DIM" "$("$SELF_DIR/lv-quality.sh" --summary 2>/dev/null)" "$R"
+  fi
   $plans_mode && ! $stats_only && plans_context
 
   if $stats_only; then

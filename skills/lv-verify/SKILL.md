@@ -462,7 +462,8 @@ eval "$(scripts/lv-exec.sh lv-branch-check.sh develop true)"
 eval "$(scripts/lv-exec.sh lv-bug-new.sh "security: <short title>" \
   --severity Critical --source agent:lv-verify \
   --description "<the finding text from findings.md>" \
-  --links "discovered during verify of PLN-NNN")"
+  --links "discovered during verify of PLN-NNN" \
+  --regresses pre-existing)"   # or the completed PLN-MMM the finding names (LVI-075)
 # → $BUG_ID, $BUG_DIR
 [ -n "${SWITCHED_FROM:-}" ] && git checkout "$SWITCHED_FROM"
 ```

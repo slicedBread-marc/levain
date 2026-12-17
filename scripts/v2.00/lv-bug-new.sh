@@ -13,6 +13,12 @@
 #   --slug      <kebab-case>               (default: derived from the title)
 #   --description / --steps / --expected / --actual / --links / --notes  <text>
 #   --no-commit                            leave it staged for the caller (and unpushed)
+#   --regresses PLN-NNN|pre-existing|unknown  the shipped plan this bug escaped from
+#                                           (a client's LVI-075): writes `**Regresses:**`
+#                                           in bug.md, read by lv-quality.sh's escape rate.
+#                                           A person proposes it from `git log` on the files
+#                                           named; a worker names a plan only when one
+#                                           completed plan clearly touched the code
 #   --lane      express|trusted|normal     (default: normal) declare the express lane —
 #                                           no human gate, if the written plan passes
 #                                           lv-lane.sh's eligibility check. `trusted`
@@ -92,6 +98,7 @@ lane=""
 lane_by=""
 lane_why=""
 group=""
+regresses=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -110,6 +117,7 @@ while [ $# -gt 0 ]; do
     --lane)        lane="${2:?--lane requires a value}"; shift 2 ;;
     --lane-by)     lane_by="${2:?--lane-by requires a name}"; shift 2 ;;
     --group)       group="${2:?--group requires a slug}"; shift 2 ;;
+    --regresses)   regresses="${2:?--regresses requires PLN-NNN, pre-existing or unknown}"; shift 2 ;;
     -*) echo "Unknown option: $1" >&2; exit 1 ;;
     *)  if [ -z "$title" ]; then title="$1"; else
           echo "Error: unexpected argument '$1' — the title is one argument, quote it" >&2; exit 1
@@ -126,6 +134,13 @@ case "$severity" in
   Critical|High|Medium|Low) ;;
   *) echo "Error: --severity must be Critical, High, Medium or Low (got '$severity')" >&2; exit 1 ;;
 esac
+
+if [ -n "$regresses" ]; then
+  if [[ "$regresses" =~ ^($LV_PLN_RE)-[0-9]+$ ]] || [ "$regresses" = pre-existing ] || [ "$regresses" = unknown ]; then :
+  else
+    echo "Error: --regresses must be $LV_PLN-NNN, pre-existing or unknown (got '$regresses')" >&2; exit 1
+  fi
+fi
 
 case "$kind" in
   bug|request|notice) ;;
@@ -246,6 +261,7 @@ mkdir -p "$bug_dir"
   printf '> **Source:** %s\n' "$source_who"
   printf '> **Plan:** _(none — link added by /lv-spec when a fix plan is created)_\n'
   printf '> **Links:** %s\n' "${links:-_(none)_}"
+  [ -n "$regresses" ] && printf '> **Regresses:** %s\n' "$regresses"
   [ "$lane" = express ] && printf '> **Lane:** %s (declared by %s, %s)\n' "$lane_kind" "$lane_by$lane_why" "$(wf_today)"
   printf '\n## Description\n%s\n' "${description:-TBD}"
   printf '\n## Steps to Reproduce\n%s\n' "${steps:-TBD}"

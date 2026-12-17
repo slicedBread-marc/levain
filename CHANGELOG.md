@@ -6,6 +6,18 @@ commits.
 
 ## Unreleased
 
+## 16.81.0 — 2026-12-17
+
+- Each bug can say which shipped plan it escaped from, and the pipeline reports its own quality (a
+  client's LVI-075). `lv-bug-new.sh --regresses PLN-NNN|pre-existing|unknown` writes
+  `**Regresses:**` in bug.md; /lv-bug proposes the plan from `git log` on the files named, workers
+  name one only when a completed plan clearly owns the code, and verify's BROAD-SCOPE bugs say
+  `pre-existing`. New `lv-quality.sh [--days 30]` reports escape rate, security escape rate
+  (`security:` titles), fix cycles per plan, median time in each state and verify's clean-pass
+  rate, from `transition` events and bug headers; `--summary` is one line, shown by /lv-tray;
+  `--roll` writes and commits a tracked `plans/metrics/YYYY-MM.md`, which the daemon's daily
+  housekeeping does on the first run of each month. No backfill.
+
 ## 16.80.0 — 2026-12-17
 
 - Each committed state change is in events.log (a client's LVI-074). After its commit succeeds,

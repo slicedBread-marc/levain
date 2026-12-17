@@ -648,7 +648,8 @@ The verify agent found code/test/spec issues and set the REGISTRY state back to 
      --severity "<the severity you actually observed>" --source agent:lv-implement \
      --description "<the finding text>" \
      --steps "<how you reproduced it, and how reliably>" \
-     --links "surfaced during the fix cycle of PLN-NNN; owning code belongs to PLN-MMM")"
+     --links "surfaced during the fix cycle of PLN-NNN; owning code belongs to PLN-MMM" \
+     --regresses PLN-MMM)"   # the completed plan that clearly owns the code; unknown when none clearly does (LVI-075)
    # → $BUG_ID, $BUG_DIR
    ```
    Then in `findings.md`, mark the finding `← BROAD-SCOPE` and name the bug on the same line — **not for a `**Security**` finding**, which you never tag (step 5): note ` — implementer: out of scope because <reason>, filed as BUG-NNN` and let verify tag it. A `BROAD-SCOPE` line that names no bug existing under `bugs/` routes the plan back to `active` (a client's LVI-068). `lv-findings-route.sh` deliberately does not route on a `BROAD-SCOPE` finding, so it neither holds the plan in `active` nor sends it to a planner — which is exactly right for work that is now tracked somewhere else. Leave the box unchecked: you did not fix it.

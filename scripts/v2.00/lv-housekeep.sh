@@ -36,6 +36,9 @@
 #            findings or progress cite, logs of items not complete or
 #            abandoned, and every pidfile. Nothing else under the orchestrator
 #            dir (state, gates, claims) is touched (LVI-078)
+#   metrics  lv-quality.sh --roll --if-due: last month's plans/metrics/YYYY-MM.md,
+#            written and committed once, on the first run of a new month
+#            (a client's LVI-075)
 #
 # LV_HOUSEKEEP=0 turns the tick off (tests set it, so a stubbed pipeline never
 # prunes the real machine). State: .claude/orchestrator/housekeeping/ — last
@@ -181,6 +184,7 @@ run_all() {
   "$0" --tmp || echo "tmp: exit $?"
   step worktrees "$SELF_DIR/lv-worktree-reap.sh"
   "$0" --logs || echo "logs: exit $?"
+  step metrics "$SELF_DIR/lv-quality.sh" --roll --if-due
 }
 
 case "$mode" in
