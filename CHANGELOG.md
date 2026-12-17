@@ -6,6 +6,15 @@ commits.
 
 ## Unreleased
 
+## 16.102.1 — 2026-12-17
+
+- `tests/client-reports.sh` gives the same result on every run, on Linux too, and gates the public
+  suite again (the coordinator's LVI-098). Its run-to-run variation was the `grep -q` pipefail
+  race fixed in 16.101.2; what was left was deterministic: two `lv-commit.sh` fixtures ran a bare
+  `git init`, which names the branch `main` under macOS's Command Line Tools git and `master` on
+  Ubuntu, and `lv-commit.sh` rightly refuses plan content on `master`. They now start on
+  `develop`. The non-blocking Linux quarantine of the file in `suite.yml` is gone.
+
 ## 16.102.0 — 2026-12-17
 
 - `./check-shellcheck.sh` runs shellcheck `-S warning` over every tracked shell script and fails

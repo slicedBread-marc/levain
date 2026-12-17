@@ -2102,7 +2102,7 @@ section "A commit carries only its own paths (client-a WFI-048/049)"
 #             that had been reviewed and approved.
 CO_DIR="$TEST_DIR/commit"
 mkdir -p "$CO_DIR/plans/PLN-020-x" "$CO_DIR/bugs/open/BUG-020-y" && (
-  cd "$CO_DIR" && git init -q . && git config user.email t@t && git config user.name t
+  cd "$CO_DIR" && git init -q -b develop . && git config user.email t@t && git config user.name t
   printf '# bug\n'  > bugs/open/BUG-020-y/bug.md
   printf 'seed\n'   > seed.txt
   git add -A && git commit -qm init
@@ -2319,7 +2319,7 @@ CMT="$TEST_DIR/commit"
 mkdir -p "$CMT/scripts" "$CMT/plans/PLN-021-arg-injection"
 cp "$SCRIPT_DIR/lv-commit.sh" "$SCRIPT_DIR/lv-lock.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$CMT/scripts/"
 (
-  cd "$CMT" && git init -q . && git config user.email t@t && git config user.name t
+  cd "$CMT" && git init -q -b develop . && git config user.email t@t && git config user.name t
   echo seed > seed.txt && git add seed.txt && git commit -qm seed
 ) >/dev/null 2>&1
 echo "the plan" > "$CMT/plans/PLN-021-arg-injection/plan.md"

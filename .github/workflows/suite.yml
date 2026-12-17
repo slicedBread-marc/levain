@@ -56,9 +56,4 @@ jobs:
       - name: Suite
         env:
           SUITE_BASH: ${{ matrix.bash }}
-          SUITE_SKIP: ${{ runner.os == 'Linux' && 'client-reports.sh' || '' }}
-        run: tests/ci/suite.sh --bash "$SUITE_BASH" ${SUITE_SKIP:+--skip "$SUITE_SKIP"}
-      - name: client-reports.sh (non-blocking — flaky on Linux, LVI-098)
-        if: runner.os == 'Linux'
-        continue-on-error: true
-        run: tests/ci/suite.sh --only client-reports.sh
+        run: tests/ci/suite.sh --bash "$SUITE_BASH"
