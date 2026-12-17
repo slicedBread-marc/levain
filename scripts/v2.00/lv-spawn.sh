@@ -26,6 +26,11 @@
 # same keys into each skill's `model:` line, so attended runs match (LVI-057);
 # keep default_model below equal to those skills' own lines (tests/install-models.sh).
 #
+# Every worker runs as `claude -p --session-id <uuid>` (a client's LVI-081);
+# the uuid is kept in logs/<num>-<role>.session and, after the worker exits,
+# lv-usage.sh turns its transcript into a `usage` event (tokens, est. USD).
+# LV_TEST_SESSION_ID fixes the uuid (tests only).
+#
 # Exit codes:
 #   0   spawned (background) or worker succeeded (foreground)
 #   1   bad usage / worker failed
@@ -483,6 +488,22 @@ case "$role" in
   *)              log="$ORCH/logs/${artifact}-${role}-${ts}.log" ;;
 esac
 
+# A session id per worker (a client's LVI-081): the CLI writes its transcript
+# under that id, which is what lv-usage.sh prices after the worker exits, and
+# what a parked worker is resumed by (LVI-073). Kept beside the pidfile, as
+# "<uuid> TAB <model> TAB <artifact> TAB <cwd>", and left after the exit — a
+# resume needs it then.
+session_id="${LV_TEST_SESSION_ID:-$(uuidgen 2>/dev/null | tr 'A-Z' 'a-z')}"
+[ -n "$session_id" ] || session_id=$(python3 -c 'import uuid; print(uuid.uuid4())' 2>/dev/null || true)
+sessionfile="$ORCH/logs/${num}-${role}.session"
+if [ -n "$session_id" ]; then
+  printf '%s\t%s\t%s\t%s\n' "$session_id" "$model" "$artifact" "$ROOT" > "$sessionfile"
+  session_args=(--session-id "$session_id")
+else
+  rm -f "$sessionfile"; session_args=()
+fi
+usage_sh="$SELF_DIR/lv-usage.sh"
+
 # One audit per window (a client's LVI-080): the window is spent at launch,
 # so a worker that dies does not start a second one on the next sweep.
 [ "$role" = security-audit ] && "$SELF_DIR/lv-security-audit.sh" --started
@@ -498,10 +519,11 @@ if $foreground; then
   # LV_CLAIM_PID names the claim we just took out FOR this worker, so its own
   # "is this plan free?" check recognises the claim as its own (WFI-073/075).
   ( cd "$ROOT" && LV_UNATTENDED=1 LV_ROLE="$role" LV_ARTIFACT="$artifact" LV_CLAIM_PID=$$ \
-      claude -p --model "$model" --dangerously-skip-permissions "$prompt" ) 2>&1 | tee "$log"
+      claude -p ${session_args[@]+"${session_args[@]}"} --model "$model" --dangerously-skip-permissions "$prompt" ) 2>&1 | tee "$log"
   rc=${PIPESTATUS[0]}
   set -e
   rm -f "$pidfile"
+  [ -n "$session_id" ] && "$usage_sh" "$session_id" "$ROOT" --id "$id" --role "$role" --model "$model" >/dev/null 2>&1 || true
   # Release what we claimed, however the worker ended. A claim outliving its
   # worker parks the artifact until the TTL expires or someone notices.
   rm -f "$claim_dir/.wf-claim"
@@ -544,9 +566,18 @@ nohup bash -c "
     : > '$started_marker'
     cd '$ROOT'
     export LV_CLAIM_PID=\$\$
-    claude -p --model '$model' --dangerously-skip-permissions \"\$LV_PROMPT\"
+    claude -p ${session_id:+--session-id '$session_id'} --model '$model' --dangerously-skip-permissions \"\$LV_PROMPT\"
     rc=\$?
     rm -f '$pidfile'
+    # What it cost (LVI-081). Never fails the worker; pinned path, then the
+    # dispatcher, for the same reason as the refund below.
+    if [ -n '$session_id' ]; then
+      if [ -x '$usage_sh' ]; then
+        '$usage_sh' '$session_id' '$ROOT' --id '$id' --role '$role' --model '$model' >/dev/null 2>&1 || true
+      else
+        '$event_fallback' lv-usage.sh '$session_id' '$ROOT' --id '$id' --role '$role' --model '$model' >/dev/null 2>&1 || true
+      fi
+    fi
     [ -n '$claimfile' ] && rm -f '$claimfile'
     # Before the exit event, so the refund is on the record above the rc that
     # explains it. The marker check below only proves \`bash -c\` began; a

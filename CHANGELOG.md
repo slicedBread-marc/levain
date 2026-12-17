@@ -6,6 +6,29 @@ commits.
 
 ## Unreleased
 
+## 16.87.0 — 2026-12-17
+
+- Every unattended worker's cost is recorded (a client's LVI-081, part A). `lv-spawn.sh` starts
+  each worker as `claude -p --session-id <uuid>` and keeps the uuid in
+  `logs/<num>-<role>.session`; after the worker exits, new `lv-usage.sh` sums its CLI transcript
+  and subagent transcripts per model (input, output, cache-write, cache-read tokens, one count
+  per message) and writes `usage <ID> <role> <model> in=… out=… cw=… cr=… usd=…`, or `… unknown`
+  when there is no transcript — never failing the worker. Prices are Anthropic's published
+  per-model table as of 2026-12-17, overridable per model in `orchestrator.prices.<model>`; every
+  dollar figure is labelled est. `lv-quality.sh` reports est. cost per plan, stage and model
+  (and the monthly roll includes them), and `/lv-tray`'s quality line adds month-to-date est.
+  spend. Interactive sessions are not counted. No backfill.
+- Plans say how anyone will know they worked (part B). The plan template gains `## Success
+  Signal` after `## Goal` (`- <outcome> — check: auto <command|URL|headless> | eyes — after: Nd`,
+  default 14d); `/lv-spec` writes it for plans from a brief, and `lv-plan-lint.sh` warns
+  (`LINT-WARN:`, never a failure) when a brief's plan has none — plans before 16.87.0 are left
+  alone. New `lv-outcome-check.sh`, run by the daily housekeeping tick, records the day a
+  complete plan is first seen on main, runs each `auto` check N days later and appends `##
+  Outcome — YYYY-MM-DD` (met / not met, with evidence) to findings.md on develop; not met files a
+  Low `outcome: PLN-NNN signal not met` bug (agent:outcome-check) and never reopens the plan.
+  `eyes` signals go onto the post-ship checklist with their due date. `lv-quality.sh` reports
+  the signal-met rate.
+
 ## 16.86.1 — 2026-12-17
 
 - The security audit no longer starts the moment a daemon first sees a never-audited project: its

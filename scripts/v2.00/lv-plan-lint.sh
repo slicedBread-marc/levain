@@ -27,6 +27,11 @@
 # that shipped this rule is exempt. One drafted or amended since carries the
 # new version there, and is checked.
 #
+# SUCCESS SIGNAL (a client's LVI-081). A plan spec'd from a brief (a
+# `> **Brief:**` header naming one) should carry `## Success Signal` with at
+# least one `- … — check: auto … | eyes` line. Missing → one `LINT-WARN:` line;
+# never a failure, and never on a plan older than SIGNAL_SINCE.
+#
 # Output: one `LINT: <problem>` line per problem, then
 #   PLAN_LINT_SECURITY=required | not-required | exempt (WF <v>)
 #   PLAN_LINT=pass | fail
@@ -39,6 +44,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SELF_DIR/lv-orch-lib.sh"
 
 SINCE="16.83.0"
+SIGNAL_SINCE="16.87.0"
 
 id="${1:-}"
 case "$id" in -h|--help) wf_usage; exit 0 ;; esac
@@ -50,6 +56,19 @@ plan_md="$root/plans/$id-$slug/plan.md"
 [ -n "$slug" ] && [ -f "$plan_md" ] || { echo "lv-plan-lint: no plan.md for $id" >&2; exit 2; }
 
 wfv=$(wf_registry_field "$id" wf)
+
+# Success Signal: warned, never failed (LVI-081). Printed before any exit below.
+older_than() {   # older_than <version> — the plan's WF predates it
+  printf '%s' "$wfv" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' \
+    && [ "$(printf '%s\n%s\n' "$wfv" "$1" | sort -V | head -1)" != "$1" ]
+}
+if ! older_than "$SIGNAL_SINCE" \
+   && grep -qE '^> \*\*Brief:\*\*[[:space:]]*[^[:space:]_]' "$plan_md" \
+   && ! grep -qiE '^> \*\*Brief:\*\*[[:space:]]*(—|-|none|n/a)[[:space:]]*$' "$plan_md"; then
+  if ! wf_section_body "$plan_md" "Success Signal" | grep -qE '^[[:space:]]*-[[:space:]].*check:[[:space:]]*(auto|eyes)'; then
+    echo "LINT-WARN: plan comes from a brief and has no ## Success Signal line (- <outcome> — check: auto … | eyes — after: Nd)"
+  fi
+fi
 if printf '%s' "$wfv" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' \
    && [ "$(printf '%s\n%s\n' "$wfv" "$SINCE" | sort -V | head -1)" != "$SINCE" ]; then
   echo "PLAN_LINT_SECURITY=exempt (WF $wfv)"

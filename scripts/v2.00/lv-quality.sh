@@ -21,6 +21,12 @@
 #   fix cycles per plan   `→active` transitions after a plan's first `→verify`
 #   time in state         median hours from entering a state to leaving it
 #   verify clean-pass     verify→testing ÷ every transition out of verify
+#   est. cost             `usage` events (lv-usage.sh, a client's LVI-081) summed
+#                         per plan, per stage (role) and per model. Spawned
+#                         workers only: interactive sessions are not counted.
+#                         --summary adds the month-to-date est. spend
+#   signal-met rate       `## Outcome` entries lv-outcome-check.sh appended to
+#                         findings.md in the window: met ÷ (met + not met)
 #
 # Sources: `transition` events (LVI-074) in .claude/orchestrator/events.log and
 # bug.md headers. No backfill — the counts start when this ships; events.log
@@ -138,6 +144,44 @@ vout=$(val VERIFY_OUT); vout=${vout:-0}; vclean=$(val VERIFY_CLEAN); vclean=${vc
 cplans=$(val CYCLE_PLANS); cplans=${cplans:-0}; cycles=$(val CYCLES); cycles=${cycles:-0}
 nevents=$(val EVENTS); nevents=${nevents:-0}
 
+# ── Cost: usage events (LVI-081) ────────────────────────────────────────────
+# <kind> TAB <key> TAB <usd> rows (kind plan|stage|model), and TOTAL / UNKNOWN.
+cost_rows() {   # cost_rows <from> <to>
+  [ -f "$EVENTS" ] || return 0
+  awk -F'\t' -v from="$1" -v to="$2" '
+    $2 == "usage" && $1 >= from && (to == "9999" || $1 < to) {
+      n = split($4, w, " "); role = w[1]; model = w[2]
+      if (w[3] == "unknown") { unk++; next }
+      usd = ""; for (i = 3; i <= n; i++) if (w[i] ~ /^usd=/) usd = substr(w[i], 5)
+      if (usd == "" || usd == "?") { unk++; next }
+      plan[$3] += usd; stage[role] += usd; mod[model] += usd; tot += usd
+    }
+    END {
+      for (k in plan) printf "plan\t%s\t%.2f\n", k, plan[k]
+      for (k in stage) printf "stage\t%s\t%.2f\n", k, stage[k]
+      for (k in mod) printf "model\t%s\t%.2f\n", k, mod[k]
+      printf "TOTAL\t-\t%.2f\nUNKNOWN\t-\t%d\n", tot, unk
+    }' "$EVENTS"
+}
+costs=$(cost_rows "$from" "$to")
+cost_total=$(printf '%s\n' "$costs" | awk -F'\t' '$1 == "TOTAL" { print $3 }'); cost_total=${cost_total:-0.00}
+cost_unknown=$(printf '%s\n' "$costs" | awk -F'\t' '$1 == "UNKNOWN" { print $3 }'); cost_unknown=${cost_unknown:-0}
+cost_table() {   # cost_table <kind>
+  printf '%s\n' "$costs" | awk -F'\t' -v k="$1" '$1 == k { printf "| %s | $%s est. |\n", $2, $3 }' | sort
+}
+
+# ── Success signals: ## Outcome entries in findings.md (LVI-081) ────────────
+sig=$(for f in plans/*/findings.md; do
+  [ -f "$f" ] || continue
+  awk -v from="${from:0:10}" -v to="${to:0:10}" '
+    /^## Outcome — / { d = $4; on = (d >= from && (to == "9999" || d < to)); next }
+    /^## / { on = 0 }
+    on && /^- not met:/ { nm++ ; next }
+    on && /^- met:/ { m++ }
+    END { printf "%d %d\n", m, nm }' "$f"
+done | awk '{ m += $1; nm += $2 } END { printf "%d %d", m, nm }')
+sig_met=${sig% *}; sig_not=${sig#* }
+
 pct() { if [ "$2" -gt 0 ]; then awk -v a="$1" -v b="$2" 'BEGIN { printf "%d%%", (a * 100) / b + 0.5 }'; else printf 'n/a'; fi; }
 ratio() { if [ "$2" -gt 0 ]; then awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f", a / b }'; else printf 'n/a'; fi; }
 
@@ -149,9 +193,10 @@ medians=$(printf '%s\n' "$metrics" | awk -F'\t' '$1 == "MEDIAN" { printf "| %s |
 
 case "$mode" in
   summary)
-    printf 'quality (%sd): escapes %s · security %s · fix cycles %s · verify clean %s\n' \
+    mtd=$(cost_rows "${now_iso:0:7}-01T00:00:00Z" 9999 | awk -F'\t' '$1 == "TOTAL" { print $3 }')
+    printf 'quality (%sd): escapes %s · security %s · fix cycles %s · verify clean %s · est. spend MTD $%s\n' \
       "$days" "$(pct "$escapes" "$completed")" "$(pct "$sec_escapes" "$completed")" \
-      "$(ratio "$cycles" "$cplans")" "$(pct "$vclean" "$vout")"
+      "$(ratio "$cycles" "$cplans")" "$(pct "$vclean" "$vout")" "${mtd:-0.00}"
     exit 0 ;;
 esac
 
@@ -165,9 +210,22 @@ render() {
   printf '| Security escape rate (`security:` bugs) | %s |\n' "$sec_rate"
   printf '| Fix cycles per plan (`active` after first `verify`) | %s |\n' "$fix_cycles"
   printf '| Verify clean-pass rate | %s |\n' "$clean_rate"
+  printf '| Success signals met (`## Outcome`) | %s |\n' "$(pct "$sig_met" $((sig_met + sig_not))) ($sig_met/$((sig_met + sig_not)))"
+  printf '| Workers cost (spawned workers only) | $%s est.%s |\n' "$cost_total" \
+    "$([ "$cost_unknown" -gt 0 ] && printf ' + %s run(s) with no transcript' "$cost_unknown")"
   printf '\n## Median time in state\n\n'
   if [ -n "$medians" ]; then printf '| State | Median | Samples |\n|-|-|-|\n%s\n' "$medians"
   else printf 'No completed stays in the window.\n'; fi
+  printf '\n## Estimated cost\n\n'
+  printf '> Spawned workers only (lv-usage.sh); interactive sessions are not counted. Prices are\n'
+  printf '> estimates from the published per-model table or orchestrator.prices.\n\n'
+  if [ "$(printf '%s\n' "$costs" | grep -c '^plan')" -eq 0 ]; then
+    printf 'No priced worker runs in the window.\n'
+  else
+    printf '| Plan | Est. cost |\n|-|-|\n%s\n\n' "$(cost_table plan)"
+    printf '| Stage | Est. cost |\n|-|-|\n%s\n\n' "$(cost_table stage)"
+    printf '| Model | Est. cost |\n|-|-|\n%s\n' "$(cost_table model)"
+  fi
 }
 
 if [ "$mode" = report ]; then render; exit 0; fi

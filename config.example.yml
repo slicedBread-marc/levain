@@ -930,6 +930,15 @@ orchestrator:
     # release: haiku
     # deploy: haiku
 
+  # What a spawned worker costs (a client's LVI-081). lv-spawn.sh starts each one with
+  # `claude -p --session-id <uuid>`; lv-usage.sh prices its transcript after it exits and
+  # writes a `usage` event, which lv-quality.sh sums per plan, stage and model (est. USD).
+  # The built-in table is Anthropic's published pricing as of the version that shipped it.
+  # Override a row as "<input> <output> <cache-write> <cache-read>" USD per million tokens,
+  # keyed by family alias or full model id. Interactive sessions are never counted.
+  # prices:
+  #   opus: "4 20 5 0.20"
+
   # Cross-plan consistency pass. When a plan with declared Deps reaches `ready`,
   # a worker reads it plus its whole dependency closure and checks only the
   # claims BETWEEN plans: consumed APIs exist with the assumed shape, required

@@ -35,6 +35,15 @@ Why it matters and any additional context (optional paragraph).
 <!-- Managed by lv-spec via lv-goal-push.sh / lv-goal-pop.sh. Do not edit manually. -->
 <!-- | Date | Previous Goal | Trigger | Resolution | -->
 
+## Success Signal
+<!-- How anyone will know, after shipping, that the Goal was met (a client's LVI-081).
+     Required for a plan spec'd from a brief; optional for a bug-fix plan.
+     One line per signal. `auto` is a command (exit 0 = met), a URL (2xx/3xx = met) or an
+     lv-headless-*.sh call, run by the daemon's daily tick N days after the plan reaches main;
+     `eyes` goes onto the post-ship checklist with its due date. after: defaults to 14d. -->
+- <observable outcome> — check: auto <command or URL or headless-eval> — after: 14d
+- <observable outcome> — check: eyes — after: 30d
+
 ## Prerequisites
 - What must be true before implementation starts (merged PRs, running services, etc.)
 - List any files the implementer should read first for context.

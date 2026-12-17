@@ -21,6 +21,7 @@ ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad() { echo "  ✗ $1"; [ $# -gt 1 ] && echo "      $2"; FAIL=$((FAIL + 1)); }
 assert_eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "want [$2], got [$3]"; fi; }
 assert_has() { if printf '%s' "$3" | grep -qF -- "$2"; then ok "$1"; else bad "$1" "no [$2] in: $(printf '%s' "$3" | head -c 700)"; fi; }
+assert_not() { if printf '%s' "$3" | grep -qF -- "$2"; then bad "$1" "unexpected [$2]"; else ok "$1"; fi; }
 unset LV_UNATTENDED
 
 C="$TEST_DIR/c"; git init -q -b develop "$C"; cd "$C" || exit 1
@@ -147,6 +148,19 @@ assert_has "paths and the attempt limit fill the check" "lv-headless-http.sh htt
 assert_has "…attemptLimit + 1 attempts" "--repeat 4 --expect-status 429,423" "$("$CAT" --check SEC-RATE --base http://x.test)"
 pw=$("$CAT" --check SEC-PASSWORD --base http://x.test | sed -n 's/.*&Password=\([^&]*\)&.*/\1/p')
 assert_eq "a short password is minPasswordLength - 1 characters" "9" "${#pw}"
+
+echo "5. ## Success Signal is warned, never failed (a client's LVI-081)"
+sed -i.bak 's/^| PLN-002 | label | draft | — | — | 2026-12-17 | 16.83.0 |/| PLN-002 | label | draft | — | — | 2026-12-17 | 16.87.0 |/' plans/REGISTRY.md; rm -f plans/REGISTRY.md.bak
+printf '# Label\n\n> **Brief:** briefs/label.md\n\n## Goal\nRename the print button label.\n\n## Steps\n\n### Step 1: Label\n- **Files:** modify `src/App/print.html`\n' > plans/PLN-002-label/plan.md
+out=$(lint PLN-002); rc=$?
+assert_has "a brief's plan with no signal is warned" "LINT-WARN: plan comes from a brief and has no ## Success Signal" "$out"
+assert_eq "…and still passes" "0" "$rc"
+printf '# Label\n\n> **Brief:** briefs/label.md\n\n## Goal\nRename it.\n\n## Success Signal\n- clicks rise — check: auto true — after: 14d\n' > plans/PLN-002-label/plan.md
+assert_not "a signal silences it" "LINT-WARN" "$(lint PLN-002)"
+printf '# Label\n\n> **Bug:** BUG-004 — label\n\n## Goal\nRename it.\n' > plans/PLN-002-label/plan.md
+assert_not "a bug-fix plan is not warned" "LINT-WARN" "$(lint PLN-002)"
+printf '# Old\n\n> **Brief:** briefs/old.md\n\n## Goal\nx\n' > plans/PLN-003-old/plan.md
+assert_not "an older plan is not warned (no retroactive edits)" "LINT-WARN" "$(lint PLN-003)"
 
 echo
 echo "plan-lint: $PASS passed, $FAIL failed"
