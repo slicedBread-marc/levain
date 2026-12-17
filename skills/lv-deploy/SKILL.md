@@ -507,6 +507,11 @@ Before starting, confirm E2E passed on release:
     ```bash
     scripts/lv-exec.sh lv-autonomy.sh production-push
     ```
+    **Immediately before any `git push origin main`** (here, at the gate's answer, or with
+    `--push`), capture what production is already throwing (a client's LVI-083):
+    ```bash
+    scripts/lv-exec.sh lv-post-deploy-logs.sh --baseline   # POSTDEPLOY_LOGS=baseline <n> | not configured
+    ```
     Exit `0` — run `git push origin main` and say, in the completion message, what authorized it
     — quote the script's line: a standing grant; **the pre-launch default**, which answers `0`
     while `projectProfile.tier` is `pre-launch` and `projectProfile.live_from` is unset or still
@@ -563,6 +568,10 @@ Before starting, confirm E2E passed on release:
       listing every plan's Rollback section, and logged the event. **Do not roll back, revert or
       re-push.** The push stands; a human decides at `/lv-attend`. Report the red lines and the
       gate. That gate is never self-answered, pre-launch included.
+    - `POSTDEPLOY_LOGS=…` — not red, it started a detached 10-minute watch of the production logs
+      (LVI-083): each new error signature files its own bug (agent:post-deploy) and 20 occurrences
+      open the `deploy-health` gate. Quote the line; `not configured` goes in the report as
+      `post-deploy logs: not configured`. Do not wait for the watch.
 
 15. **Reclaim the plans' Docker images, then unclaim and display success:**
     ```bash

@@ -250,6 +250,14 @@ production_url: ""
 #                      main that the harness can find by itself
 health_path: "/health"
 post_deploy_smoke: ""
+# Production logs after a deploy (a client's LVI-083). A command that prints recent production log
+# lines to stdout and reads LV_SINCE=<minutes>, e.g. "fly logs -a my-app --no-tail" or
+# "ssh host journalctl -u app --since \"-${LV_SINCE}min\" --no-pager". Before the push lv-deploy
+# takes a 60-minute baseline; after a green post-deploy check it watches 10 minutes, filing one bug
+# per new error signature (type + frame, status + route — never raw log text) and opening the
+# deploy-health gate at 20 occurrences. The daily tick (security.scanHour) reads 24 hours.
+# Empty: `post-deploy logs: not configured`.
+post_deploy_logs_command: ""
 #   deploy:
 #     workflow: "deploy.yml"
 

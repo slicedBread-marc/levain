@@ -27,12 +27,19 @@
 # Nothing configured is `not configured`, not an error. The optional
 # `post-deploy-check` pack hook gets the verdict either way.
 #
+# Then the logs (a client's LVI-083): unless the result is red,
+# lv-post-deploy-logs.sh --watch is started detached for the batch's plans —
+# new error signatures in production logs over the next 10 minutes file bugs,
+# and 20 occurrences open the deploy-health gate. With no
+# post_deploy_logs_command it prints `post-deploy logs: not configured`.
+#
 # Output (stdout):
 #   POSTDEPLOY_CI=pass | fail (<conclusion>) | timeout | skipped (<why>)
 #   POSTDEPLOY_HEALTH=pass | fail | skipped (<why>)
 #   POSTDEPLOY_SMOKE=pass | fail (exit <n>) | skipped (<why>)
 #   POSTDEPLOY=green | red | not configured
 #   POSTDEPLOY_GATE=<artifact>   when a gate was opened
+#   POSTDEPLOY_LOGS=not configured | watching (…)
 # Exit 0 green or not configured · 1 red · 2 usage.
 
 set -uo pipefail
@@ -176,6 +183,14 @@ if [ "$verdict" = red ]; then
   else
     echo "lv-post-deploy: red, and no plan carries code in this push to hold a gate — read $ctx" >&2
   fi
+fi
+
+# ── Logs (LVI-083) ──────────────────────────────────────────────────────────
+if [ "$verdict" != red ]; then
+  BATCH_PLANS=""
+  eval "$("$SELF_DIR/lv-batch-plans.sh" "$base" "$sha" 2>/dev/null | grep '^BATCH_PLANS=')" 2>/dev/null || true
+  "$SELF_DIR/lv-post-deploy-logs.sh" --watch --detach ${BATCH_PLANS:+--plans "$BATCH_PLANS"} 2>/dev/null \
+    | grep '^POSTDEPLOY_LOGS=' || true
 fi
 
 hook_verdict=$(printf '%s' "$verdict" | tr ' ' '-')

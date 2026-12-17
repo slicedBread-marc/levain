@@ -6,6 +6,24 @@ commits.
 
 ## Unreleased
 
+## 16.90.0 — 2026-12-17
+
+- New production errors after a deploy are noticed by the pipeline (a client's LVI-083). New
+  `post_deploy_logs_command` in levain.yml prints recent production log lines (reads
+  `LV_SINCE=<minutes>`); empty, the deploy report says `post-deploy logs: not configured`. New
+  `lv-error-signatures.sh` turns log lines into signatures — .NET unhandled exceptions and
+  `fail:` entries as type + first frame in `namespace_convention`, Node stacks likewise, 5xx
+  lines as status + route template, other `Error:`/`Exception` lines as 80 normalised characters
+  (numbers, GUIDs, hex, emails, timestamps, token-like strings) — sha1 of each; raw log text is
+  never stored or filed. New `lv-post-deploy-logs.sh`: `/lv-deploy` takes a 60-minute
+  `--baseline` just before pushing `main`; `lv-post-deploy.sh`, unless red, starts a detached
+  10-minute `--watch` that files one bug per signature absent from the baseline and from
+  `.claude/orchestrator/state/error-signatures` (agent:post-deploy; High for a 5xx or ≥5
+  occurrences, else Medium; `--regresses` the single plan of the release, else unknown with the
+  plans listed; production_logs_url attached) and opens the `deploy-health` gate at 20
+  occurrences. No rollback. The daily scan tick (`security.scanHour`) reads 24 hours and files
+  new signatures the same way, deduped against open bugs.
+
 ## 16.89.0 — 2026-12-17
 
 - Every bug that escaped a shipped plan is reviewed for which stage should have caught it (a

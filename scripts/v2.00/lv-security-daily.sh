@@ -23,6 +23,8 @@
 # via lv-bug-new.sh --severity High --source agent:security-scan
 # --regresses pre-existing, and logs a `security-daily` event either way.
 # Projects without the daemon see the last scan's age in /lv-tray.
+# The same run reads the last 24 hours of production logs
+# (lv-post-deploy-logs.sh --daily, a client's LVI-083).
 #
 # Exit 0 · 1 --due: not due · 2 usage.
 
@@ -89,6 +91,8 @@ run() {
   fi
   printf '%s\t%s\t%s\n' "$today" "$(wf_now)" "${result:-error (exit $rc)}" > "$STATE"
   wf_event security-daily "${main:0:9}" "main scanned: ${result:-error (exit $rc)}; $filed filed, $known already open"
+  # The same tick reads a day of production logs (a client's LVI-083).
+  "$SELF_DIR/lv-post-deploy-logs.sh" --daily 2>&1 | grep '^POSTDEPLOY_LOGS=' || true
   echo "daily scan of main ${main:0:9}: ${result:-error (exit $rc)} — $filed bug(s) filed, $known already open"
 }
 
