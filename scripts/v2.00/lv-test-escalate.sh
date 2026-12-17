@@ -118,6 +118,9 @@ http://localhost:${FEATURE_PORT:-<FEATURE_PORT>} if any honest script can.
   the tester believes the saved file, not your words.
 - A criterion that changes what an account holds runs on
   \`lv-fresh-account.sh c<N>-<build short sha>\` (unset: the recipe's accounts).
+- Set up from each criterion's \`[start: <token>]\`: anonymous, signed-in (the
+  recipe), fresh-account (\`lv-fresh-account.sh\`), a dev route, or
+  fixture:<name> (levain.yml test_fixtures). Then run its actions.
 - A missing verb is never a reason: write the Playwright script.
 - Stop by ${timeout} minutes after you start. Report what is left as
   \`LEFT <N> setup-failed timeout\`.

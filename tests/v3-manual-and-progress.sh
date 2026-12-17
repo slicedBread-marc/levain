@@ -266,6 +266,35 @@ assert_eq "no open blocking criteria" "0" "$MANUAL_OPEN_BLOCKING"
 eval "$("$SCRIPT_DIR/lv-manual-lint.sh" PLN-020 --counts)"
 assert_eq "pre-v6 criteria count as blocking" "2" "$MANUAL_OPEN_BLOCKING"
 
+# A client's LVI-065: every Chrome-Assisted criterion names its start state.
+mkdir -p plans/PLN-030-start
+printf '| PLN-030 | start | draft | — | — | 2026-12-17 | 16.73.0 | ux | — |\n| PLN-031 | oldstart | draft | — | — | 2026-12-17 | 16.72.0 | ux | — |\n' > "$TEST_DIR/rows"
+awk -v rows="$TEST_DIR/rows" '/^<!-- Counter/ { while ((getline r < rows) > 0) print r } { print }' plans/REGISTRY.md > plans/REGISTRY.md.new && mv plans/REGISTRY.md.new plans/REGISTRY.md
+cp "$TEST_DIR/fixture-cfg" levain.yml 2>/dev/null || cp levain.yml "$TEST_DIR/fixture-cfg"
+printf 'test_fixtures:\n  chapter-part-answered: "/dev/round?answered=1 — a chapter with part one answered"\n' >> levain.yml
+cat > plans/PLN-030-start/plan.md << 'P'
+> **schema_version:** 6
+
+#### Chrome-Assisted
+- [ ] /round [start: fixture:chapter-part-answered] — the answer survives Back
+- [ ] /round [start: signed-in] — the draft survives a reload
+- [ ] /round [start: /dev/round?fresh=1] — a fresh round opens empty
+- [ ] /round — the summary shows the score
+- [ ] /round [start: fixture:nope] — the summary shows the date
+- [ ] /round [start: logged-out] — the summary shows the name
+P
+mkdir -p plans/PLN-031-oldstart; cp plans/PLN-030-start/plan.md plans/PLN-031-oldstart/plan.md
+lint_out=$("$SCRIPT_DIR/lv-manual-lint.sh" PLN-030 2>/dev/null); rc=$?
+assert_eq "missing or unknown starts fail a plan on the enforcing version" "1" "$rc"
+assert_eq "three findings: none, an undeclared fixture, an unknown token" "3" "$(printf '%s\n' "$lint_out" | grep -cE 'no-start|unknown-start')"
+assert_contains "a missing start is named" "no-start	/round — the summary shows the score" "$lint_out"
+assert_contains "an undeclared fixture is named" "fixture:nope is not a key of levain.yml test_fixtures" "$lint_out"
+assert_eq "declared fixtures, signed-in and dev routes pass" "0" "$(printf '%s\n' "$lint_out" | grep -cE 'survives Back|survives a reload|opens empty')"
+lint_err=$("$SCRIPT_DIR/lv-manual-lint.sh" PLN-031 2>&1 >/dev/null); rc=$?
+assert_eq "an older plan is grandfathered: exit 0" "0" "$rc"
+assert_contains "but warned" "warn (grandfathered, WF 16.72.0 < 16.73.0)" "$lint_err"
+cp "$TEST_DIR/fixture-cfg" levain.yml
+
 # ── The template's own Review block is not a review (WFI-236) ──────────
 #
 # wf_review_has_content filtered the menu line and the stamp hint and nothing

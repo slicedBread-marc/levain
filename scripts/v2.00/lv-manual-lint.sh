@@ -105,7 +105,8 @@
 #   a gate that opens when it needn't, which is the direction this must fail
 #   in.
 #
-# Codes: untagged | unknown-tag | assertable
+# Codes: untagged | unknown-tag | assertable | no-start | unknown-start
+#   (the last two on #### Chrome-Assisted criteria, LVI-065 — see below)
 
 set -euo pipefail
 
@@ -460,6 +461,59 @@ if [ "$mode" = "counts" ]; then
   wf_emit MANUAL_RESOLVED_RECORD "$(printf '%s' "$counts" | cut -f13)"
   wf_emit MANUAL_SCHEMA        "${schema:-0}"
   exit 0
+fi
+
+# ── Chrome-Assisted start states (a client's LVI-065) ─────────────────────
+#
+# "Could not reach state" was the largest reason a criterion reached a person
+# (~98 of 383 notes in 30 days), and failures cascaded ("depends on row 1"):
+# a criterion named a route but not the state the page had to be in. Every
+# Chrome-Assisted criterion now names its start after the route:
+#
+#   - [ ] /round [start: fixture:chapter-part-answered] — ...
+#
+# token: anonymous | signed-in | fresh-account | a dev route beginning '/' |
+# fixture:<name>, where <name> is a key of levain.yml test_fixtures:. Missing
+# or unknown fails the lint for a plan whose REGISTRY WF column is
+# START_ENFORCED_FROM or later; an older plan is warned on stderr only.
+START_ENFORCED_FROM="16.73.0"
+if [ "$mode" = "lint" ]; then
+  fixtures=$(wf_cfg_keys test_fixtures 2>/dev/null | tr '\n' ' ')
+  start_out=$(wf_live_criteria "$plan_file" | awk -v fixtures=" $fixtures " '
+    /^####[[:space:]]*Chrome-Assisted/ { in_c = 1; next }
+    /^#+[[:space:]]/ { in_c = 0; next }
+    !in_c || !/^[[:space:]]*-[[:space:]]*\[[ xX]\]/ { next }
+    {
+      text = $0; sub(/^[[:space:]]*-[[:space:]]*\[[ xX]\][[:space:]]*/, "", text)
+      if (!match(text, /\[start:[^]]*\]/)) {
+        printf "F\t%d\tno-start\t%s\t%s\n", NR, text, "no [start: <token>] — name the state the page starts in after the route: anonymous, signed-in, fresh-account, a dev route /..., or fixture:<name> (LVI-065)"
+        next
+      }
+      tok = substr(text, RSTART + 7, RLENGTH - 8); gsub(/^[[:space:]]+|[[:space:]]+$/, "", tok)
+      if (tok == "anonymous" || tok == "signed-in" || tok == "fresh-account" || tok ~ /^\/[^[:space:]]*$/) next
+      if (tok ~ /^fixture:[A-Za-z0-9._-]+$/) {
+        name = substr(tok, 9)
+        if (index(fixtures, " " name " ") > 0) next
+        printf "F\t%d\tunknown-start\t%s\t%s\n", NR, text, "fixture:" name " is not a key of levain.yml test_fixtures — declare it there, or start from the dev route the plan builds (LVI-065)"
+        next
+      }
+      printf "F\t%d\tunknown-start\t%s\t%s\n", NR, text, "[start: " tok "] is not anonymous, signed-in, fresh-account, a dev route /... or fixture:<name> (LVI-065)"
+    }')
+  if [ -n "$start_out" ]; then
+    plan_wf=""
+    lint_id=$(printf '%s' "${plan_id:-$raw_id}" | grep -oE "($LV_PLN_RE)-[0-9]+" || true)
+    [ -n "$lint_id" ] && plan_wf=$(wf_registry_field "$lint_id" wf "$(wf_develop_root)/plans/REGISTRY.md" 2>/dev/null)
+    enforce_start=true
+    if printf '%s' "$plan_wf" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+      [ "$(printf '%s\n%s\n' "$plan_wf" "$START_ENFORCED_FROM" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$START_ENFORCED_FROM" ] \
+        || [ "$plan_wf" = "$START_ENFORCED_FROM" ] || enforce_start=false
+    fi
+    if $enforce_start; then
+      findings=$(printf '%s%s%s' "$findings" "${findings:+$'\n'}" "$start_out")
+    else
+      printf '%s\n' "$start_out" | cut -f2- | sed "s/^/lv-manual-lint: warn (grandfathered, WF $plan_wf < $START_ENFORCED_FROM): /" >&2
+    fi
+  fi
 fi
 
 [ -n "$findings" ] || exit 0

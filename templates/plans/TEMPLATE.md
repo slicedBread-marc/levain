@@ -93,7 +93,9 @@ Structured checks for the **verifier** session to execute after implementation.
 ### Human Test Criteria
 
 #### Chrome-Assisted
-- [ ] `/route` — [objectively verifiable behavior: redirects, content appears, form submits, error shown, state persists]
+_Every criterion names the state the page starts in, after the route: `[start: anonymous | signed-in | fresh-account | /dev/route | fixture:<name>]` (`fixture:` names a key of `levain.yml` `test_fixtures:`)._
+
+- [ ] `/route` [start: signed-in] — [objectively verifiable behavior: redirects, content appears, form submits, error shown, state persists]
 
 #### Manual
 _Every criterion carries a reason tag, written first on the line. Legal tags — and nothing else:_

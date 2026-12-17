@@ -6,6 +6,17 @@ commits.
 
 ## Unreleased
 
+## 16.73.0 — 2026-12-17
+
+- Every Chrome-Assisted criterion names its start state after the route:
+  `- [ ] /round [start: fixture:chapter-part-answered] — …`, where the token is `anonymous`,
+  `signed-in`, `fresh-account`, a dev route beginning `/`, or `fixture:<name>` for a key of the new
+  optional `levain.yml` `test_fixtures:`. `lv-spec` writes it (and adds a step building the dev route
+  or fixture when none exists), `lv-test` and level 2 set up from it, and `lv-manual-lint.sh` fails
+  a missing or unknown start (`no-start`, `unknown-start`) on plans whose registry WF column is
+  16.73.0 or later; older plans are warned only. "Could not reach state" was the largest reason a
+  criterion reached a person (a client's LVI-065).
+
 ## 16.72.0 — 2026-12-17
 
 - `/lv-accept` now shows why each criterion reached the human on the evidence as it stands after its
