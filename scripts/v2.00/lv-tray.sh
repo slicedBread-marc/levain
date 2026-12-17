@@ -189,6 +189,19 @@ plans_context() {
   printf '\n'
 }
 
+# security_banner — what the last security scan could not run (a client's
+# LVI-071: the library installs no tool, so the receipt names the missing one
+# and this is where a person sees it).
+security_banner() {
+  local f missing
+  f=$(ls -t "$ORCH/security"/last-tree.receipt "$ORCH/security"/last-diff.receipt 2>/dev/null | head -1)
+  [ -n "$f" ] || return 0
+  missing=$(sed -n 's/^SECSCAN_MISSING=//p' "$f" | head -1)
+  [ -n "$missing" ] || return 0
+  printf '  %ssecurity scan%s: not installed — %s (the scan skips what it needs them for; a live project cannot release)\n\n' \
+    "$YEL" "$R" "$missing"
+}
+
 # run_list <script> — one lv-list-* script's stdout, from the develop root,
 # tabs turned into 0x1f. They exit 1 when empty, which is not an error here.
 # 0x1f because tab is IFS whitespace: a run of them collapses, so an empty
@@ -839,6 +852,7 @@ render() {
     printf '  %sUSAGE LIMIT%s — %s. Dispatch is held; the daemon tries again at %s.\n\n' \
       "${YEL}${B}" "${R}" "$(cut -f2 "$ORCH/limit-hold" | head -1)" "$(wf_show_time "$(cut -f1 "$ORCH/limit-hold" | head -1)")"
   fi
+  security_banner
   $plans_mode && ! $stats_only && plans_context
 
   if $stats_only; then

@@ -409,6 +409,11 @@ Before starting, confirm E2E passed on release:
    ```
    Exit **0** a run already passed on this exact tip, **1** one failed on it, **2** no receipt — run the suite. The tip is what makes a receipt admissible: a pass measures one tree and says nothing about any other. `SUITE_COLLECTED=never` means the worker that started it walked away, which is the shape above. Quote its `SUITE_RESULT=` and `SUITE_CMD=` lines as the verdict and say which run they came from.
 
+8b. **Run the security scan on merged `main`** (a client's LVI-071) — a script, like the suite:
+   ```bash
+   scripts/lv-exec.sh lv-security-scan.sh --tree
+   ```
+   Quote its `SECSCAN_AUDIT=`, `SECSCAN_SECRETS=`, `SECSCAN_SAST=` and `SECSCAN_RESULT=` lines in the report. **Exit 0** go on (a `pass (warning: <tool> missing)` is a pass while pre-launch: say which tool is missing). **Exit 1** (a fail) or **exit 3** (a live project with a part skipped because its tool is missing) — unless `security.release_gate: off` in `levain.yml`, treat it exactly as a red suite at step 8: abort, leave the guard armed, recover the merge with `lv-deploy-guard.sh --recover --this-run`, record `lv-deploy-suite-memo.sh --fail "security scan: <SECSCAN_RESULT>" --log "<SECSCAN_LOG>"`, and stop. This holds at every tier. Never print a secret: the scan names `file:line rule` only, and so do you.
 8a. **Sanity-check the branch before anything else commits:**
     ```bash
     git branch --show-current    # must print: main

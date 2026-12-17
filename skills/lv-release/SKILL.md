@@ -282,6 +282,11 @@ release-branches/release → release's own permanent worktree — staging enviro
    modified tracked files. **Exit 1 means the local ref is still ahead**: say so in the failure
    report and tell the user the deploy signal is untrustworthy until it is reconciled — never
    report "release was not advanced" over a refusal.
+7a. **Run the security scan on the merged tree** (a client's LVI-071), before anything is pushed:
+   ```bash
+   scripts/lv-exec.sh lv-security-scan.sh --tree
+   ```
+   Quote `SECSCAN_AUDIT=`, `SECSCAN_SECRETS=`, `SECSCAN_SAST=` and `SECSCAN_RESULT=`. **Exit 0** go on; a `pass (warning: <tool> missing)` is a pass while pre-launch, and you name the missing tool in the report. **Exit 1** (a high or critical finding, a secret, a failing SAST) or **exit 3** (a live project with a part skipped for a missing tool): unless `security.release_gate: off` in `levain.yml`, it is a red result at every tier — do not push, run `scripts/lv-exec.sh lv-release-rollback.sh` exactly as for a failed suite, report the receipt lines, and stop. A finding the project accepts belongs in the allowlist (`security.allowlist`, an expiry at most 90 days out), never in a re-run. Never print a secret: the scan names `file:line rule` only, and so do you.
 7b. **Re-judge each express plan on its code** (a client's LVI-070). For every plan in this batch whose `## Lane` reads express, before anything is pushed:
    ```bash
    scripts/lv-exec.sh lv-lane.sh --diff PLN-NNN --stage release

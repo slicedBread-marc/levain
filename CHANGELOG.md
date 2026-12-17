@@ -6,6 +6,23 @@ commits.
 
 ## Unreleased
 
+## 16.77.0 — 2026-12-17
+
+- New `lv-security-scan.sh`: dependency audit, secret scan and an optional SAST command, run
+  deterministically with a receipt, like the suite's (a client's LVI-071). Modes `--diff <base>`
+  (verify), `--tree` (release, deploy, the daily scan) and `--secrets --staged` (commit time).
+  The audit is detected (`dotnet list <sln> package --vulnerable --include-transitive`,
+  `npm audit --omit=dev --audit-level=<failOn>`) or set in `security.audit_command`; secrets use
+  gitleaks when installed, else built-in patterns, and are reported as `file:line rule`, never a
+  value. Receipt: `SECSCAN_AUDIT=` / `SECSCAN_SECRETS=` / `SECSCAN_SAST=` (`pass`,
+  `fail (<n> critical, <n> high)`, `skipped (<why>)`), `SECSCAN_LOG=`, `SECSCAN_TREE=`, reused for
+  the same tree and config for 24 hours. An allowlist (`.levain/security-allow.txt`) needs an
+  expiry at most 90 days out. lv-verify runs `--diff` and files diff-introduced findings
+  `← PLAN-SCOPED`, pre-existing ones `← BROAD-SCOPE BUG-NNN`; **/lv-release and /lv-deploy now run
+  `--tree` and refuse on a fail at every tier** (`security.release_gate: off` turns the refusal
+  off). A part skipped for a missing tool warns while pre-launch and refuses once live; the
+  library installs nothing, and /lv-tray names the missing tool. Keys in `config.example.yml`.
+
 ## 16.76.0 — 2026-12-17
 
 - A change touching auth, secrets or a security-tagged plan always takes the full path (a client's

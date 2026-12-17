@@ -199,7 +199,7 @@ Agent(model: haiku, prompt: "Read all new/modified files in feature-branches/PLN
 Agent(model: haiku, prompt: "Read all new/modified files in feature-branches/PLN-NNN-<slug>/. 
   Security review: SQL/command injection, missing auth checks, hardcoded secrets, 
   data leaks in logs/errors, unvalidated input at boundaries, CSRF/CORS issues. 
-  Also run the project's package audit command if applicable. 
+  The package audit is NOT yours: lv-security-scan.sh runs it (LVI-071). 
   Report findings with file:line and severity. Response under 1500 chars.")
 ```
 
@@ -335,6 +335,15 @@ The reason this exists: `#### Manual` used to cost the planner nothing, so crite
 - **Dependency Inversion** — high-level modules depend on abstractions, not concrete implementations
 
 **5. Security**
+
+**First, the deterministic floor (a client's LVI-071).** In the feature worktree run:
+```bash
+cd feature-branches/PLN-NNN-<slug> && ../../scripts/lv-exec.sh lv-security-scan.sh --diff develop
+```
+Quote its receipt lines (`SECSCAN_AUDIT=`, `SECSCAN_SECRETS=`, `SECSCAN_SAST=`, `SECSCAN_RESULT=`) in findings.md under the verify heading, as plain text. Each line of the file named by `SECSCAN_FINDINGS=` is one finding; its last column decides the tag:
+- `introduced` → `- [ ] **Security**: <package> <advisory> (<severity>) — or <file:line> <rule> ← PLAN-SCOPED`
+- `pre-existing` → file the bug first (*Broad-scope security bugs* below), then `- [ ] **Security**: … ← BROAD-SCOPE BUG-NNN`
+Write a secret as `file:line rule` only — **never copy a value** from any file into findings, a bug or your reply. A `skipped (<tool> not installed)` part is not a finding: quote it, so lv-tray and the release scan see it.
 - **Injection** — user-controlled input is parameterized or sanitized before reaching SQL, shell, template, or OS commands
 - **Authentication & authorization** — new endpoints or actions enforce auth checks; no privilege escalation paths
 - **Secrets** — no API keys, tokens, passwords, or connection strings committed in source; secrets come from environment or vault

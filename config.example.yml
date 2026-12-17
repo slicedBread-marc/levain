@@ -263,6 +263,31 @@ deploy_prebuild_command: ""
 #     - "tests/"
 non_shipping_paths: []
 
+# Security scanning (a client's LVI-071), run by lv-security-scan.sh: verify scans the feature diff
+# (--diff), /lv-release and /lv-deploy scan the whole tree (--tree) and refuse on a fail at every
+# tier, and lv-commit.sh plus the pre-commit hook scan staged lines for secrets. Each run leaves a
+# receipt: SECSCAN_AUDIT= / SECSCAN_SECRETS= / SECSCAN_SAST=, each pass | fail (<n> critical,
+# <n> high) | skipped (<why>), with SECSCAN_LOG= and SECSCAN_TREE=. The library installs no
+# tool: a part skipped because its tool is missing is a warning while pre-launch and a refusal at
+# release and deploy once live; the receipt and /lv-tray name the missing tool.
+security:
+  # Empty = detected: *.sln/*.slnx → dotnet list <sln> package --vulnerable --include-transitive;
+  # package.json → npm audit --omit=dev --audit-level=<failOn>; both when both.
+  audit_command: ""
+  # auto: gitleaks when installed, else the built-in patterns (private-key headers, AWS, GitHub,
+  # Stripe live, Resend and Slack token shapes). off: no secret scan. Output is file:line rule,
+  # never a value. LV_SECRET_SCAN=skip bypasses the commit-time scan, logged with the user.
+  secret_scan: auto
+  # Optional, e.g. "semgrep --config p/default --error". A non-zero exit is a fail.
+  sast_command: ""
+  # critical | high | moderate — the lowest severity that fails a scan.
+  failOn: high
+  # Lines: <advisory-or-fingerprint> <expires YYYY-MM-DD> <reason>. A secret's fingerprint is
+  # <file>:<rule>. No expiry, or one more than 90 days out, is invalid; expired stops suppressing.
+  allowlist: .levain/security-allow.txt
+  # on: /lv-release and /lv-deploy refuse on a failing scan. off: they run it and report only.
+  release_gate: on
+
 # Local dev environment — auto-start on implement commits (optional).
 # If set, a 60-minute idle timer starts on every implement( commit and on manual start.
 # The environment stops automatically when the timer expires. Any commands work;
