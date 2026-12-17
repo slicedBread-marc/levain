@@ -50,6 +50,24 @@ PY
   [ -z "$noclaude" ] && ok "every suite and smoke job first asserts no real claude" || bad "every suite and smoke job first asserts no real claude" "$noclaude"
 fi
 
+# pr.yml's two own checks (the coordinator's LVI-100).
+SC="$LIB_ROOT/.github/scripts/skills-check.sh"
+if [ -x "$SC" ]; then
+  T=$(cd "$(mktemp -d)" && pwd -P); trap 'rm -rf "$T"' EXIT
+  "$SC" "$LIB_ROOT"/skills/*/SKILL.md >/dev/null && ok "skills-check passes every skill in the library" || bad "skills-check passes every skill in the library" "$("$SC" "$LIB_ROOT"/skills/*/SKILL.md | grep FAIL)"
+  mkdir -p "$T/lv-zz"; printf -- '---\nname: lv-zz\ndescription: x\n---\nbody\n' > "$T/lv-zz/SKILL.md"
+  out=$("$SC" "$T/lv-zz/SKILL.md"); rc=$?
+  [ "$rc" -ne 0 ] && case "$out" in *"no **\`help\`"*) true ;; *) false ;; esac && ok "and fails one with no help line, saying so" || bad "and fails one with no help line" "$out"
+  printf -- '---\nname: lv-other\ndescription: x\n---\n' > "$T/lv-zz/SKILL.md"
+  out=$("$SC" "$T/lv-zz/SKILL.md")
+  case "$out" in *"is not its folder"*) ok "and one whose name is not its folder" ;; *) bad "and one whose name is not its folder" "$out" ;; esac
+  L="$LIB_ROOT/.github/pr-denylist.txt"
+  # Built from pieces, so this file holds no home path itself.
+  u=Users; printf 'see /%s/someone/notes\n' "$u" > "$T/hit"; printf 'fine: /usr/local/bin, /home/runner/work, /%s/Shared/x\n' "$u" > "$T/clean"
+  ( cd "$LIB_ROOT" && LV_DENYLIST="$L" ./check-denylist.sh --require-list --text "$T/hit" >/dev/null 2>&1 ); [ $? -eq 1 ] && ok "the PR denylist catches a home path" || bad "the PR denylist catches a home path"
+  ( cd "$LIB_ROOT" && LV_DENYLIST="$L" ./check-denylist.sh --require-list --text "$T/clean" >/dev/null 2>&1 ) && ok "and passes a runner's paths" || bad "and passes a runner's paths"
+fi
+
 echo
 echo "Passed: $PASS   Failed: $FAIL"
 [ "$FAIL" -eq 0 ]

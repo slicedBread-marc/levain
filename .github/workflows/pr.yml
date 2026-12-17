@@ -1,0 +1,87 @@
+# Runs the pull request template's checklist on every pull request, so the
+# maintainer reads an already-checked patch before applying it privately:
+#   - the library suite (suite.yml: macOS, Ubuntu, macOS bash 3.2, no pack);
+#   - check-denylist.sh --outbound over the patch (git format-patch base..head),
+#     with the generic machine-path patterns in .github/pr-denylist.txt, run as
+#     a throwaway user so the runner's own login and home are not the list;
+#   - the mechanical part of docs/prompt-contract.md for each changed SKILL.md.
+# It never merges or closes anything: pull requests are still applied
+# privately as patches and closed by hand (CONTRIBUTING.md). `pull_request`
+# only, read-only token, no secrets; GitHub's default approval for a
+# first-time contributor's run stays on.
+name: pr
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    if: github.repository == 'slicedBread-marc/levain'
+    uses: ./.github/workflows/suite.yml
+
+  denylist:
+    if: github.repository == 'slicedBread-marc/levain'
+    name: denylist (the patch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: No real claude on the runner
+        run: |
+          if command -v claude >/dev/null 2>&1; then
+            echo "a test must stub claude (PATH or LV_SWEEP_CLAUDE)"; exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: check-denylist.sh --outbound over the patch
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git format-patch --stdout "$BASE..$HEAD" > "$RUNNER_TEMP/pr.patch"
+          sudo useradd -m levainci
+          sudo cp -R "$GITHUB_WORKSPACE" /home/levainci/levain
+          sudo cp "$RUNNER_TEMP/pr.patch" /home/levainci/pr.patch
+          sudo chown -R levainci /home/levainci
+          sudo -u levainci -H bash -c 'cd ~/levain \
+            && git config --global --add safe.directory "*" \
+            && LV_PACKS= LV_DEPLOYMENTS=/dev/null LV_DENYLIST="$PWD/.github/pr-denylist.txt" \
+               ./check-denylist.sh --outbound --text ~/pr.patch'
+
+  skills:
+    if: github.repository == 'slicedBread-marc/levain'
+    name: skills (prompt contract)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: No real claude on the runner
+        run: |
+          if command -v claude >/dev/null 2>&1; then
+            echo "a test must stub claude (PATH or LV_SWEEP_CLAUDE)"; exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Each changed SKILL.md
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE...$HEAD" -- 'skills/*/SKILL.md')
+          if [ -z "$changed" ]; then echo "no SKILL.md changed"; exit 0; fi
+          # shellcheck disable=SC2086
+          .github/scripts/skills-check.sh $changed
+          bash tests/skill-help.sh

@@ -1,0 +1,7 @@
+# Patterns pr.yml's denylist check adds for a pull request's patch. The
+# maintainer's own list is private and never reaches a runner, so these are
+# the generic ones: a path that names a person's machine has no place in a
+# patch to a public repository (CONTRIBUTING.md, "What to leave out").
+(?<![\w.-])/Users/(?!Shared/)[A-Za-z0-9._-]+/
+(?<![\w.-])/home/(?!runner/|levainci/)[A-Za-z0-9._-]+/
+(?<![\w.-])[A-Za-z]:\\\\?Users\\\\?[A-Za-z0-9._-]+

@@ -51,6 +51,9 @@ against your home path, your login name and every project in your registry. Clea
 - **Check the diff** for the details listed above:
   `git format-patch --stdout origin/main..HEAD | ./check-denylist.sh --outbound --text -`.
 
+A pull request is checked automatically: the suite, the denylist over your patch, and the shape of
+any `SKILL.md` you changed. The results show on the pull request.
+
 **Your pull request will be closed, not merged, and that is how acceptance looks here.** The
 public history is rebuilt from a private copy of the library, so a merge on GitHub would be
 overwritten by the next publish. The maintainer reads the pull request, applies it there as a

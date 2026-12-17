@@ -6,6 +6,14 @@ commits.
 
 ## Unreleased
 
+## 16.100.0 — 2026-12-17
+
+- A pull request on the public repository is checked automatically (the coordinator's LVI-100):
+  `.github/workflows/pr.yml` runs the suite, `check-denylist.sh --outbound` over the patch (with
+  generic machine-path patterns, as a throwaway user), and the mechanical prompt-contract checks
+  on each changed `SKILL.md` (`.github/scripts/skills-check.sh`). It never merges or closes
+  anything; pull requests are still applied privately as patches.
+
 ## 16.99.1 — 2026-12-17
 
 - A `SECURITY.md` says how to report a vulnerability in Levain privately, through GitHub's
