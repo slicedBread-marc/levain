@@ -343,6 +343,10 @@ COLLECT_SECS="${LV_RACK_COLLECT_SECS:-60}"      # a full collect, when no reader
 COLLECTOR_IDLE="${LV_RACK_IDLE_SECS:-300}"      # exit after this long with no reader
 COLLECTOR_STALE="${LV_RACK_STALE_SECS:-15}"     # a heartbeat older than this is a dead collector
 COLLECTOR_TICK="${LV_RACK_TICK:-1}"
+# One pidfile per open board (the coordinator's LVI-103). Coordinator state,
+# beside the cache rather than in it: LV_RACK_BOARDS is the test seam.
+BOARDS_DIR="${LV_RACK_BOARDS:-$COORD_DIR/.claude/orchestrator/rack/boards}"
+COLLECTOR_VER="$CACHE_DIR/collector.version"
 # No jq, no JSON, so no collector: the board then collects in-process as it did
 # before LVI-048. LV_RACK_COLLECTOR=off forces that.
 USE_COLLECTOR=false
@@ -459,6 +463,8 @@ AGE_MID=45
 # menu already gated on, just readable from inside the --watch loop too.
 sel_idx=""
 interactive_watch=false
+BOARD_TTY=""
+BOARD_NOTES=""
 
 # sel_name — the project sel_idx currently points at, remembered by NAME so a
 # refresh that re-sorts the columns can put the cursor back on the same
@@ -1268,6 +1274,9 @@ collector_main() {
   c_seq=0; c_job_pid=""; c_job_file=""; c_job_kind=""; c_job_tokens=""
   c_last_full=0; c_last_read="$COLLECTOR_STARTED"; c_interval="$COLLECT_SECS"; want_dormant=false
   collector_claim || { collector_log "not started: a live collector holds $CACHE_DIR"; return 0; }
+  # Which library code this collector runs, so a board on newer code can
+  # replace it (the coordinator's LVI-103).
+  printf '%s %s\n' "$$" "$(rack_code_version)" > "$COLLECTOR_VER" 2>/dev/null
   trap 'collector_stop' EXIT
   trap 'exit 0' INT TERM HUP
   collector_log "start (idle ${COLLECTOR_IDLE}s, interval ${COLLECT_SECS}s)"
@@ -1299,6 +1308,137 @@ collector_main() {
     if [ -n "$c_job_pid" ]; then collector_beat collecting; else collector_beat idle; fi
     sleep "$COLLECTOR_TICK"
   done
+}
+
+# ── Boards: one per terminal (the coordinator's LVI-103) ─────────────────
+#
+# On 2026-12-17 six --watch boards were still running from terminals closed
+# days earlier, on three old library versions, each polling every project,
+# while the operator saw one rack. A board now ends with its terminal: it
+# traps HUP and TERM, and each tick it exits when stdin or stdout stops being
+# a terminal or its tty device is gone. Each board started on a terminal
+# keeps a pidfile, BOARDS_DIR/<pid>, holding "tty=<dev> version=<v>
+# started=<stamp>", removed on exit. A board that starts reads the others:
+# a dead pid's file is removed, a live board whose terminal is gone is sent
+# TERM and reported, and a live board on another terminal is left alone and
+# reported. A board on newer library code than the running collector
+# replaces the collector, which otherwise stays the single nohup'd process
+# it always was.
+
+# rack_code_version — the library version of the code this process runs: the
+# install's scripts/gen/<version>-<stamp>/ directory names it. Run from the
+# library itself, the coordinator's stamp stands in. LV_RACK_CODE_V is the
+# test seam.
+rack_code_version() {
+  [ -n "${LV_RACK_CODE_V:-}" ] && { printf '%s' "$LV_RACK_CODE_V"; return 0; }
+  local d; d=$(basename "$(dirname "$HERE")")
+  case "$d" in
+    [0-9]*.[0-9]*.[0-9]*-*) printf '%s' "${d%-*}" ;;
+    *) printf '%s' "$BOARD_V" ;;
+  esac
+}
+
+# version_newer <a> <b> — 0 when dotted version a is newer than b.
+version_newer() {
+  awk -v a="$1" -v b="$2" 'BEGIN {
+    na = split(a, x, "."); nb = split(b, y, "."); n = (na > nb) ? na : nb
+    for (i = 1; i <= n; i++) { if (x[i] + 0 > y[i] + 0) exit 0; if (x[i] + 0 < y[i] + 0) exit 1 }
+    exit 1 }'
+}
+
+# is_board_proc <pid> — that pid is an lv-rack --watch board, so it is safe to
+# signal: a pidfile left by a dead board may name a pid reused since.
+is_board_proc() {
+  ps -p "$1" -o command= 2>/dev/null | grep -q 'lv-rack\.sh.*--watch'
+}
+
+# board_tty_alive <pid> <tty> — the terminal the board recorded still exists
+# and is still that process's controlling terminal. A closed window leaves no
+# device, or a process with none ("??"), or a reused device another process
+# now owns. LV_RACK_TTY_PROBE (a command given <pid> <tty>) is the test seam.
+board_tty_alive() {
+  if [ -n "${LV_RACK_TTY_PROBE:-}" ]; then "$LV_RACK_TTY_PROBE" "$1" "$2"; return; fi
+  [ -n "$2" ] && [ -e "$2" ] || return 1
+  local t; t=$(ps -p "$1" -o tty= 2>/dev/null | tr -d ' ')
+  case "$t" in ''|'?'|'??') return 1 ;; esac
+  [ "$t" = "${2#/dev/}" ]
+}
+
+# board_terminal_gone — this board's own terminal has gone: called each tick.
+board_terminal_gone() {
+  [ -t 0 ] && [ -t 1 ] || return 0
+  ! board_tty_alive "$$" "$BOARD_TTY"
+}
+
+# board_reap — read every other board's pidfile, as a board starts. Prints one
+# line per board it stopped or found, for the footer.
+board_reap() {
+  local f pid tty ver started line
+  [ -d "$BOARDS_DIR" ] || return 0
+  for f in "$BOARDS_DIR"/*; do
+    [ -f "$f" ] || continue
+    pid=$(basename "$f")
+    case "$pid" in ''|*[!0-9]*) continue ;; esac
+    [ "$pid" = "$$" ] && continue
+    tty=""; ver=""; started=""
+    while IFS= read -r line; do
+      case "$line" in
+        tty=*) tty="${line#tty=}" ;; version=*) ver="${line#version=}" ;; started=*) started="${line#started=}" ;;
+      esac
+    done < "$f"
+    if ! kill -0 "$pid" 2>/dev/null || ! is_board_proc "$pid"; then
+      rm -f "$f"; continue
+    fi
+    if board_tty_alive "$pid" "$tty"; then
+      printf 'another rack is open on %s\n' "${tty:-an unknown terminal}"
+    else
+      kill -TERM "$pid" 2>/dev/null
+      rm -f "$f"
+      printf 'stopped an orphaned board (%s, %s, %s)\n' "$pid" "${ver:-?}" "${started:-?}"
+    fi
+  done
+}
+
+# board_register — reap, then record this board. Only a board on a terminal
+# is recorded: a piped or cron'd --watch is not a rack window.
+board_register() {
+  BOARD_NOTES=$(board_reap)
+  mkdir -p "$BOARDS_DIR" 2>/dev/null || return 0
+  printf 'tty=%s\nversion=%s\nstarted=%s\n' "$BOARD_TTY" "$(rack_code_version)" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$BOARDS_DIR/$$" 2>/dev/null
+}
+
+board_unregister() { rm -f "$BOARDS_DIR/$$" 2>/dev/null; return 0; }
+
+# boards_other_count — the live boards other than this one, for the footer.
+boards_other_count() {
+  local f pid n=0
+  for f in "$BOARDS_DIR"/*; do
+    [ -f "$f" ] || continue
+    pid=${f##*/}
+    [ "$pid" = "$$" ] && continue
+    kill -0 "$pid" 2>/dev/null && n=$((n + 1))
+  done
+  printf '%s' "$n"
+}
+
+# collector_upgrade — a board on newer library code than the running
+# collector stops it and starts its own (TERM, then start). 0 when it did.
+collector_upgrade() {
+  $USE_COLLECTOR || return 1
+  collector_live || return 1
+  local cpid="" cver="" mine i
+  [ -f "$COLLECTOR_VER" ] && read -r cpid cver < "$COLLECTOR_VER"
+  mine=$(rack_code_version)
+  [ -n "$mine" ] || return 1
+  # A collector that recorded no version predates the record: older by definition.
+  if [ "$cpid" = "$HB_PID" ] && [ -n "$cver" ]; then version_newer "$mine" "$cver" || return 1; fi
+  is_collector_proc "$HB_PID" || return 1
+  collector_log "board $$ on $mine replaces collector $HB_PID on ${cver:-unknown}"
+  kill -TERM "$HB_PID" 2>/dev/null
+  for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$HB_PID" 2>/dev/null || break; sleep 0.3; done
+  collector_spawn
+  return 0
 }
 
 # ── Reading the collector, from a board ─────────────────────────────────
@@ -2717,6 +2857,12 @@ render_frame() {
       "$AGE0" "$R" "$AGE1" "$R" "$AGE2" "$R" "$DIM" \
       "$([ "${f_daemon[$sel_idx]}" = "running" ] && echo "stops" || echo "starts")" \
       "${names[$sel_idx]}" "$shown_n" "${#names[@]}" "$R")")
+    local others; others=$(boards_other_count)
+    if [ "${others:-0}" -gt 0 ] || [ -n "${BOARD_NOTES:-}" ]; then
+      new_lines+=("$(printf '%s%s%s%s' "$DIM" \
+        "$([ "${others:-0}" -gt 0 ] && printf '%s other board(s) open' "$others")" \
+        "$([ -n "${BOARD_NOTES:-}" ] && printf '%s%s' "$([ "${others:-0}" -gt 0 ] && echo ' · ')" "$(printf '%s' "$BOARD_NOTES" | paste -sd'|' - | sed 's/|/ · /g')")" "$R")")
+    fi
   else
     new_lines+=("$(printf '%srefreshing every %ss — Ctrl-C to stop%s' "$DIM" "$watch_secs" "$R")")
   fi
@@ -4830,14 +4976,22 @@ case "$mode" in
 esac
 
 if $watch_mode; then
-  trap 'printf "\033[?25h\n"; [ -n "$refresh_pid" ] && kill "$refresh_pid" 2>/dev/null; reader_drop; exit 0' INT TERM
+  # HUP too: a closed terminal sends it, and a board that outlived its window
+  # kept polling every project on old code for days (the coordinator's LVI-103).
+  trap 'printf "\033[?25h\n"; [ -n "$refresh_pid" ] && kill "$refresh_pid" 2>/dev/null; reader_drop; board_unregister; exit 0' INT TERM HUP
+  trap 'board_unregister' EXIT
   printf '\033[2J\033[?25l'
 
   # Hybrid mode: still auto-refreshes, but a keypress acts without waiting
   # out the interval. Only offered when stdin/stdout are a real TTY — a
   # piped or cron'd --watch keeps the old sleep-only behaviour untouched.
   [ -t 0 ] && [ -t 1 ] && interactive_watch=true
-  if $interactive_watch; then sel_idx=0; sel_row=0; fi
+  if $interactive_watch; then
+    sel_idx=0; sel_row=0
+    BOARD_TTY=$(tty 2>/dev/null) || BOARD_TTY=""
+    board_register
+    collector_upgrade || true
+  fi
 
   if ! $interactive_watch; then
     # No keyboard to stay responsive for, so there's nothing an async
@@ -4892,6 +5046,8 @@ if $watch_mode; then
     key=""
     read_key key "$POLL_SECS"
     if [ "$key_rc" -ne 0 ]; then
+      # The window closed under us: end with it (the coordinator's LVI-103).
+      board_terminal_gone && { reader_drop; board_unregister; exit 0; }
       # Timeout tick, no key pressed. Repaint when there is a reason to: a
       # refresh is in flight (spinner), one just landed (new numbers), or a
       # column crossed an age boundary and has to change shade. Anything

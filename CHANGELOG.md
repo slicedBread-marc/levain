@@ -6,6 +6,15 @@ commits.
 
 ## Unreleased
 
+## 16.96.0 — 2026-12-17
+
+- Closing a rack's terminal now ends that board (the coordinator's LVI-103). Six boards from
+  closed windows had kept polling every project on old library code for days. A `--watch` board
+  exits on HUP and TERM and when its terminal goes; each keeps a pidfile under
+  `.claude/orchestrator/rack/boards/`, and a starting board stops the orphans it finds and says
+  so. The footer counts other open boards, and a board on a newer library version than the
+  running collector restarts the collector.
+
 ## 16.95.0 — 2026-12-17
 
 - The operator answers a sweep-left issue with a command, never by editing `WORKFLOW-ISSUES.md`

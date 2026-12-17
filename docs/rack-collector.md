@@ -78,6 +78,15 @@ board open, for example to raise alerts, that is the point to revisit (LVI-048's
   `z`, the board queues `refresh-all`.
 - **`X`** restarts the board on the newest deployed version and stops the collector, so the
   restarted board starts a collector from the new code.
+- **One board per terminal** (the coordinator's LVI-103). An interactive `--watch` writes
+  `.claude/orchestrator/rack/boards/<pid>` (`tty=`, `version=`, `started=`) and removes it on
+  exit. It exits on HUP or TERM, and on any tick where stdin or stdout is no longer a terminal or
+  its tty is gone. Starting, it reads the other pidfiles: a dead pid's file is removed, a live
+  board whose terminal is gone is sent TERM and reported as "stopped an orphaned board", and a
+  live board on another terminal is left alone and reported. The footer counts the other live
+  boards. A board on newer library code than the collector (`collector.version`) stops it and
+  starts its own. `LV_RACK_BOARDS` and `LV_RACK_TTY_PROBE` are the test seams
+  (`tests/rack-boards.sh`).
 - **Without jq** there is no snapshot, so there is no collector. The board collects in-process
   as it did before, with the same background refresh. `LV_RACK_COLLECTOR=off` forces that
   mode.
