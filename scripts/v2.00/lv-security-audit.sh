@@ -13,7 +13,9 @@
 #   pre-launch  today is within the 14 days before projectProfile.live_from,
 #               and no audit started inside that window
 #   periodic    no audit has started in security.auditEveryDays (default 30)
-#               days — a project never audited is due
+#               days. A project never audited starts its clock the first time
+#               this is asked (audit.first-seen), so an upgrade does not start
+#               an audit in every project at once; ask by hand to audit sooner
 #
 #   --due       exit 0 printing the reason, 1 when not due
 #   --started   record that a run started now (lv-spawn.sh, at launch): the
@@ -33,7 +35,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SELF_DIR/lv-orch-lib.sh"
 
 SD="$(wf_orch_dir)/security"; mkdir -p "$SD"
-LAST="$SD/audit.last"; REQ="$SD/audit.requested"
+LAST="$SD/audit.last"; REQ="$SD/audit.requested"; FIRST="$SD/audit.first-seen"
 today="${LV_AUDIT_TODAY:-$(date +%Y-%m-%d)}"
 
 days() {   # days <YYYY-MM-DD> → days since the epoch, or empty
@@ -54,7 +56,12 @@ due() {
   fi
   every=$(wf_cfg security.auditEveryDays 30)
   case "$every" in ''|*[!0-9]*|0) every=30 ;; esac
-  if [ -z "$l" ]; then echo "periodic: never audited"; return 0; fi
+  if [ -z "$l" ]; then
+    [ -s "$FIRST" ] || printf '%s\n' "$today" > "$FIRST"
+    l=$(days "$(head -1 "$FIRST")")
+    [ -n "$l" ] && [ $((t - l)) -ge "$every" ] && { echo "periodic: never audited, first seen $(head -1 "$FIRST"), every $every days"; return 0; }
+    return 1
+  fi
   if [ $((t - l)) -ge "$every" ]; then echo "periodic: last audit $last, every $every days"; return 0; fi
   return 1
 }

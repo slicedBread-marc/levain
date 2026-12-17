@@ -6,6 +6,14 @@ commits.
 
 ## Unreleased
 
+## 16.86.1 — 2026-12-17
+
+- The security audit no longer starts the moment a daemon first sees a never-audited project: its
+  clock starts then (`audit.first-seen`), and the first periodic audit follows
+  `security.auditEveryDays` later, so an upgrade does not launch an opus audit in every project
+  at once (`lv-orchestrate.sh --security-audit` still runs one now). The `lv-security-audit`
+  skill gains help/usage, its empty case and a decision table.
+
 ## 16.86.0 — 2026-12-17
 
 - A `security-audit` daemon role (a client's LVI-080): a whole-project security review by an

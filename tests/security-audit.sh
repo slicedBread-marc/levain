@@ -33,8 +33,10 @@ git add -A; git commit -qm init
 A="$S/lv-security-audit.sh"
 
 echo "1. --due"
-out=$(LV_AUDIT_TODAY=2027-01-10 "$A" --due); rc=$?
-assert_eq "never audited: due" "0|periodic: never audited" "$rc|$out"
+LV_AUDIT_TODAY=2026-12-01 "$A" --due >/dev/null; rc=$?
+assert_eq "never audited: the clock starts, nothing is due yet" "1|2026-12-01" "$rc|$(cat .claude/orchestrator/security/audit.first-seen)"
+assert_eq "…29 days after first seen, still not" "1" "$(LV_AUDIT_TODAY=2026-12-30 "$A" --due >/dev/null; echo $?)"
+assert_has "…auditEveryDays after first seen, due" "periodic: never audited, first seen 2026-12-01, every 30 days" "$(LV_AUDIT_TODAY=2026-12-31 "$A" --due)"
 LV_AUDIT_TODAY=2027-01-10 "$A" --started
 assert_eq "--started spends the window" "1" "$(LV_AUDIT_TODAY=2027-01-11 "$A" --due >/dev/null; echo $?)"
 assert_eq "…29 days on, still not due" "1" "$(LV_AUDIT_TODAY=2027-02-08 "$A" --due >/dev/null; echo $?)"
@@ -65,6 +67,7 @@ chmod +x "$STUB_BIN/claude"
 export PATH="$STUB_BIN:$PATH"
 printf 'project_slug: "sa"\norchestrator:\n  enabled: true\n' > levain.yml
 rm -f .claude/orchestrator/security/audit.*
+printf '2026-01-01\n' > .claude/orchestrator/security/audit.first-seen
 waitw() { for _ in $(seq 1 50); do [ -s "$TEST_DIR/claude.log" ] && ! ls .claude/orchestrator/logs/*-security-audit.pid >/dev/null 2>&1 && break; sleep 0.2; done; }
 : > "$TEST_DIR/claude.log"
 "$S/lv-orchestrate.sh" --sweep >/dev/null 2>&1; sleep 1
