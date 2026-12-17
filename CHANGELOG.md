@@ -6,6 +6,21 @@ commits.
 
 ## Unreleased
 
+## 16.71.0 — 2026-12-17
+
+- Level 2 of acceptance. Before `lv-test` moves a plan to `accept:manual`, attended or not, it now
+  spawns one subagent at `testEscalate.model` (default sonnet, opus allowed) for every
+  Chrome-Assisted criterion still unsettled, excluding `eyes:`, `external`, `soak`, `unbuilt` and
+  `needs: oauth|device|extension|profile`. The new `lv-test-escalate.sh prepare` writes its brief
+  (criterion text, saved check and its line, sign-in recipe, port, goal, authority, output
+  contract); `collect` checks each `SETTLED <N> PASS|FAIL` against the saved `headless/c<N>.json` and
+  turns anything unbacked, unanswered or past `maxCriteria` into `LEFT <N> setup-failed`. The
+  subagent writes only saved checks; `lv-test` records and commits. New config
+  `testEscalate: {enabled: true, model: sonnet, maxCriteria: 8, timeoutMinutes: 20}`;
+  `lv-manual-gate.sh` emits `CHROME_UNSETTLED`. Auto-test mode is unchanged. A client's plan
+  waited 37 hours in accept for three criteria a sonnet session then scripted in two minutes
+  (a client's LVI-062).
+
 ## 16.70.0 — 2026-12-17
 
 - Headless checks are saved. The new `lv-headless-run.sh <PLN> <N> [--account <id>] <eval|session|screenshot|mjs> <args…>`

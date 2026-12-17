@@ -80,6 +80,11 @@
 #     (wf_prelaunch): open eyes criteria go to the post-ship checklist with
 #     `lv-lane.sh answer <PLN> manual-test`, for the end-state review
 #     (a client's LVI-034). Takes precedence over every rule below the lane.
+#   CHROME_UNSETTLED='N N ...' — the live numbers of the open Chrome-Assisted
+#     criteria a stronger model could still try: not settled on this build,
+#     no eyes:/external/soak/unbuilt tag, no eyes: or needs:
+#     oauth|device|extension|profile note. lv-test's level 2 takes these
+#     (a client's LVI-062)
 #   HANDOFF_REASONS='unreached-state=N needs-human=N setup-failed=N
 #     disputed-fail=N' — why what is left would reach a person (a client's
 #     LVI-058). From each Chrome-Assisted row's `reason: <category>` note, or
@@ -555,6 +560,14 @@ chrome_out=$(awk -F'|' -v progress="$progress_md" -v sha="$build_sha" -v carried
   /^[[:space:]]*-[[:space:]]*\[[ xX]\]/ {
     text = $0; sub(/^[[:space:]]*-[[:space:]]*\[[ xX]\][[:space:]]*/, "", text)
     k = lookup(norm(text))
+    # Level 2 candidates (a client LVI-062): unsettled, and not one of the
+    # things no model can settle: an eyes:/external/soak/unbuilt tag on the
+    # criterion, or an eyes: or needs: oauth|device|extension|profile note.
+    if (!(k != "" && settled(k))) {
+      lt = tolower(text); ln = (k != "" ? tolower(NOTE[k]) : "")
+      human = (lt ~ /\((eyes(:[a-z]*)?|external|soak|unbuilt)\)/ || ln ~ /eyes:/ || (ln ~ /needs: *(oauth|device|extension|profile)/ && ln !~ /download|upload|file (input|chooser|picker|dialog)|clipboard|copy|paste/))
+      if (!human && !(k != "" && cosskip(text, NOTE[k]))) print "Q\t" ci
+    }
     if (k != "" && settled(k)) print "S\t" label text
     else if (k != "" && cosskip(text, NOTE[k])) print "R\t" label text
     else if (k != "" && reasoned(NOTE[k]) && NOTE[k] ~ /ERROR/ && !evidenced(NOTE[k]) && enforced(NOTE[k]))
@@ -817,6 +830,7 @@ wf_emit PRELAUNCH            "$PRELAUNCH"
 wf_emit HANDOFF_REASONS      "$(handoff_counts)"
 wf_emit HANDOFF_LIST         "$handoff_list"
 wf_emit EVIDENCE_MISSING     "$evidence_missing"
+wf_emit CHROME_UNSETTLED     "$(printf '%s\n' "$chrome_out" | awk -F'\t' '$1 == "Q" { printf "%s%s", sep, $2; sep = " " }')"
 wf_emit EVIDENCE_NOTE        "$evidence_note"
 
 if $explain; then

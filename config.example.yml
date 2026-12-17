@@ -463,6 +463,20 @@ test_account_note: ""
 #   test_account_fresh_command: "curl -fsS -X POST http://localhost:$FEATURE_PORT/dev/accounts?name=t-$ACCOUNT_SUFFIX"
 test_account_fresh_command: ""
 
+# Level 2 of acceptance (a client's LVI-062). Before lv-test hands a plan to a
+# person, ONE subagent on `model` tries every Chrome-Assisted criterion the
+# first pass left unsettled (not eyes:, external, soak, unbuilt or
+# needs: oauth|device|extension|profile), from saved checks, while the app is
+# still up. It writes only headless/c<N>.json; lv-test records and commits.
+# Past maxCriteria, or past timeoutMinutes, the rest go to accept:manual as
+# setup-failed. opus is allowed; it runs even when the tester is already on
+# that model. enabled: false skips it.
+testEscalate:
+  enabled: true
+  model: sonnet
+  maxCriteria: 8
+  timeoutMinutes: 20
+
 # A URL that signs a test account in with one GET, so /lv-accept can open the
 # app for the human already signed in as the account a criterion needs, instead
 # of a login page and a list to choose from (lv-open-url.sh). {account} is
