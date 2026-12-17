@@ -6,6 +6,16 @@ commits.
 
 ## Unreleased
 
+## 16.63.0 — 2026-12-17
+
+- Orchestrator logs are now kept for a bounded time. The daemon's daily tick
+  (`lv-housekeep.sh --logs`) removes files in `.claude/orchestrator/logs` and `spawns-*` older
+  than `orchestrator.logRetentionDays` (default 14), keeping whatever their age the newest suite
+  receipt of each stage, receipts an open plan's findings or progress cite, logs of items not
+  complete or abandoned, and every pidfile. Nothing else under the orchestrator directory is
+  touched. It prints one line: files and bytes removed. One client held 2,278 logs back three
+  months (a client's LVI-078).
+
 ## 16.62.0 — 2026-12-17
 
 - Every suite, headless and staging run now gets its own temp dir. `lv-suite-run.sh`, the

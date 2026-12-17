@@ -10,6 +10,7 @@
 #              said and the rest still run
 #   --due      exit 0 when a --tick would start a run now, 1 otherwise
 #   --tmp      the tmp step alone (below)
+#   --logs     the logs step alone (below)
 #   --status   when it last ran, and what it said
 #
 # WHY THIS EXISTS (a client's efficiency batch, LVI-076 onward)
@@ -27,6 +28,12 @@
 #            symlink, never one whose contents changed in the last two days, and
 #            never lv-apps-* (the harness's record of apps it is running).
 #            LV_TMP_SWEEP_DIRS replaces the two directories (LVI-077)
+#   logs     --logs: .claude/orchestrator/logs and spawns-* older than
+#            orchestrator.logRetentionDays (default 14), keeping whatever their
+#            age: the newest suite receipt per stage, receipts an open plan's
+#            findings or progress cite, logs of items not complete or
+#            abandoned, and every pidfile. Nothing else under the orchestrator
+#            dir (state, gates, claims) is touched (LVI-078)
 #
 # LV_HOUSEKEEP=0 turns the tick off (tests set it, so a stubbed pipeline never
 # prunes the real machine). State: .claude/orchestrator/housekeeping/ — last
@@ -85,10 +92,92 @@ sweep_tmp() {
     "$(awk -v b="$bytes" 'BEGIN { split("B kB MB GB TB", u, " "); i = 1; while (b >= 1000 && i < 5) { b /= 1000; i++ } printf (i == 1 ? "%d%s" : "%.1f%s"), b, u[i] }')"
 }
 
+# prune_logs — the logs step. A client held 2,278 logs, ~1,600 suite logs back
+# three months and 119 spawns-* files; ~0.5 GB across projects, and nothing
+# was ever removed (a client's LVI-078).
+prune_logs() {
+  local days orch logs mins f b base label stage id num n=0 bytes=0 \
+        done_nums=" " keep_bases=" " newest=" " cited=" " row st p
+  orch=$(wf_orch_dir); logs="$orch/logs"
+  days=$(wf_cfg orchestrator.logRetentionDays 14)
+  case "$days" in ''|*[!0-9]*) days=14 ;; esac
+  mins=$((days * 1440))
+
+  # Numbers whose item is finished: a plan complete or abandoned (its brief and
+  # bug share the number), or a bug closed with no plan.
+  while IFS=$'\x1f' read -r id _ st _; do
+    case "$st" in complete|abandoned) done_nums="$done_nums$(printf '%s' "$id" | grep -oE '[0-9]+$' | sed 's/^0*//') " ;; esac
+  done < <(wf_registry_rows 2>/dev/null)
+  for f in "$(wf_develop_root)"/bugs/closed/*/; do
+    [ -d "$f" ] || continue
+    num=$(basename "$f" | grep -oE "^($LV_BUG_RE)-[0-9]+" | grep -oE '[0-9]+$' | sed 's/^0*//')
+    [ -n "$num" ] && done_nums="$done_nums$num "
+  done
+
+  # Receipts an open plan's record cites by name.
+  while IFS=$'\x1f' read -r id _ st _; do
+    case "$st" in complete|abandoned) continue ;; esac
+    for p in "$(wf_develop_root)"/plans/"$id"-*/; do
+      [ -d "$p" ] || continue
+      for b in $(cat "$p"findings.md "$p"progress.md "$p"test-progress.md 2>/dev/null \
+                 | grep -oE 'suite-[A-Za-z0-9._-]+\.log' | sort -u); do
+        cited="$cited$b "
+      done
+    done
+  done < <(wf_registry_rows 2>/dev/null)
+
+  # The newest suite receipt of each stage. Stage is the label less the item
+  # it ran for: implement-PLN-061 → implement, post-merge-PLN-089-x → post-merge.
+  # Newest by the time in the name, which is when the run started; an mtime
+  # moves whenever something touches the file.
+  for f in $(ls "$logs"/suite-*.log 2>/dev/null \
+             | sed -E 's/^(.*-([0-9]{8}-[0-9]{6})(-[0-9]+)?\.log)$/\2 \1/' | sort -r | cut -d' ' -f2-); do
+    base=$(basename "$f")
+    label=$(printf '%s' "$base" | sed -E 's/^suite-//; s/-[0-9]{8}-[0-9]{6}(-[0-9]+)?\.log$//')
+    stage=$(printf '%s' "$label" | sed -E "s/-($LV_WORK_RE)-[0-9].*$//")
+    case "$newest" in *" $stage="*) continue ;; esac
+    newest="$newest$stage=$base "
+    keep_bases="$keep_bases$base "
+  done
+
+  # is_live <file name> — does it belong to an item still in flight?
+  is_live() {
+    local nm="$1" k
+    k=$(printf '%s' "$nm" | grep -oE "($LV_WORK_RE)-[0-9]+" | head -1 | grep -oE '[0-9]+$' | sed 's/^0*//')
+    [ -n "$k" ] || return 1
+    case "$done_nums" in *" $k "*) return 1 ;; esac
+    return 0
+  }
+
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    b=$(basename "$f")
+    case "$b" in *.pid) continue ;; esac
+    # A receipt's siblings (.meta, .status, .status.read, .queued, .results)
+    # go or stay with their log.
+    base=$(printf '%s' "$b" | sed -E 's/(\.log)\..*$/\1/; s/\.results$/.log/')
+    case "$keep_bases$cited" in *" $base "*|"$base "*) continue ;; esac
+    is_live "$b" && continue
+    bytes=$((bytes + $(du -sk "$f" 2>/dev/null | awk '{print $1 * 1024}')))
+    rm -rf "$f" && n=$((n + 1))
+  done < <(find "$logs" -mindepth 1 -maxdepth 1 -mmin +"$mins" 2>/dev/null)
+
+  for f in "$orch"/spawns-*; do
+    [ -e "$f" ] || continue
+    [ -n "$(find "$f" -maxdepth 0 -mmin +"$mins" 2>/dev/null)" ] || continue
+    bytes=$((bytes + $(du -sk "$f" 2>/dev/null | awk '{print $1 * 1024}')))
+    rm -rf "$f" && n=$((n + 1))
+  done
+
+  printf 'logs: removed %s file%s, %s (older than %s days)\n' "$n" "$([ "$n" -eq 1 ] || echo s)" \
+    "$(awk -v b="$bytes" 'BEGIN { split("B kB MB GB TB", u, " "); i = 1; while (b >= 1000 && i < 5) { b /= 1000; i++ } printf (i == 1 ? "%d%s" : "%.1f%s"), b, u[i] }')" "$days"
+}
+
 run_all() {
   echo "housekeeping $(wf_now)"
   step docker "$SELF_DIR/lv-docker-cleanup.sh" --images
   "$0" --tmp || echo "tmp: exit $?"
+  "$0" --logs || echo "logs: exit $?"
 }
 
 case "$mode" in
@@ -101,6 +190,7 @@ case "$mode" in
     exit 0 ;;
   --run)    run_all ;;
   --tmp)    sweep_tmp | sed 's/^/tmp: /' ;;
+  --logs)   prune_logs ;;
   --due)    due; exit $? ;;
   --status)
     if [ -f "$ST/last" ]; then

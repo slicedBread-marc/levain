@@ -761,6 +761,12 @@ orchestrator:
   # Seconds between daemon sweeps.
   sweep_interval: 60
 
+  # Days the daemon's daily tick (lv-housekeep.sh) keeps orchestrator logs and
+  # spawns-* files. Kept regardless of age: the newest suite receipt of each
+  # stage, receipts an open plan's findings or progress cite, and the logs of
+  # items not complete or abandoned (a client's LVI-078).
+  logRetentionDays: 14
+
   # Live workers allowed per role. implement > 1 means concurrent worktrees;
   # keep spec at 1 so two specs can't race on the same brief.
   #
