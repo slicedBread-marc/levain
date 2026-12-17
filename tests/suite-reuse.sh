@@ -127,7 +127,10 @@ assert_eq "(and the original value's receipt is still good)" "7" "$(runs)"
 
 echo "14.41.0" > .claude/workflow-version
 "$RUN" --label t --build --reuse >/dev/null 2>&1
-assert_eq "a different Levain version runs the suite" "8" "$(runs)"
+assert_eq "a different Levain version alone reuses the pass (LVI-059)" "7" "$(runs)"
+echo "# runner changed" >> "$SD/lv-suite-run.sh"
+"$RUN" --label t --build --reuse >/dev/null 2>&1
+assert_eq "a changed lv-suite-run.sh runs the suite" "8" "$(runs)"
 
 "$RUN" --label t --build --reuse --no-reuse >/dev/null 2>&1
 assert_eq "--no-reuse runs the suite" "9" "$(runs)"

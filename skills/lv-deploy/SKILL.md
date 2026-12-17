@@ -371,7 +371,7 @@ Before starting, confirm E2E passed on release:
 
    **Under `testMode: relaxed` (pre-launch only) the same command runs the build and `smoke_command` instead**, and says so on stderr; step 2c already read the full suite's verdict. The script decides that, not you. Run the command as written, quote its lines, and call the result a smoke test, never the full suite.
 
-   **`--reuse-stage deploy` reuses release's pass when `main`'s tree is the tree release passed** — `suiteReuse: deploy` is the default (a client's LVI-071); `release` and `none` opt a project out and always run the suite here. When it does reuse, the receipt is for this exact tree, command, toolchain and Levain version on a clean tree, and `SUITE_RESULT=pass (reused …)` says so: report it as reused, naming the run. The script prints `Deploy: tree matches release pass <log>`, or the reason it does not; quote that line in the deploy report.
+   **`--reuse-stage deploy` reuses release's pass when `main`'s tree is the tree release passed** — `suiteReuse: deploy` is the default (a client's LVI-071); `release` and `none` opt a project out and always run the suite here. When it does reuse, the receipt is for this exact tree, command, toolchain and runner script on a clean tree, and `SUITE_RESULT=pass (reused …)` says so: report it as reused, naming the run. The script prints `Deploy: tree matches release pass <log>`, or the reason it does not; quote that line in the deploy report.
 
    **On a pass, and only then, disarm the guard and clear any recorded failure:**
    ```bash

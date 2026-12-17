@@ -6,6 +6,14 @@ commits.
 
 ## Unreleased
 
+## 16.66.1 — 2026-12-17
+
+- `lv-suite-run.sh --reuse` no longer keys a receipt on the Levain version. It keys on a hash of
+  `lv-suite-run.sh` and `lv-run-tmp.sh` instead (`SUITE_RUNNER=` in the `.meta`; `SUITE_LEVAIN=`
+  is still written, for the reader). A library release that leaves the runner alone now reuses
+  the pass on an identical tree. A client reran a 13-minute suite on an unchanged tree only
+  because the library moved 16.51.3 → 16.55.2 (a client's LVI-059).
+
 ## 16.66.0 — 2026-12-17
 
 - The rack's `decide (N)` counts only issues that need a decision. Everything else a sweep leaves

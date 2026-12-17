@@ -108,7 +108,11 @@
 #     default the version of each of dotnet/node/npm/python3/go/rustc/java
 #     found on PATH, plus DOTNET_ROOT and JAVA_HOME — a SDK upgrade with no
 #     code change must force a real run
-#   - the Levain version (.claude/workflow-version)
+#   - the runner: a hash of this script and lv-run-tmp.sh, the harness code
+#     a test can feel. Not the Levain version (.claude/workflow-version):
+#     that is recorded in .meta as SUITE_LEVAIN for the reader and keys
+#     nothing, because a library release that leaves the runner alone left a
+#     client's identical tree re-running a 13-minute suite (LVI-059)
 #   - the VALUE of each env var named in levain.yml `suiteKeyEnv:` — hashed,
 #     never written to .meta or the log
 # and is written with its components (SUITE_TREE, SUITE_CMD_HASH,
@@ -402,17 +406,30 @@ env_lines() {
 
 # key <build command, or empty> — over components computed once below.
 key_for() {
-  printf 'tree=%s\ntest=%s\nbuild=%s\nlevain=%s\n%s\n%s\n' \
-    "$K_TREE" "$TEST_RUN" "${1:-}" "$K_LEVAIN" "$K_TOOLCHAIN" "$K_ENV" | sha256
+  printf 'tree=%s\ntest=%s\nbuild=%s\nrunner=%s\n%s\n%s\n' \
+    "$K_TREE" "$TEST_RUN" "${1:-}" "$K_RUNNER" "$K_TOOLCHAIN" "$K_ENV" | sha256
 }
 
-K_TREE=""; K_CLEAN=0; K_LEVAIN=""; K_TOOLCHAIN=""; K_ENV=""
+# runner_hash — what this harness contributes to a run: this script and the
+# per-run temp dir it hands the tests (lv-run-tmp.sh). Not the Levain
+# VERSION: a release that touches neither changes nothing a test can see, and
+# keying on it reran a client's 13-minute suite on an identical tree after
+# every library release (a client's LVI-059).
+runner_hash() {
+  local f
+  for f in "$SELF_DIR/lv-suite-run.sh" "$SELF_DIR/lv-run-tmp.sh"; do
+    [ -f "$f" ] && { printf '%s\n' "${f##*/}"; cat "$f"; }
+  done | sha256
+}
+
+K_TREE=""; K_CLEAN=0; K_LEVAIN=""; K_RUNNER=""; K_TOOLCHAIN=""; K_ENV=""
 REQ_KEY=""; SATISFIES=""
 compute_key() {
   K_TREE=$(tree_now)
   K_CLEAN=$(clean_now)
   K_LEVAIN=$(tr -d '[:space:]' < "$DEVELOP_ROOT/.claude/workflow-version" 2>/dev/null || true)
   K_LEVAIN="${K_LEVAIN:-unknown}"
+  K_RUNNER=$(runner_hash)
   K_TOOLCHAIN=$(toolchain_lines)
   K_ENV=$(env_lines)
   [ -n "$K_TREE" ] || return 0
@@ -452,6 +469,7 @@ write_meta() {
     printf 'SUITE_SCOPE=%s\nSUITE_TREE=%s\nSUITE_CLEAN=%s\nSUITE_CMD_HASH=%s\nSUITE_LEVAIN=%s\n' \
       "$SCOPE" "${K_TREE:-unknown}" "$K_CLEAN" \
       "$(printf 'test=%s\nbuild=%s\n' "$TEST_RUN" "$BUILD_CMD" | sha256)" "$K_LEVAIN"
+    printf 'SUITE_RUNNER=%s\n' "$K_RUNNER"
     printf 'SUITE_TOOLCHAIN=%s\n' "$(printf '%s' "$K_TOOLCHAIN" | tr '\n' ';')"
     printf 'SUITE_KEY=%s\n' "${REQ_KEY:-none}"
     # Only a clean tree's run can vouch for anything later.
@@ -499,7 +517,7 @@ deploy_miss_reason() {
     if [ "$rtree" != "$K_TREE" ]; then
       echo "Deploy: tree does not match release pass ${st%.status} — main's tree ${K_TREE:0:12}, release passed ${rtree:0:12}."
     else
-      echo "Deploy: tree matches release pass ${st%.status}, but its command, build, toolchain, Levain version or suiteKeyEnv differ — or it ran on a dirty tree."
+      echo "Deploy: tree matches release pass ${st%.status}, but its command, build, toolchain, runner (lv-suite-run.sh) or suiteKeyEnv differ — or it ran on a dirty tree."
     fi
     return 0
   done
