@@ -6,6 +6,18 @@ commits.
 
 ## Unreleased
 
+## 16.60.0 — 2026-12-17
+
+- A full suite that fails on 1 to 20 tests now reruns only those, once, before it is called red.
+  All passing gives `SUITE_RESULT=pass (flaky: N)` with `SUITE_FLAKY=` naming them, a pass for
+  release and deploy, and one Low `flaky: <test>` bug each (`agent:suite`; a test already filed
+  gets a dated line on its bug instead). Any still failing is a fail listing only those in
+  `SUITE_FAILED=`, with no automatic full rerun. Over 20 failures is a plain fail. `dotnet test`
+  needs nothing (VSTest results are written beside the log); jest, vitest and playwright need
+  `test_results_format: junit|json` and `test_results_path`. `LV_SUITE_RERUN=0` turns it off. A
+  client's deploy had failed after an hour on host-start timeouts that pass alone, and its whole
+  rerun took 40 minutes more (a client's LVI-072).
+
 ## 16.59.0 — 2026-12-17
 
 - `suiteReuse:` now defaults to `deploy`. A deploy whose merged `main` is the exact tree release

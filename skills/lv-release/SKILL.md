@@ -254,6 +254,8 @@ release-branches/release → release's own permanent worktree — staging enviro
    ```
    Exit **0** a run already passed on this exact tip, **1** one failed on it, **2** no receipt — run the suite. A receipt is admissible only because `SUITE_TIP` is stamped into it: a pass measures one tree and says nothing about any other, so a receipt whose tip is not the tip you are standing on is not yours to use. `SUITE_COLLECTED=never` means the worker that started it walked away — that is the WFI-266 shape, and finding your own predecessor's green run there is the normal way this step ends now. Quote the receipt's `SUITE_RESULT=` and `SUITE_CMD=` lines as the verdict, exactly as if you had waited for them, and say which run they came from.
 
+   **`SUITE_RESULT=pass (flaky: N)` is a pass.** The script already reran the few tests a full run failed, alone, once, and they passed; it filed a Low `flaky:` bug for each (a client's LVI-072). Quote the line and the `SUITE_FLAKY=` beside it, and go on. A fail after that rerun lists only what still fails in `SUITE_FAILED=`; do **not** rerun the whole suite to second-guess it.
+
    If tests fail, **first ask whether the suite was even in a position to judge**: re-run
    `scripts/lv-exec.sh lv-preflight.sh`. A prerequisite that went down mid-run implicates the
    environment, not the commits (WFI-028) — report it that way. Either way, do **not** push, and

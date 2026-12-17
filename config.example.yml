@@ -156,6 +156,18 @@ e2ePrereqs: []
 # (WFI-038).
 test_filter_flag: ""
 
+# Failed-only rerun (lv-suite-run.sh, a client's LVI-072). A FULL suite that
+# fails on 1..20 tests reruns just those, once: all pass is
+# `SUITE_RESULT=pass (flaky: N)` plus a Low "flaky: <test>" bug each; any
+# still failing is a fail naming only those. `dotnet test` (VSTest filter
+# style) needs nothing here: it writes VSTest results beside the log. jest, vitest and
+# playwright need their reporter's output: junit or json, and where it lands
+# (a path or glob in the tree; keep it gitignored). Unset = no rerun.
+# LV_SUITE_RERUN=0 turns it off for a run.
+#
+#   test_results_format: junit
+#   test_results_path: reports/junit.xml
+
 # Filter to exclude e2e tests (used by implement/verify — fast feedback without a running server).
 # e.g., '--filter "FullyQualifiedName!~E2E"' (dotnet VSTest),
 #       '--filter-not-namespace "*E2E*" --ignore-exit-code 8' (dotnet MTP),

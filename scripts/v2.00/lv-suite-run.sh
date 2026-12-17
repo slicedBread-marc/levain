@@ -58,6 +58,10 @@
 #   SUITE_RESULT=pass (reused <log>, <tip>, <ended>)   — on a reuse hit, with
 #   SUITE_REUSED_FROM=<the original log>, which holds the real output
 #
+#   SUITE_RESULT=pass (flaky: N)  — a full suite whose 1..20 failures all
+#                    passed when rerun alone, with SUITE_FLAKY=<a;b> before it;
+#                    a pass. Still failing: SUITE_FAILED=<only those> and a fail
+#                    (see "Failed-only rerun" in the body)
 #   SUITE_QUEUED=<seconds>  — before those, on a full-suite run: how long it
 #                    waited for the machine-wide suite slot (SUITE SLOTS below)
 #
@@ -244,6 +248,21 @@ if $build_only || $smoke; then do_build=true; fi
 #
 # A scope that is already a filter (any "-" option), or has a word that is
 # neither, is left exactly as the plan wrote it.
+# dotnet_filter_style <root> — vstest, mtp or none: testFilterStyle, or by
+# default what the tree's global.json and project files say.
+dotnet_filter_style() {
+  local style
+  style=$(wf_cfg testFilterStyle auto)
+  if [ "$style" = "auto" ]; then
+    style=vstest
+    if grep -q '"runner"[[:space:]]*:[[:space:]]*"Microsoft.Testing.Platform"' "$1/global.json" 2>/dev/null \
+       || grep -rlq '<TestingPlatformDotnetTestSupport>[[:space:]]*true' "$1" --include='*.csproj' 2>/dev/null; then
+      style=mtp
+    fi
+  fi
+  printf '%s' "$style"
+}
+
 dotnet_e2e_scope() {
   local scope="$1" tok style root flag filter="" args="" n spec files f had
   local -a toks names=()
@@ -282,14 +301,7 @@ dotnet_e2e_scope() {
   files=$(printf '%s\n' "${names[@]}" | awk '!seen[$0]++')
   names=()
   while IFS= read -r n; do names+=("$n"); done <<< "$files"
-  style=$(wf_cfg testFilterStyle auto)
-  if [ "$style" = "auto" ]; then
-    style=vstest
-    if grep -q '"runner"[[:space:]]*:[[:space:]]*"Microsoft.Testing.Platform"' "$root/global.json" 2>/dev/null \
-       || grep -rlq '<TestingPlatformDotnetTestSupport>[[:space:]]*true' "$root" --include='*.csproj' 2>/dev/null; then
-      style=mtp
-    fi
-  fi
+  style=$(dotnet_filter_style "$root")
   case "$style" in
     none)
       echo "E2E Scope names C# files, and testFilterStyle: none never filters — running the full suite." >&2
@@ -418,7 +430,8 @@ find_receipt() {
   for st in $(ls -t "$LOG_DIR"/*.status 2>/dev/null); do
     meta="${st%.status}.meta"
     [ -f "$meta" ] || continue
-    [ "$(field "$st" SUITE_RESULT)" = "pass (exit 0)" ] || continue
+    # A flaky pass (LVI-072) is a pass: its failures passed when rerun.
+    case "$(field "$st" SUITE_RESULT)" in "pass (exit 0)"|"pass (flaky: "*) ;; *) continue ;; esac
     [ "$(field "$st" SUITE_CLEAN_END)" = "1" ] || continue
     [ "$(field "$meta" SUITE_CLEAN)" = "1" ] || continue
     [ -z "$(field "$meta" SUITE_REUSED_FROM)" ] || continue
@@ -716,9 +729,11 @@ rc=0
 # The receipt, in one place. A detached child's stdout goes nowhere, so its
 # copy has to land in the status file — same three lines, so a caller reads an
 # identical receipt whether it ran the suite inline or waited for one.
+EXTRA_RECEIPT=""   # SUITE_FLAKY= / SUITE_FAILED= lines, from the rerun below
 finish() {
   local result="$1" cmd="$2" clean_end=0
   [ -n "$SLOT_HELD" ] && printf 'SUITE_QUEUED=%s\n' "$QUEUED_S"
+  [ -n "$EXTRA_RECEIPT" ] && printf '%s\n' "$EXTRA_RECEIPT"
   printf 'SUITE_CMD=%s\nSUITE_LOG=%s\nSUITE_RESULT=%s\n' "$cmd" "$LOG" "$result"
   # Still the tree it started on, still clean? A commit or an edit made
   # during the run means the pass measured something no longer standing here,
@@ -738,6 +753,8 @@ finish() {
     } | tee -a "$LOG" >&2
   fi
   finished=true
+  # A pass's results file is spent; a fail's is kept beside its log.
+  case "$result" in pass*) [ -n "$RESULTS_DIR" ] && rm -rf "$RESULTS_DIR" ;; esac
   # The tip is stamped into the verdict, not left to be inferred from the
   # log's first lines. A green run whose caller vanished is re-usable only by
   # someone who can prove it measured the tree in front of them (WFI-266).
@@ -749,6 +766,7 @@ finish() {
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$clean_end"
     [ "${INCONCLUSIVE:-0}" = "1" ] && printf 'SUITE_INCONCLUSIVE=1\n'
     [ -n "$SLOT_HELD" ] && printf 'SUITE_QUEUED=%s\n' "$QUEUED_S"
+    [ -n "$EXTRA_RECEIPT" ] && printf '%s\n' "$EXTRA_RECEIPT"
   } > "$LOG.status"
   # Inline, the verdict reached its caller on stdout just now — so it is
   # collected, and lv-suite-receipts.sh --abandoned must not list it.
@@ -874,9 +892,194 @@ failed_tests() {
   echo "${x:-0}"
 }
 
+# ── Failed-only rerun (a client's LVI-072) ───────────────────────────────
+#
+# A full suite that failed on a few tests is rerun on just those, once, before
+# it is called red. Under contention most of a client's failures were
+# host-start timeouts that passed alone, and the worker reran the whole suite:
+# a deploy failed after an hour, and its rerun took 40 minutes more.
+#
+#   1..20 failed   rerun only them, with the runner's own filter
+#                  all pass  → SUITE_RESULT=pass (flaky: N), SUITE_FLAKY=<names>,
+#                              and one Low bug "flaky: <name>" each (filed once,
+#                              bumped after); the pass counts for release and deploy
+#                  any fail  → SUITE_RESULT=fail, SUITE_FAILED=<only those>; no
+#                              automatic full rerun
+#   more than 20   a plain fail, no rerun
+#
+# Names come from the runner's own report, never from scraping its console:
+# dotnet (testFilterStyle vstest) writes VSTest's results file (TrxLogger)
+# into <log>.results; jest, vitest
+# and playwright are read from `test_results_path` when `test_results_format:`
+# is junit or json. Anything else is not rerun. LV_SUITE_RERUN=0 turns it off.
+RERUN_KIND=""; RESULTS_DIR=""; RESULTS_ARGS=""; RERUN_FLAG=""; RESULTS_PATH=""
+rerun_setup() {
+  local fmt
+  RERUN_KIND=""; RESULTS_ARGS=""
+  [ "${LV_SUITE_RERUN:-1}" != "0" ] && [ "$SCOPE" = "full" ] || return 0
+  # Arguments are appended to the command; on a compound one they would land
+  # on its last part, not on the runner.
+  case "$TEST_CMD" in *'&&'*|*';'*|*'|'*) return 0 ;; esac
+  if printf '%s' "$TEST_CMD" | grep -qE '(^|[[:space:]/])dotnet[[:space:]]+test([[:space:]]|$)'; then
+    [ "$(dotnet_filter_style "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")" = "vstest" ] || return 0
+    RERUN_KIND=vstest
+    RESULTS_DIR="${LOG%.log}.results"
+    rm -rf "$RESULTS_DIR"
+    # The logger by its URI: the same TrxLogger its short name selects.
+    RESULTS_ARGS=" --logger 'logger://Microsoft/TestPlatform/TrxLogger/v1' --results-directory '$RESULTS_DIR'"
+    return 0
+  fi
+  fmt=$(wf_cfg test_results_format)
+  RESULTS_PATH=$(wf_cfg test_results_path)
+  case "$fmt" in junit|json) ;; *) return 0 ;; esac
+  [ -n "$RESULTS_PATH" ] || return 0
+  case "$TEST_CMD" in
+    *playwright*) RERUN_FLAG="-g" ;;
+    *jest*|*vitest*) RERUN_FLAG="-t" ;;
+    *) return 0 ;;
+  esac
+  RERUN_KIND="$fmt"
+  rm -f $RESULTS_PATH 2>/dev/null
+}
+
+# failed_names → the fully qualified names of the tests the last run's report
+# says failed, one per line.
+failed_names() {
+  local f
+  case "$RERUN_KIND" in
+    vstest)
+      # Every results file the logger wrote, one per test project; read by
+      # content, not by name.
+      find "$RESULTS_DIR" -type f 2>/dev/null | while IFS= read -r f; do
+        grep -q '<UnitTestResult' "$f" 2>/dev/null || continue
+        tr '\n' ' ' < "$f" | sed 's/</\n</g' | awk '
+          /^<UnitTestResult / && /outcome="Failed"/ {
+            if (match($0, /testId="[^"]*"/)) failed[substr($0, RSTART + 8, RLENGTH - 9)] = 1 }
+          /^<UnitTest / { if (match($0, / id="[^"]*"/)) id = substr($0, RSTART + 5, RLENGTH - 6) }
+          /^<TestMethod / {
+            c = ""; n = ""
+            if (match($0, /className="[^"]*"/)) c = substr($0, RSTART + 11, RLENGTH - 12)
+            if (match($0, / name="[^"]*"/)) n = substr($0, RSTART + 7, RLENGTH - 8)
+            sub(/,.*/, "", c)              # an assembly-qualified class name
+            fq[id] = c "." n }
+          END { for (i in failed) if (i in fq) print fq[i] }'
+      done | sort -u ;;
+    junit)
+      # shellcheck disable=SC2086
+      cat $RESULTS_PATH 2>/dev/null | tr '\n' ' ' | sed 's/<testcase/\n<testcase/g' | awk '
+        /^<testcase/ && /<(failure|error)[ >\/]/ {
+          if (match($0, / name="[^"]*"/)) print substr($0, RSTART + 7, RLENGTH - 8) }' \
+        | sed 's/&quot;/"/g; s/&apos;/'"'"'/g; s/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g' | sort -u ;;
+    json)
+      command -v python3 >/dev/null 2>&1 || return 0
+      # shellcheck disable=SC2086
+      python3 -I -c '
+import json, sys
+out = set()
+def walk(o, path):
+    if isinstance(o, dict):
+        if o.get("status") == "failed" and "fullName" in o: out.add(o["fullName"])
+        if "specs" in o or "suites" in o:          # playwright
+            t = path + ([o["title"]] if o.get("title") else [])
+            for s in o.get("specs", []):
+                if any(r.get("status") not in ("passed", "skipped") for x in s.get("tests", []) for r in x.get("results", [])[-1:]):
+                    out.add(s["title"])
+            for s in o.get("suites", []): walk(s, t)
+            return
+        for v in o.values(): walk(v, path)
+    elif isinstance(o, list):
+        for v in o: walk(v, path)
+for f in sys.argv[1:]:
+    try: walk(json.load(open(f)), [])
+    except Exception: pass
+print("\n".join(sorted(out)))' $RESULTS_PATH 2>/dev/null ;;
+  esac
+}
+
+# rerun_filter <names> → the runner's own filter for exactly those tests.
+rerun_filter() {
+  local n f="" re=""
+  case "$RERUN_KIND" in
+    vstest)
+      while IFS= read -r n; do [ -n "$n" ] && f="$f|FullyQualifiedName=$n"; done <<< "$1"
+      printf "%s '%s'" "$(wf_cfg test_filter_flag --filter)" "${f#|}" ;;
+    *)
+      while IFS= read -r n; do
+        [ -n "$n" ] || continue
+        re="$re|$(printf '%s' "$n" | sed 's/[][\.*^$(){}?+|/]/\\&/g')"
+      done <<< "$1"
+      printf "%s '^(%s)\$'" "$RERUN_FLAG" "$(printf '%s' "${re#|}" | sed "s/'/'\\\\''/g")" ;;
+  esac
+}
+
+# file_flaky <name> <log> — one Low bug per flaky test, found again by its
+# title on a later flake and bumped rather than filed twice. Best-effort: a
+# filing that fails is said, and never changes the verdict.
+file_flaky() {
+  local name="$1" log="$2" b slug
+  for b in "$DEVELOP_ROOT"/bugs/open/*/bug.md "$DEVELOP_ROOT"/bugs/triaged/*/bug.md; do
+    [ -f "$b" ] || continue
+    if [ "$(head -1 "$b")" = "# flaky: $name" ]; then
+      printf -- '- Flaky again %s: failed in a full suite, passed alone (%s)\n' "$(date -u +%Y-%m-%d)" "$log" >> "$b"
+      ( cd "$DEVELOP_ROOT" && "$SELF_DIR/lv-commit.sh" "bug: flaky again: $name" --add "${b#"$DEVELOP_ROOT"/}" >/dev/null 2>&1 ) \
+        || echo "lv-suite-run: could not commit the bump to ${b#"$DEVELOP_ROOT"/}" >&2
+      return 0
+    fi
+  done
+  slug="flaky-$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' | cut -c1-50)"
+  ( cd "$DEVELOP_ROOT" && LV_UNATTENDED=1 "$SELF_DIR/lv-bug-new.sh" "flaky: $name" --slug "$slug" \
+      --severity Low --source agent:suite \
+      --description "$name failed in a full suite run and passed when rerun alone, so the suite was recorded as a pass (flaky)." \
+      --steps "Run the full suite under load; the failing run's output is $log" \
+      --expected "The test passes whatever else is running." \
+      --actual "It failed in the full suite and passed alone." >/dev/null 2>&1 ) \
+    || echo "lv-suite-run: could not file the flaky-test bug for $name" >&2
+}
+
+# rerun_failed — the rerun. Returns when there is nothing to rerun (the caller
+# reaches its plain verdict); otherwise exits with the rerun's verdict.
+rerun_failed() {
+  local names n still nstill from2 rc2 cmd
+  [ -n "$RERUN_KIND" ] || return 0
+  names=$(failed_names)
+  n=$(printf '%s' "$names" | grep -c . || true)
+  if [ "$n" -eq 0 ]; then return 0; fi
+  if [ "$n" -gt 20 ]; then
+    echo "  $n tests failed — more than 20, so no rerun." | tee -a "$LOG"
+    return 0
+  fi
+  cmd="$TEST_CMD $(rerun_filter "$names")"
+  {
+    echo ""
+    echo "  $n test(s) failed. Rerunning only those, once (LVI-072):"
+    printf '%s\n' "$names" | sed 's/^/    /'
+    echo "  rerun:  $cmd"
+    echo ""
+  } | tee -a "$LOG"
+  [ "$RERUN_KIND" = "vstest" ] && rm -rf "$RESULTS_DIR"
+  [ "$RERUN_KIND" != "vstest" ] && rm -f $RESULTS_PATH 2>/dev/null
+  from2=$(( $(wc -l < "$LOG") + 1 ))
+  eval "$cmd$RESULTS_ARGS" < /dev/null 2>&1 | tee -a "$LOG"
+  rc2=${PIPESTATUS[0]}
+  echo ""
+  if [ "$rc2" -eq 0 ] && [ "$(failed_tests "$from2")" -eq 0 ] && ! no_tests_ran "$from2"; then
+    EXTRA_RECEIPT="SUITE_FLAKY=$(printf '%s' "$names" | paste -sd ';' -)"
+    while IFS= read -r t; do [ -n "$t" ] && file_flaky "$t" "$LOG"; done <<< "$names"
+    finish "pass (flaky: $n)" "$TEST_RUN"
+    exit 0
+  fi
+  still=$(failed_names)
+  [ -n "$still" ] || still="$names"
+  nstill=$(printf '%s' "$still" | grep -c . || true)
+  EXTRA_RECEIPT="SUITE_FAILED=$(printf '%s' "$still" | paste -sd ';' -)"
+  finish "fail ($nstill test(s) still failing after rerunning the $n that failed; no full rerun)" "$TEST_RUN"
+  exit 1
+}
+
 set -o pipefail
 from=$(( $(wc -l < "$LOG") + 1 ))
-eval "$TEST_RUN" < /dev/null 2>&1 | tee -a "$LOG"
+rerun_setup
+eval "$TEST_RUN$RESULTS_ARGS" < /dev/null 2>&1 | tee -a "$LOG"
 rc=${PIPESTATUS[0]}
 
 # test_only_e2e alone, with no plan scope, is "whatever verify did not run".
@@ -895,13 +1098,17 @@ if $full_if_none && [ "$rc" -eq 0 ] && no_tests_ran "$from"; then
   TEST_RUN="$TEST_CMD"
   receipt_is_full
   slot_acquire
+  rerun_setup
   from=$(( $(wc -l < "$LOG") + 1 ))
-  eval "$TEST_RUN" < /dev/null 2>&1 | tee -a "$LOG"
+  eval "$TEST_RUN$RESULTS_ARGS" < /dev/null 2>&1 | tee -a "$LOG"
   rc=${PIPESTATUS[0]}
 fi
 
 echo ""
 nfail=$(failed_tests "$from")
+if [ "$nfail" -gt 0 ] || [ "$rc" -ne 0 ]; then
+  rerun_failed   # exits with the verdict when it reran anything
+fi
 if [ "$nfail" -gt 0 ]; then
   if [ "$rc" -eq 0 ]; then
     if [ "$(failed_tests_node "$from")" -gt 0 ]; then
