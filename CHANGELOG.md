@@ -6,6 +6,11 @@ commits.
 
 ## Unreleased
 
+## 16.104.2 — 2026-12-17
+
+- `lv-issue.sh` creates WORKFLOW-ISSUES.md with an exclusive create, so concurrent reports into a
+  missing file no longer let one overwrite another's fresh entry with a bare header.
+
 ## 16.104.1 — 2026-12-17
 
 - `tests/core-loop.sh` and `tests/portable.sh` pass `check-shellcheck.sh`: empty assignments are

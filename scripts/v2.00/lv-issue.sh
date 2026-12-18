@@ -107,8 +107,12 @@ reported.
 <!-- New entries are inserted directly below this line, newest first. -->
 '
 
+# Created with noclobber (O_EXCL), never by a plain redirect: callers run it
+# before taking the lock, and three concurrent reports into a missing file had
+# one truncate another's freshly written entry with a bare header (seen on a
+# public Ubuntu CI run).
 ensure_file() {
-  [ -f "$ISSUES" ] || printf '%s\n' "$HEADER" > "$ISSUES"
+  [ -f "$ISSUES" ] || ( set -C; printf '%s\n' "$HEADER" > "$ISSUES" ) 2>/dev/null || true
 }
 
 # ── Read modes ────────────────────────────────────────────────────────────
