@@ -25,7 +25,7 @@ ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad() { echo "  ✗ $1"; [ $# -gt 1 ] && echo "      $2"; FAIL=$((FAIL + 1)); }
 has() { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1" "no [$3] in: $2" ;; esac; }
 assert_eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3], got [$2]"; fi; }
-export LV_PACKS= GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+export LV_PACKS='' GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 unset LV_TEST_UNAME LV_TEST_UNAME_R
 BASH_BIN="$BASH"
 P() { "$BASH_BIN" -c 'source "$1"; shift; "$@"' _ "$S/lv-portable.sh" "$@"; }
@@ -121,7 +121,7 @@ assert_eq "MSYS gone pid: empty, non-zero" "$(W lv_ps_comm 9999; echo "rc=$?")" 
 assert_eq "MSYS gone pid start: non-zero" "$(W lv_ps_start 9999; echo "rc=$?")" "rc=1"
 # The claim's session walk stops on an MSYS bash's parent like everywhere else.
 assert_eq "wf_session_pid walks MSYS bash to its parent" \
-  "$(cd "$T" && LV_TEST_UNAME=MINGW64_NT-10.0 PATH="$T/msys:$PATH" CLAUDE_PID= LV_SESSION_PID= \
+  "$(cd "$T" && LV_TEST_UNAME=MINGW64_NT-10.0 PATH="$T/msys:$PATH" CLAUDE_PID='' LV_SESSION_PID='' \
      "$BASH_BIN" -c 'source "$1"; wf_session_pid 4242' _ "$S/lv-orch-lib.sh" 2>/dev/null)" "4100"
 
 echo "── 5. the WSL-only tier ──"

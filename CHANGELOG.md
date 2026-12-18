@@ -6,6 +6,11 @@ commits.
 
 ## Unreleased
 
+## 16.104.1 — 2026-12-17
+
+- `tests/core-loop.sh` and `tests/portable.sh` pass `check-shellcheck.sh`: empty assignments are
+  written `''`, and the closed-bug check globs instead of `ls | grep`.
+
 ## 16.104.0 — 2026-12-17
 
 - `tests/windows-portability.sh`, a static check in the local suite and a blocking job on public CI

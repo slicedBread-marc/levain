@@ -32,7 +32,7 @@ ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad() { echo "  ✗ $1"; [ $# -gt 1 ] && echo "      $2"; FAIL=$((FAIL + 1)); }
 has() { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1" "no [$3] in: $2" ;; esac; }
 assert_eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3], got [$2]"; fi; }
-export LV_PACKS= GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+export LV_PACKS='' GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 export XDG_CACHE_HOME="$T/xdg" LV_HOUSEKEEP=0 LV_FILING_PUSH=0
 unset LV_SESSION_PID CLAUDE_PID LV_CLAIM_PID LV_UNATTENDED
 
@@ -107,7 +107,7 @@ has "lv-list-bugs.sh lists it" "$(X lv-list-bugs.sh 2>&1)" "$bug"
 out=$(X lv-bug-close.sh "$bug" --wont-fix --note "core loop" 2>&1); rc=$?
 assert_eq "lv-bug-close.sh exits 0" "$rc" "0"
 has "the bug is closed" "$(ls bugs/closed/)" "$bug"
-assert_eq "and no longer open" "$(ls bugs/open/ | grep -c "$bug")" "0"
+assert_eq "and no longer open" "$(compgen -G "bugs/open/$bug*" | wc -l | tr -d ' ')" "0"
 
 echo "── 6. lv-issue ──"
 out=$(X lv-issue.sh --source core-loop --expected "e" --actual "a" --context "c" 2>&1); rc=$?
