@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.104.7 — 2026-12-18
+
+- `tests/ci/suite.sh` prints the indented detail a test writes under each failed check, not only the ✗
+  line, so a public CI failure shows its expected and actual values.
+- `tests/orchestrator.sh` reports each concurrent `lv-counter-next.sh` call's exit status, ID and stderr
+  when the two collide.
+
 ## 16.104.6 — 2026-12-18
 
 - `lv-issue.sh`: three reports filed at once into a missing `WORKFLOW-ISSUES.md` no longer lose one. The

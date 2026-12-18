@@ -170,15 +170,19 @@ section "Counter is race-free"
 
 # The sharpest edge: two concurrent specs must not be handed the same ID.
 # Without the registry lock this collides on essentially every run.
-"$SCRIPT_DIR/lv-counter-next.sh" PLN > /tmp/wf-c1.$$ 2>/dev/null &
+"$SCRIPT_DIR/lv-counter-next.sh" PLN > /tmp/wf-c1.$$ 2>/tmp/wf-c1e.$$ &
 p1=$!
-"$SCRIPT_DIR/lv-counter-next.sh" PLN > /tmp/wf-c2.$$ 2>/dev/null &
+"$SCRIPT_DIR/lv-counter-next.sh" PLN > /tmp/wf-c2.$$ 2>/tmp/wf-c2e.$$ &
 p2=$!
-wait $p1 $p2
+wait $p1; rc1=$?; wait $p2; rc2=$?
 id1=$(cat /tmp/wf-c1.$$); id2=$(cat /tmp/wf-c2.$$)
-rm -f /tmp/wf-c1.$$ /tmp/wf-c2.$$
-assert_eq "concurrent counter calls yield distinct IDs" "true" \
-  "$([ -n "$id1" ] && [ -n "$id2" ] && [ "$id1" != "$id2" ] && echo true || echo false)"
+c_err="1: rc=$rc1 id=[$id1] $(tr '\n' ' ' < /tmp/wf-c1e.$$ | cut -c1-300) | 2: rc=$rc2 id=[$id2] $(tr '\n' ' ' < /tmp/wf-c2e.$$ | cut -c1-300)"
+rm -f /tmp/wf-c1.$$ /tmp/wf-c2.$$ /tmp/wf-c1e.$$ /tmp/wf-c2e.$$
+if [ -n "$id1" ] && [ -n "$id2" ] && [ "$id1" != "$id2" ]; then
+  assert_eq "concurrent counter calls yield distinct IDs" "true" "true"
+else
+  assert_eq "concurrent counter calls yield distinct IDs ($c_err)" "true" "false"
+fi
 assert_eq "counter advanced by exactly 2" "3" \
   "$(grep -oE 'Counter: [0-9]+' plans/REGISTRY.md | grep -oE '[0-9]+')"
 

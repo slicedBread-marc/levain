@@ -49,7 +49,11 @@ for t in "$ROOT"/tests/*.sh; do
     printf 'ok    %s (%ss)\n' "$name" "$secs"
   else
     printf 'FAIL  %s (exit %s, %ss)\n' "$name" "$rc" "$secs"
-    lines=$(printf '%s\n' "$out" | grep -E '✗|FAIL' | head -20)
+    # Each ✗ / FAIL line with the indented detail lines a test prints under it.
+    lines=$(printf '%s\n' "$out" | awk '
+      /✗|FAIL/ { print; d = 1; next }
+      d && /^    / && !/✓/ { print; next }
+      { d = 0 }' | head -30)
     [ -n "$lines" ] || lines=$(printf '%s\n' "$out" | tail -20)
     printf '%s\n' "$lines" | sed 's/^/      /'
     failed=$((failed + 1))
