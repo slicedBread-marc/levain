@@ -620,7 +620,7 @@ fi
 echo
 echo "4. lv-headless-http.sh — status, header and body checks over curl (a client's LVI-078)"
 cat > "$TEST_DIR/secapp.py" <<'PY'
-import http.server, sys, urllib.parse, itertools
+import http.server, socketserver, sys, urllib.parse, itertools
 hits = {"n": 0}; tok = itertools.count()
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -648,7 +648,13 @@ class H(http.server.BaseHTTPRequestHandler):
         elif u == "/reset-alike":
             self.send(200, ('<input name=__t value="%d"> If %s exists, check your email' % (next(tok), email)).encode())
         else: self.send(404, b"no")
-srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+class S(http.server.HTTPServer):
+    # HTTPServer.server_bind does socket.getfqdn("127.0.0.1"), a reverse lookup
+    # that stalled past 20s on the macOS runners before the port was printed.
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+srv = S(("127.0.0.1", 0), H)
 print(srv.server_address[1], flush=True); srv.serve_forever()
 PY
 python3 -u "$TEST_DIR/secapp.py" > "$TEST_DIR/secapp.port" 2>"$TEST_DIR/secapp.err" &

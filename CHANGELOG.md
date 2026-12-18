@@ -6,6 +6,12 @@ commits.
 
 ## Unreleased
 
+## 16.104.8 — 2026-12-18
+
+- `tests/headless.sh`'s fixture server no longer does a reverse DNS lookup of 127.0.0.1 before it reports
+  its port (`HTTPServer.server_bind` calls `socket.getfqdn`), which stalled past 20s on the macOS
+  runners.
+
 ## 16.104.7 — 2026-12-18
 
 - `tests/ci/suite.sh` prints the indented detail a test writes under each failed check, not only the ✗
