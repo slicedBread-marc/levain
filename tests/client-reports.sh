@@ -6135,6 +6135,16 @@ assert_eq "an empty-diff bookkeeping commit is not releasable work" "" \
 assert_eq "nor is a registry transition with real file content" "" \
   "$(cd "$NOOP" && ./scripts/lv-list-release.sh 2>/dev/null)"
 
+# LVI-079: deploy-all.sh's harness sync commit is not a release on its own.
+(cd "$NOOP" && printf '16.104.8\n' > workflow-version && git add -A \
+  && git commit -q -m "chore: sync workflow harness to v16.104.8") >/dev/null 2>&1
+assert_eq "a harness-sync-only develop is not releasable work (LVI-079)" "" \
+  "$(cd "$NOOP" && ./scripts/lv-list-release.sh 2>/dev/null)"
+assert_eq "the skip is logged once per develop tip (LVI-079)" "1" \
+  "$(cd "$NOOP" && ./scripts/lv-list-release.sh >/dev/null 2>&1; grep -c 'release-skip' .claude/orchestrator/events.log 2>/dev/null || echo 0)"
+assert_eq "a human /lv-release still sees the sync (skill step 3 does not filter it)" "false" \
+  "$(grep -q 'sync workflow harness' "$LIB_ROOT/skills/lv-release/SKILL.md" 2>/dev/null && echo true || echo false)"
+
 (cd "$NOOP" && printf 'feature\n' >> app.txt && git add -A \
   && git commit -q -m "feat: PLN-002 real work") >/dev/null 2>&1
 assert_eq "real work still dispatches a release" "RELEASE" \

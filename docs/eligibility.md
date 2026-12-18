@@ -107,6 +107,12 @@ with the missing subject filter, that is what dispatched three no-op `/lv-releas
 minutes on client-c and tripped a `stuck` gate over three runs that were each correct
 (WFI-035).
 
+Nor is a `develop` ahead only by harness syncs — `deploy-all.sh`'s `chore: sync workflow harness to vX`
+commits (a client's LVI-079). A client runs its scripts from `scripts/gen` on `develop` and in worktrees,
+never from `release`, so the sync rides the next real release. The skip writes one `release-skip` line
+to `events.log` per `develop` tip. Unlike the bookkeeping subjects, this one is **not** filtered in
+`/lv-release` step 3: a human's `/lv-release` still releases a sync-only `develop`.
+
 Not REGISTRY-keyed — `release`/`deploy` aren't plans, they're a fixed singleton pipeline stage
 (artifact id `RELEASE`, capped at 1 in flight). Local-ref only, deliberately cheap: this is a
 candidacy check for the dispatcher, not a source of truth — `/lv-release` itself fetches and

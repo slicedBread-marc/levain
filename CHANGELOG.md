@@ -6,6 +6,10 @@ commits.
 
 ## Unreleased
 
+## 16.104.9 — 2026-12-18
+
+- The daemon no longer dispatches a release when `develop` is ahead of `release` only by `deploy-all.sh`'s harness sync commits. Each library deploy used to make a release due in every client, running the full suite for a version stamp; the sync now ships with the next real release, and a manual `/lv-release` still releases it (a client's LVI-079).
+
 ## 16.104.8 — 2026-12-18
 
 - `tests/headless.sh`'s fixture server no longer does a reverse DNS lookup of 127.0.0.1 before it reports

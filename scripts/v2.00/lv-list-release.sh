@@ -72,8 +72,31 @@ fi
 # opened a `stuck` gate asserting "release has run 3 times with no forward
 # progress" — over three runs that were each right (WFI-035). Same subject list
 # as skills/lv-release/SKILL.md step 3; keep the two in step.
-if ! git log release..develop --format=%s 2>/dev/null \
-     | grep -vE '^(release: promote to main$|release: complete |sync: bring completed plans back to develop$|registry\(|bug\()' >/dev/null; then
+BOOKKEEPING='^(release: promote to main$|release: complete |sync: bring completed plans back to develop$|registry\(|bug\()'
+SUBJECTS="$(git log release..develop --format=%s 2>/dev/null)"
+if ! printf '%s\n' "$SUBJECTS" | grep -vE "$BOOKKEEPING" | grep . >/dev/null; then
+  exit 1
+fi
+
+# A harness sync is not a release either (LVI-079). Every deploy-all.sh writes
+# 'chore: sync workflow harness to vX' onto develop in each client (install.sh),
+# so a day of nine library deploys made a release due nine times in every
+# client, each paying the full --build suite for a version string and a
+# WORKFLOW.md header. Nothing the client runs comes from the release branch —
+# its scripts run from scripts/gen on develop and in worktrees — so the sync
+# rides along with the next real release.
+#
+# Unlike the bookkeeping list above, this one is NOT in skills/lv-release step
+# 3: a human's /lv-release still releases a sync-only develop. Only the
+# daemon's candidacy skips it, and says so once per develop tip in events.log.
+if ! printf '%s\n' "$SUBJECTS" | grep -vE "$BOOKKEEPING" \
+     | grep -vE '^chore: sync workflow harness to v' | grep . >/dev/null; then
+  tip="$(git rev-parse --short develop 2>/dev/null || true)"
+  seen="$(wf_orch_dir)/release-sync-skip"
+  if [ -n "$tip" ] && [ "$(cat "$seen" 2>/dev/null || true)" != "$tip" ]; then
+    printf '%s\n' "$tip" > "$seen" 2>/dev/null || true
+    wf_event release-skip develop "develop $tip is only harness sync since release — not due (LVI-079)" 2>/dev/null || true
+  fi
   exit 1
 fi
 
