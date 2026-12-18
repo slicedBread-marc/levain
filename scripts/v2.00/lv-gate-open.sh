@@ -766,7 +766,11 @@ if wf_self_answers "$gate_name"; then
         if [ "$sec_req" = required ]; then
           sec_slug=$(wf_registry_field "$id" slug)
           sec_verdict=$(wf_section_body "$(wf_develop_root)/plans/$id-$sec_slug/plan.md" "Review" 2>/dev/null \
-            | grep -iE 'security verdict:' | tail -1 | sed -E 's/.*[Ss]ecurity verdict:[[:space:]]*\**//; s/\*//g')
+            | grep -iE 'security verdict[*]*:' | tail -1 \
+            | sed -E 's/\*//g; s/.*[Ss]ecurity verdict:[[:space:]]*//')
+          # Asterisks go first, then the space after the colon: a bold label,
+          # `**Security verdict:** Approved`, left ' Approved' behind and was
+          # answered reject over an Approved review (a client's LVI-079).
           case "$sec_verdict" in
             Approved*) ;;
             *) decision_args=(--decision reject)

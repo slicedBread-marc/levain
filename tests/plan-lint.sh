@@ -116,11 +116,20 @@ eval "$("$S/lv-gate-status.sh" PLN-001 spec-approval 2>/dev/null)"
 assert_eq "a Blocked security verdict is answered reject" "reject" "${GATE_DECISION:-}"
 assert_eq "…and the plan stays draft" "draft" "$(wf() { awk -F'|' '$2 ~ /PLN-001/ { gsub(/ /, "", $4); print $4 }' plans/REGISTRY.md; }; wf)"
 assert_has "…logged" "security-self-answer-refused	PLN-001" "$(cat .claude/orchestrator/events.log)"
+# A markdown-bold label, as the template writes **Result:** (a client's LVI-079).
+write '| T1 | Unit | [security] AC1 x | x |' "$FULL" '' '> **Result:** Approved
+> **Security verdict:** Approved'
+sed -i.bak 's/^- \*\*What:\*\* MapPost("\/reset") sends the link\./&  At most 5 a minute per address./' plans/PLN-001-reset/plan.md; rm -f plans/PLN-001-reset/plan.md.bak   # the fix loop amends the plan
+git add -A; git commit -qm "bold"
+LV_UNATTENDED=1 "$S/lv-gate-open.sh" PLN-001 spec-approval "Approve PLN-001, bold?" --recommend "approve" >/dev/null 2>&1
+GATE_DECISION=""; eval "$("$S/lv-gate-status.sh" PLN-001 spec-approval 2>/dev/null)"
+assert_eq "a bold '**Security verdict:** Approved' is self-answered approve" "approve" "${GATE_DECISION:-}"
+assert_not "…not refused as ' Approved'" "not Approved ( Approved)" "$(cat .claude/orchestrator/events.log)"
 write '| T1 | Unit | [security] AC1 x | x |' "$FULL" '' '- Result: Approved
 - Security verdict: Approved'
-sed -i.bak 's/^- \*\*What:\*\* MapPost("\/reset") sends the link\./&  At most 5 a minute per address./' plans/PLN-001-reset/plan.md; rm -f plans/PLN-001-reset/plan.md.bak   # the fix loop amends the plan
-git add -A; git commit -qm "round 2"
-LV_UNATTENDED=1 "$S/lv-gate-open.sh" PLN-001 spec-approval "Approve PLN-001, round 2?" --recommend "approve" >/dev/null 2>&1
+sed -i.bak 's/^- \*\*What:\*\* MapPost("\/reset") sends the link\./&  Refusals are logged./' plans/PLN-001-reset/plan.md; rm -f plans/PLN-001-reset/plan.md.bak   # the fix loop amends the plan
+git add -A; git commit -qm "round 3"
+LV_UNATTENDED=1 "$S/lv-gate-open.sh" PLN-001 spec-approval "Approve PLN-001, round 3?" --recommend "approve" >/dev/null 2>&1
 GATE_DECISION=""; eval "$("$S/lv-gate-status.sh" PLN-001 spec-approval 2>/dev/null)"
 assert_eq "an Approved security verdict is self-answered approve" "approve" "${GATE_DECISION:-}"
 

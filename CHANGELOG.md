@@ -6,6 +6,10 @@ commits.
 
 ## Unreleased
 
+## 16.106.1 — 2026-12-18
+
+- Pre-launch `spec-approval` reads a markdown-bold `**Security verdict:** Approved` as Approved. The parser left a leading space behind, so a plan with three approving security reviews was self-answered `reject` and sat in draft with nothing to fix (a client's LVI-079).
+
 ## 16.106.0 — 2026-12-18
 
 - Filtered and smoke suite runs now take a slot from a second machine-wide pool (`suite-slots-scoped`, `max(2, cores/4)` by default; `LV_SUITE_SCOPED_SLOTS` or `suite: scopedSlots:`). They never wait behind a full suite, but they no longer run without limit: one morning, 28 suite processes across six projects ran at once, most of them scoped runs, each doing its own build. A run started by hand waits at most 10 minutes (`LV_SUITE_ATTENDED_MAX_WAIT`), then runs anyway with a warning (a client's LVI-081).
