@@ -35,7 +35,8 @@ for f in sorted(os.listdir(d)):
     if not f.endswith(".yml"): continue
     wf = yaml.safe_load(open(os.path.join(d, f)))
     for name, job in (wf.get("jobs") or {}).items():
-        if job.get("if") != guard:
+        # The guard, alone or narrowed further (`guard && <condition>`).
+        if job.get("if") != guard and not str(job.get("if", "")).startswith(guard + " && "):
             print("noguard %s:%s" % (f, name))
         steps = job.get("steps") or []
         if f in ("ci.yml", "suite.yml", "pr.yml") and steps:

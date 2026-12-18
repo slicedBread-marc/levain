@@ -6,6 +6,26 @@ commits.
 
 ## Unreleased
 
+## 16.104.0 — 2026-12-17
+
+- `tests/windows-portability.sh`, a static check in the local suite and a blocking job on public CI
+  (ubuntu-latest): it fails on a tracked `*.sh` holding a CR, a missing `.gitattributes`, `ps -o`
+  or a bare `python3` call in shipped shell outside `lv-portable.sh` (comment lines excluded, as in
+  the `sed -i ''` guard), a tracked path holding `: * ? " < > | \` or a Windows-reserved name, and
+  two tracked paths that differ only in case. Each rule is shown to fire against a fixture.
+- `tests/core-loop.sh`: the core pipeline scripts in an installed project through `lv-exec.sh`, and
+  `install.sh`'s atomic replace while a bash process holds installed scripts open.
+  `tests/portable.sh` covers `lv-portable.sh` and the WSL2-only refusals on any host, through
+  `LV_TEST_UNAME` (tests only) and a stub MSYS `ps`. `tests/windows/native-claude.sh` asserts the
+  orchestrator's refusal under Git Bash instead of driving it.
+- Public CI on Windows: the Git Bash install smoke clones with `core.autocrlf true`, as a default
+  Git for Windows user does; a Git Bash core-loop job runs `tests/core-loop.sh`; the full suite runs
+  under Git Bash weekly only (continue-on-error, 300 minutes); the WSL smoke clones onto the
+  Windows drive with the same default. The Git Bash smoke and core-loop jobs start as
+  continue-on-error and flip to blocking, and join the badge, after three green public runs.
+- `tests/workflows.sh` accepts a job whose guard is narrowed further (`<guard> && <condition>`), as the
+  weekly Git Bash suite's is.
+
 ## 16.103.0 — 2026-12-17
 
 - Levain states a Windows support tier and enforces it (the coordinator's LVI-105). WSL2 is

@@ -1,9 +1,13 @@
 # Public Levain's own checks: the suite (suite.yml), shellcheck against its
-# committed baseline (check-shellcheck.sh), and an install smoke test
-# that clones Levain into a fresh project the way a new user would, installs
-# it and runs its doctor, on Ubuntu, macOS and Windows (Git Bash and WSL).
-# The Windows legs do not block yet, and also run the orchestrator against a
-# native fake claude (tests/windows/native-claude.sh).
+# committed baseline (check-shellcheck.sh), the Windows portability check
+# (tests/windows-portability.sh), and an install smoke test that clones Levain
+# into a fresh project the way a new user would, installs it and runs its
+# doctor, on Ubuntu, macOS and Windows (Git Bash and WSL). Windows also runs the
+# core pipeline under Git Bash, the orchestrator against a native fake claude
+# (tests/windows/native-claude.sh: under Git Bash, its WSL2-only refusal), and,
+# weekly, the full suite under Git Bash. The Windows legs do not block yet
+# (the coordinator's LVI-105: the smoke and core-loop legs block once they have
+# been green on three consecutive runs).
 #
 # Runs on the public copy only: every job carries the repository guard,
 # because Actions is enabled on the private library too. No secrets, no
@@ -65,6 +69,27 @@ jobs:
           shellcheck --version
           ./check-shellcheck.sh
 
+  # Blocking. CR in a tracked script, no .gitattributes, `ps -o` or a bare
+  # python3 outside lv-portable.sh, a path Windows cannot hold, two paths that
+  # differ only in case.
+  windows-portability:
+    if: github.repository == 'slicedBread-marc/levain'
+    name: windows portability (static)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: No real claude on the runner
+        run: |
+          if command -v claude >/dev/null 2>&1; then
+            echo "a test must stub claude (PATH or LV_SWEEP_CLAUDE)"; exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: tests/windows-portability.sh
+        run: bash tests/windows-portability.sh
+
   smoke:
     if: github.repository == 'slicedBread-marc/levain'
     name: install smoke (${{ matrix.name }})
@@ -89,6 +114,11 @@ jobs:
           if command -v claude >/dev/null 2>&1; then
             echo "a test must stub claude (PATH or LV_SWEEP_CLAUDE)"; exit 1
           fi
+      # Git for Windows' own default, set explicitly: the checkout is the one a
+      # new user gets, and .gitattributes is what keeps it LF.
+      - name: Clone as a default Git for Windows user does
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Git identity
         run: |
@@ -96,9 +126,69 @@ jobs:
           git config --global user.email "ci@example.invalid"
       - name: Install into a fresh project, then lv-doctor
         run: tests/ci/smoke.sh "$RUNNER_TEMP"
+      # Under Git Bash the orchestrator is WSL2-only: this asserts it refuses.
       - name: The orchestrator against a native fake claude
         if: runner.os == 'Windows'
         run: bash tests/windows/native-claude.sh
+
+  # The core pipeline under Git Bash: registry, bugs, counters, claims,
+  # plan-info, lv-issue and lv-exec in an installed project, and install.sh's
+  # atomic replace while a bash process holds installed scripts open.
+  core-loop-gitbash:
+    if: github.repository == 'slicedBread-marc/levain'
+    name: core loop (Windows Git Bash)
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    env:
+      LV_PACKS: ""
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: No real claude on the runner
+        run: |
+          if command -v claude >/dev/null 2>&1; then
+            echo "a test must stub claude (PATH or LV_SWEEP_CLAUDE)"; exit 1
+          fi
+      - name: Clone as a default Git for Windows user does
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Git identity
+        run: |
+          git config --global user.name "levain-ci"
+          git config --global user.email "ci@example.invalid"
+      - name: tests/core-loop.sh
+        run: bash tests/core-loop.sh
+
+  # The whole suite under Git Bash, weekly only: it is long, and much of it
+  # drives the WSL2-only services, so it reports rather than blocks.
+  suite-gitbash:
+    if: github.repository == 'slicedBread-marc/levain' && github.event_name == 'schedule'
+    name: suite (Windows Git Bash, weekly)
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 300
+    env:
+      LV_PACKS: ""
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: No real claude on the runner
+        run: |
+          if command -v claude >/dev/null 2>&1; then
+            echo "a test must stub claude (PATH or LV_SWEEP_CLAUDE)"; exit 1
+          fi
+      - name: Clone as a default Git for Windows user does
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Git identity
+        run: |
+          git config --global user.name "levain-ci"
+          git config --global user.email "ci@example.invalid"
+      - name: Suite
+        run: tests/ci/suite.sh
 
   smoke-wsl:
     if: github.repository == 'slicedBread-marc/levain'
@@ -113,10 +203,11 @@ jobs:
           if command -v claude >/dev/null 2>&1; then
             echo "a test must stub claude (PATH or LV_SWEEP_CLAUDE)"; exit 1
           fi
-      # LF on the Windows drive, so WSL's bash can read the scripts it runs.
-      - name: Check out with LF line endings
+      # The checkout is on the Windows drive, cloned with Git for Windows'
+      # default autocrlf; .gitattributes keeps it LF for WSL's bash.
+      - name: Clone as a default Git for Windows user does
         shell: bash
-        run: git config --global core.autocrlf input
+        run: git config --global core.autocrlf true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
         with:
