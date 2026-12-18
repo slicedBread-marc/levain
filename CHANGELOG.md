@@ -6,6 +6,16 @@ commits.
 
 ## Unreleased
 
+## 16.104.3 — 2026-12-18
+
+- The orchestrator reads a release tip's commit time as epoch seconds. With git 2.45 or later a UTC
+  `%cI` ends in `Z`, which BSD `date` cannot parse, so on macOS a red-suite question whose tip had
+  since moved was never withdrawn.
+- `tests/ci/suite.sh` writes each test's output to a file instead of capturing it, and kills a file
+  still running after `LV_CI_TEST_TIMEOUT` seconds (default 1200), reported as TIMEOUT: a capture
+  waited on any child a test left holding the pipe, and the public macOS suite ran into its job
+  timeout.
+
 ## 16.104.2 — 2026-12-17
 
 - `lv-issue.sh` creates WORKFLOW-ISSUES.md with an exclusive create, so concurrent reports into a

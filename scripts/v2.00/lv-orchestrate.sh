@@ -1053,9 +1053,11 @@ withdraw_moot_suite_red_gates() {
     [ "$memo_tip" != "$tip" ] && why="release moved ${memo_tip:0:9} → ${tip:0:9} since the suite went red"
   else
     opened=$(wf_gate_field "$gf" GATE_OPENED)
-    tip_at=$(git log -1 --format=%cI "$tip" 2>/dev/null | sed -E 's/([+-][0-9]{2}):?([0-9]{2})$/\1\2/')
+    # %ct, epoch seconds: git 2.45+ prints a UTC %cI with Z, which BSD date's
+    # %z cannot read, so on macOS the comparison silently never fired.
+    tip_at=$(git log -1 --format=%ct "$tip" 2>/dev/null || true)
     if [ -n "$opened" ] && [ -n "$tip_at" ]; then
-      tip_epoch=$(date -j -f '%Y-%m-%dT%H:%M:%S%z' "$tip_at" +%s 2>/dev/null || date -d "$tip_at" +%s 2>/dev/null || echo 0)
+      tip_epoch=$tip_at
       open_epoch=$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$opened" +%s 2>/dev/null || date -u -d "$opened" +%s 2>/dev/null || echo 0)
       [ "$tip_epoch" -gt 0 ] && [ "$open_epoch" -gt 0 ] && [ "$tip_epoch" -gt "$open_epoch" ] \
         && why="release tip ${tip:0:9} was committed after the suite went red"
