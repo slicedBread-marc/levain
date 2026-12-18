@@ -6,6 +6,10 @@ commits.
 
 ## Unreleased
 
+## 16.110.0 — 2026-12-18
+
+- **Testers' feedback is consumed by a script** (the coordinator's LVI-077). A new `feedback-source` extension hook (a pack implements it; the default is no source) lists, fetches, sets the status of and replies to entries. `lv-intake.sh`, run by `/lv-intake` or by the daemon when `intake.enabled: true`, triages each new entry with one tool-less, schema-checked model call into BUG (normal lane), BRIEF (at Exploring, with questions for the requester) or ESCALATE (a bug held by a floored gate for a person). The script, not the model, makes the final call, using the express limits and `lv-lane.sh scope` (new). It files only the rewrite, with links stripped. Each entry is filed once, capped per run and per day, and the status and reply go back to the source. It refuses unless `intake.audience: testers`, so a live site's support messages are never swept. See `docs/intake.md`.
+
 ## 16.109.0 — 2026-12-18
 
 - **A live project can declare staging and keep the pre-launch posture up to it** (the coordinator's LVI-076). `projectProfile.staging` (`deploy_target`, `set_by`, `set_on`; opt-in, live projects only) keeps self-answered question gates, eyes criteria to the post-ship checklist and `testMode: relaxed` for everything up to release and the staging deploy (`lv-staging-deploy.sh`, the new `staging-deploy` hook, run by `/lv-release` step 8a). The promotion to main stays strict: `lv-staging-promote.sh --check` refuses it until the full regression is green on the exact release tip, a security review of the whole main..release diff is recorded as approved (`--record-review`, `/lv-deploy` step 2d), and every post-ship item in the batch is ticked. `lv-guard-promote.sh` enforces it on the merge and the push, and the dispatcher withholds DEPLOY and schedules the regression meanwhile. Lanes, `production-push`, the permission baseline and the never-bypassed list do not loosen. `lv-profile.sh --show` names each environment's posture; `--check` reports an incomplete declaration. A project without one behaves exactly as before.

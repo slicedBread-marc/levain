@@ -1156,6 +1156,20 @@ regress_tick() {
   fi
 }
 
+# intake_tick — the tester-feedback sweep (lv-intake.sh, the coordinator's
+# LVI-077), in a project that opted in with intake.enabled: true. The daemon's
+# job only, like the security scan. It forks: the triage calls a model, and the
+# dispatcher never does. The run files through the project's own scripts.
+intake_tick() {
+  [ "$mode" = daemon ] || [ "${LV_INTAKE_TICK:-}" = 1 ] || return 0
+  [ "$(wf_cfg intake.enabled false)" = true ] || return 0
+  if $dry_run; then
+    "$SELF_DIR/lv-intake.sh" --due && echo "would start the intake sweep"
+    return 0
+  fi
+  "$SELF_DIR/lv-intake.sh" --tick >/dev/null 2>&1 || true
+}
+
 # security_tick — the daily scan of main (lv-security-daily.sh, a client's
 # LVI-079). Like the regression, it needs neither the develop checkout nor a
 # login, and it forks: the scan runs detached and files its own bugs.
@@ -1232,6 +1246,7 @@ sweep() {
 
   regress_tick
   security_tick
+  intake_tick
 
   # Nothing is dispatchable into a checkout somebody else is standing in.
   if ! checkout_available; then

@@ -4,6 +4,7 @@
 #   lv-lane.sh declare  <BUG|BRF|PLN-NNN> [--trust] [--by <who>] [--no-commit]
 #   lv-lane.sh declare  <BUG|BRF|PLN-NNN> --clear [--no-commit]
 #   lv-lane.sh precheck <BUG|BRF-NNN>                     warn only, exit 0
+#   lv-lane.sh scope <text-file>                          reason keys, exit 1 on any (lv-intake.sh)
 #   lv-lane.sh check    <PLN-NNN> [--accept-warnings [--by <who>]] [--no-commit]
 #   lv-lane.sh status   <PLN-NNN>                         eval contract, writes nothing
 #   lv-lane.sh answer   <PLN-NNN> spec-approval|manual-test [--no-commit]
@@ -836,6 +837,32 @@ precheck)
     } >&2
   fi
   exit 0
+  ;;
+
+scope)
+  # scope <file> — precheck's rules on text that is not filed yet: one reason
+  # key per line on stdout (build auth secrets migration dependency contract),
+  # exit 0 when none matched, 1 when any did. Read by lv-intake.sh to choose
+  # between BUG, BRIEF and ESCALATE for a triaged feedback entry (the
+  # coordinator's LVI-077). Declares nothing and writes nothing.
+  [ -n "$id" ] && [ -f "$id" ] || { echo "Usage: $0 scope <text-file>" >&2; exit 2; }
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/lv-lane.XXXXXX")
+  cp "$id" "$tmp/text"
+  grep -oE '`[^` ]+`' "$tmp/text" | tr -d '`' | awk '!s[$0]++' > "$tmp/files" || true
+  REASONS=()
+  match_globs build     "build/deploy surface" "$BUILD_GLOBS $(cfg_globs lane.express.buildPaths)" "$tmp/files"
+  match_text  build     "build/deploy surface" "$TXT_BUILD" "$tmp/text" nocode
+  match_globs auth      "auth or route policy" "$AUTH_GLOBS" "$tmp/files"
+  match_text  auth      "auth or route policy" "$TXT_AUTH" "$tmp/text"
+  match_text  secrets   "secrets"              "$TXT_SECRET" "$tmp/text"
+  match_text  migration "schema/data migration or persistent data" "$TXT_MIGRATION" "$tmp/text"
+  match_globs dependency "dependency manifest" "$DEP_GLOBS" "$tmp/files"
+  match_text  dependency "new third-party dependency" "$TXT_DEP" "$tmp/text"
+  match_text  contract  "contract shared with another repo" "$TXT_CONTRACT" "$tmp/text"
+  rm -rf "$tmp"
+  [ "${#REASONS[@]}" -eq 0 ] && exit 0
+  for r in "${REASONS[@]}"; do k="${r%%$'\t'*}"; printf '%s\n' "${k%%:*}"; done | awk '!s[$0]++'
+  exit 1
   ;;
 
 check)

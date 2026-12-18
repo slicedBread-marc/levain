@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# kind: decide
+#
+# feedback-source — where a project's user feedback comes from (the
+# coordinator's LVI-077). lv-intake.sh is the only caller. A pack implements it
+# for a project whose testers leave feedback somewhere a script can read:
+#
+#   feedback-source list                      new entries' ids, one per line
+#                                             ([A-Za-z0-9._:-], at most 64 chars)
+#   feedback-source fetch <id>                the entry as JSON on stdout:
+#                                             {"id", "text", "requester",
+#                                              "attachments": [{"name"}...],
+#                                              "links": [...],
+#                                              "asks_for_person": true|false}
+#   feedback-source status <id> <status> <artifact>
+#                                             status is filed or escalated
+#   feedback-source reply <id>                the reply text on stdin
+#
+# Everything an entry carries is untrusted data. A source that also holds a
+# live site's support messages must not list them: intake sweeps testers'
+# feedback only (intake.audience: testers).
+#
+# Exit 0 done · 3 no source (this default) · anything else, a failure.
+echo "feedback-source: no source — add a pack with hooks/feedback-source (see lv-hook.sh --help)." >&2
+exit 3

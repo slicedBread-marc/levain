@@ -845,6 +845,24 @@ specApproval:
 #     buildPaths: []       # extra globs counted as build/deploy surface
 #     contractPaths: []    # globs another repo consumes as a contract
 
+# ─── Feedback intake (the coordinator's LVI-077) ─────────────────────────
+# lv-intake.sh consumes testers' feedback from the `feedback-source` hook (a
+# pack implements it): each new entry is triaged with no tools into BUG, BRIEF
+# or ESCALATE and filed through this project's own scripts, normal lane, once
+# only; status and a reply go back to the source. docs/intake.md.
+#   audience      required, and only `testers`: intake never sweeps a live
+#                 site's support messages. Declaring it is the operator's call
+#   enabled       true: the daemon runs a sweep every everyMinutes. /lv-intake
+#                 runs one by hand either way
+#   summary       one paragraph about the project, the triage's only context
+#   model         the triage model (sonnet)
+#   maxPerRun / maxPerDay   caps on filings (5 / 20)
+# intake:
+#   audience: testers
+#   enabled: false
+#   everyMinutes: 60
+#   summary: "Citizenship-test practice app; testers are invited friends."
+
 # ─── Intake groups (LVI-024) ─────────────────────────────────────────────
 # A batch of related bugs held off /lv-spec until the overseer seals it
 # (lv-bug-group.sh, docs/intake-groups.md). An Open group older than this many

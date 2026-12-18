@@ -53,6 +53,8 @@ contributor never sees it.
 | `hosts` | decide | `lv-rack.sh` (`h`, `--hosts`) | `list` → `<id><TAB><state><TAB><summary>` (state `up`, `locked`, `down` or `warn`); `detail <id>` → short lines; `actions <id>` → `<key><TAB><label><TAB><run\|confirm>`; `run <id> <key>` runs it in the rack's own terminal, so it may prompt | exit 3: no hosts |
 | `task-sink` | observe | `lv-task.sh` after every write | `<TSK-ID> <json-file>`: a Task changed; the file holds it as JSON, schema 1 ([tasks.md](tasks.md)), and is removed after the call | shows Tasks nowhere |
 | `task-results` | decide | `lv-task.sh pull` (the rack, every 5 minutes) | `list` → one result per line, tab-separated: `<ref> <TSK-ID> <n> pass\|fail <evidence-url> <issue-url> <brief-url>`; `consume <ref>...` marks them applied. Ids and urls only, never a note | exit 3: no source |
+| `staging-deploy` | decide | `lv-staging-deploy.sh` (`/lv-release` step 8a) on a project that declares `projectProfile.staging` | `<target> <worktree>`: deploy the pushed `release` to staging, its own deploy with its own data and secrets (the coordinator's LVI-076). Exit 0 deployed | exit 64: nothing deploys it |
+| `feedback-source` | decide | `lv-intake.sh` | `list` → new entry ids; `fetch <id>` → the entry as JSON (`text`, `requester`, `attachments`, `links`, `asks_for_person`); `status <id> filed\|escalated <artifact>`; `reply <id>` with the text on stdin. Testers' feedback only, never a live site's support messages ([intake.md](intake.md), the coordinator's LVI-077) | exit 3: no source |
 
 The format of every add-deny rule is in `hooks.default/secrets-deny-patterns`. The permission
 baseline is described in [autonomy.md](autonomy.md#permission-baseline-what-an-unattended-worker-may-never-do). A rule-id from a
