@@ -88,7 +88,7 @@ done >> "$ids"
 # Config keys removed: appsettings*.json (A:B:C), levain.yml (a.b.c), .env.example (NAME).
 keys_at() {   # keys_at <rev> <file>
   git show "$1:$2" 2>/dev/null | case "$2" in
-    *.json) python3 -c '
+    *.json) lv_strip_cr lv_python -c '
 import json, sys
 def walk(d, p):
     if isinstance(d, dict):

@@ -23,7 +23,8 @@
 #         STARTUP_LOG holds the warning/error lines the app logged while
 #         starting; see "Startup sanity" below (LVI-042).
 # Exit 0 on healthy, 1 on timeout or a failed start, 3 no compose file and no
-# local start command to use instead.
+# local start command to use instead, or native Windows (Git Bash), where it
+# needs WSL2 (LVI-105) and starts nothing.
 
 set -euo pipefail
 
@@ -31,6 +32,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # shellcheck source=lv-orch-lib.sh
 source "$SCRIPT_DIR/lv-orch-lib.sh"
+lv_wsl_only lv-docker-up.sh
 
 plan_folder=""
 want_tunnel=false
@@ -75,7 +77,7 @@ port_holder() {
   command -v lsof >/dev/null 2>&1 || return 0
   local pid cmd cwd
   for pid in $(lsof -nP -iTCP:"$FEATURE_PORT" -sTCP:LISTEN -t 2>/dev/null | sort -u | head -3); do
-    cmd=$(ps -o command= -p "$pid" 2>/dev/null | cut -c1-100)
+    cmd=$(lv_ps_command "$pid" | cut -c1-100)
     cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)
     printf 'PID %s: %s%s\n' "$pid" "$cmd" "${cwd:+ (in $cwd)}"
   done
@@ -98,7 +100,7 @@ own_env_release() {
   [ -n "$run_pid" ] || return 0
   command -v lsof >/dev/null 2>&1 || return 0
   for pid in $(lsof -nP -iTCP:"$FEATURE_PORT" -sTCP:LISTEN -t 2>/dev/null | sort -u); do
-    pgid=$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d '[:space:]')
+    pgid=$(lv_ps_pgid "$pid" | tr -d '[:space:]')
     if [ "$pgid" = "$run_pid" ]; then
       echo "lv-docker-up: port $FEATURE_PORT is held by this worktree's implement-commit environment (pgid $run_pid) — stopping it to start the plan's app" >&2
       ( cd "$root" && .claude/on-implement-commit.sh stop ) >&2 2>&1 || true

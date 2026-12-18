@@ -215,7 +215,7 @@ gitleaks_secrets() {   # → file:line<TAB>rule, or exit 1 when gitleaks will no
               --report-format json --report-path "$out" >>"$log" 2>&1; rc=$? ;;
   esac
   [ "$rc" = 0 ] && [ -f "$out" ] || return 1
-  python3 - "$out" <<'PY' || return 1
+  lv_strip_cr lv_python - "$out" <<'PY' || return 1
 import json, sys
 for f in json.load(open(sys.argv[1])) or []:
     print("%s:%s\t%s" % (f.get("File", "?"), f.get("StartLine", "?"), f.get("RuleID", "secret")))

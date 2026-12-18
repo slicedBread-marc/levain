@@ -39,7 +39,7 @@ done
 [ -n "$ns" ] || ns=$(wf_cfg namespace_convention "" 2>/dev/null || true)
 ns=$(printf '%s' "$ns" | sed -E 's/[^A-Za-z0-9_.].*$//; s/\.$//')
 
-LV_NS="$ns" python3 -c '
+LV_NS="$ns" lv_strip_cr lv_python -c '
 import hashlib, os, re, sys
 
 ns = os.environ.get("LV_NS", "")

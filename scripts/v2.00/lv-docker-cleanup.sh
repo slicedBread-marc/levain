@@ -80,7 +80,7 @@ done
 
 # Get list of {{project_slug}}-pln* compose projects
 projects=$(docker compose ls --format json 2>/dev/null \
-  | PREFIX="$prefix" python3 -c "import os,sys,json; p=os.environ['PREFIX']; [print(x['Name']) for x in json.load(sys.stdin) if x['Name'].startswith(p)]" 2>/dev/null) || true
+  | PREFIX="$prefix" lv_strip_cr lv_python -c "import os,sys,json; p=os.environ['PREFIX']; [print(x['Name']) for x in json.load(sys.stdin) if x['Name'].startswith(p)]" 2>/dev/null) || true
 
 while IFS= read -r proj; do
   [ -n "$proj" ] || continue

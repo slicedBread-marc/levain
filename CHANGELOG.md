@@ -6,6 +6,31 @@ commits.
 
 ## Unreleased
 
+## 16.103.0 — 2026-12-17
+
+- Levain states a Windows support tier and enforces it (the coordinator's LVI-105). WSL2 is
+  supported like Linux. Native Windows Git Bash runs `install.sh`, `lv-doctor.sh` and the core
+  pipeline: the registry, bugs, counters, claims, plan info, `lv-issue.sh` and `lv-exec.sh`. The
+  background services are WSL2-only there and, under Git Bash, exit 3 with `needs WSL2 on native
+  Windows, see README#windows` before they start anything: every `lv-orchestrate.sh` mode (drive-one
+  too: its workers are the same detached trees), `lv-services.sh` start, stop, log, console,
+  redeploy and beacon, `lv-runner-stop.sh`, `lv-suite-run.sh --detach` and `lv-docker-up.sh`. The
+  README has a Windows section, and `lv-doctor.sh` prints the tier it detected as its first line.
+- `scripts/v2.00/lv-portable.sh`, sourced by every script that needs it: `lv_python` runs Python 3
+  as `python3`, then `python`, then `py -3`, taking a candidate only if `--version` says Python 3
+  (never the Store stub), and caches the choice; `lv_strip_cr` strips the CR native tools print,
+  as a filter or as a wrapper that keeps the command's exit status; `lv_ps_comm`, `lv_ps_ppid`,
+  `lv_ps_pgid`, `lv_ps_start`, `lv_ps_command` and `lv_ps_stat` are exactly the `ps -o` calls they
+  replace on macOS, Linux and WSL, and read `ps -p` columns on MSYS, empty where MSYS has nothing.
+  Every python3 call and `ps -o` call in `scripts/v2.00` and `install.sh` goes through them, and
+  every captured python or jq output is CR-stripped. On macOS and Linux nothing changes:
+  `python3` is still the interpreter. The frozen `scripts/v1.x` generation is left as it is.
+- `install.sh` writes every generated file with LF whatever the library checkout's line endings,
+  retiring an old build no longer fails the install when a file in it cannot be removed, and
+  `settings-merge.py` writes `settings.json` with LF under a native Windows Python.
+- `.gitattributes` names `*.sh *.py *.md *.yml *.yaml *.json *.tmpl` (and `*.js *.txt`) `text eol=lf`
+  and marks images, archives and `*.pyc` binary.
+
 ## 16.102.7 — 2026-12-17
 
 - `tests/suite-rerun.sh` starts its fixture repository on `develop`: a bare `git init` named it `master`

@@ -35,6 +35,8 @@
 #
 # DAEMON EXIT CODES:
 #   0    stopped on request (--stop, SIGTERM, Ctrl-C)
+#   3    native Windows (Git Bash): every mode needs WSL2 there and is refused
+#        before it starts anything (README#windows). Drive-one, too.
 #   4    stood down: launches kept dying before their workers started, so the
 #        fault is in this process. Start a fresh daemon. No attempts were
 #        charged to any artifact.
@@ -90,6 +92,11 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$mode" ] || { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+
+# The dispatcher spawns and signals detached process trees, which MSYS cannot
+# do to the native processes claude runs as: WSL2 only on native Windows, in
+# every mode, refused before anything is read or started (LVI-105).
+lv_wsl_only lv-orchestrate.sh
 
 ROOT="$(wf_develop_root)"
 ORCH="$(wf_orch_dir)"

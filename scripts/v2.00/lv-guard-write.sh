@@ -65,7 +65,10 @@ printf '%s' "$payload" | grep -E '[A-Z]{1,5}-[0-9]+' >/dev/null || exit 0
 # it is already a deploy dependency (templates/hooks/settings-merge.py), and a
 # hand-rolled extractor that mis-parses an escaped path fails in the one
 # direction this script must never fail — blocking a write it cannot explain.
-target=$(printf '%s' "$payload" | python3 -c '
+# lv_python and lv_strip_cr (LVI-105). Missing, the probe fails, and a failing probe allows.
+# shellcheck source=lv-portable.sh
+source "$(dirname "$0")/lv-portable.sh" 2>/dev/null || exit 0
+target=$(printf '%s' "$payload" | lv_strip_cr lv_python -c '
 import json, sys
 try:
     d = json.load(sys.stdin)

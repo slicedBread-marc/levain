@@ -1,3 +1,29 @@
 # Every text file is checked out with LF, Windows included: bash reads a CR as part
 # of the value (a CRLF scripts/version-map.txt named the generation "v2.00\r").
+# Git for Windows defaults to core.autocrlf=true, which these rules override.
+# tests/windows-portability.sh fails when this file is missing (LVI-105).
 * text=auto eol=lf
+
+# Named explicitly, so a text file is never left to auto-detection.
+*.sh   text eol=lf
+*.py   text eol=lf
+*.md   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.tmpl text eol=lf
+*.js   text eol=lf
+*.txt  text eol=lf
+
+# Binaries: never converted, never diffed as text.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.webp binary
+*.pdf  binary
+*.zip  binary
+*.gz   binary
+*.tgz  binary
+*.pyc  binary

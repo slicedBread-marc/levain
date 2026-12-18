@@ -688,7 +688,7 @@ render() {
       for depth in 1 2 3 4 5 6; do
         [ -n "$hp" ] && [ "$hp" -gt 1 ] 2>/dev/null || break
         case "$worker_pids" in *" $hp "*) daemon_held=true; break ;; esac
-        hp=$(ps -o ppid= -p "$hp" 2>/dev/null | tr -d ' ')
+        hp=$(lv_ps_ppid "$hp" | tr -d ' ')
       done
     fi
     $daemon_held && continue

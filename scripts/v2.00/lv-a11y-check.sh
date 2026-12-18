@@ -70,7 +70,7 @@ SEEN="$(wf_orch_dir)/state/a11y-paths"; mkdir -p "$(dirname "$SEEN")"
 if $refresh; then
   [ -f "$BL" ] || { echo "A11Y=pass (no baseline to refresh)"; exit 0; }
   while IFS= read -r p; do [ -n "$p" ] && paths+=("$p"); done < <( {
-    python3 -c '
+    lv_strip_cr lv_python -c '
 import json, sys
 d = json.load(open(sys.argv[1]))
 print("\n".join(d.get("__paths__", []) + [k.split("|")[0] for k in d if k != "__paths__"]))' "$BL" 2>/dev/null
@@ -98,7 +98,7 @@ fi
 [ -n "$errs" ] && echo "A11y not checked (report only):$errs"
 
 had_baseline=true; [ -f "$BL" ] || had_baseline=false
-verdict=$(LV_RESULTS="$results" python3 - "$BL" "$fail_on" "$had_baseline" "$refresh" <<'PY'
+verdict=$(LV_RESULTS="$results" lv_strip_cr lv_python - "$BL" "$fail_on" "$had_baseline" "$refresh" <<'PY'
 import json, os, sys
 bl_path, fail_on, had, refresh = sys.argv[1], sys.argv[2], sys.argv[3] == "true", sys.argv[4] == "true"
 RANK = {"critical": 4, "serious": 3, "moderate": 2, "minor": 1}

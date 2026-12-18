@@ -32,9 +32,11 @@
 #   SURVIVORS=<n>     still alive after KILL (exit 1)
 #
 # Exit 0 nothing of this worktree's is left running, 1 something survived,
-# 2 usage.
+# 2 usage, 3 native Windows (Git Bash): it needs WSL2 there (LVI-105).
 
 set -uo pipefail
+# shellcheck source=lv-portable.sh
+source "$(dirname "$0")/lv-portable.sh"
 
 pattern=""; dir=""; dry=0
 while [ $# -gt 0 ]; do
@@ -47,6 +49,7 @@ while [ $# -gt 0 ]; do
        pattern="$1"; shift ;;
   esac
 done
+lv_wsl_only lv-runner-stop.sh
 [ -n "$pattern" ] || { echo "Usage: $0 <runner-pattern> [--dir <worktree>] [--dry-run]" >&2; exit 2; }
 [ -n "$dir" ] || dir=$(git rev-parse --show-toplevel 2>/dev/null) || true
 [ -n "$dir" ] && [ -d "$dir" ] || { echo "lv-runner-stop: no worktree (pass --dir)" >&2; exit 2; }
@@ -127,7 +130,7 @@ if [ $dry = 0 ] && [ $count -gt 0 ]; then
   for pid in $all; do kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null; done
   sleep 0.2
   for pid in $all; do
-    if kill -0 "$pid" 2>/dev/null && [ "$(ps -o stat= -p "$pid" 2>/dev/null | cut -c1)" != Z ]; then
+    if kill -0 "$pid" 2>/dev/null && [ "$(lv_ps_stat "$pid" | cut -c1)" != Z ]; then
       echo "survived $pid $(args_of "$pid")"; survivors=$((survivors + 1))
     fi
   done

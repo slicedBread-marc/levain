@@ -399,7 +399,7 @@ if command -v yq >/dev/null 2>&1; then
   SCOPE_DIR="$TEST_DIR/scope"
   mkdir -p "$SCOPE_DIR/plans/PLN-107-scoped" "$SCOPE_DIR/scripts"
   cp "$SCRIPT_DIR"/lv-test-scope.sh "$SCRIPT_DIR"/lv-plan-info.sh \
-     "$SCRIPT_DIR"/lv-orch-lib.sh "$SCRIPT_DIR"/lv-ids.sh "$SCRIPT_DIR"/lv-lock.sh "$SCOPE_DIR/scripts/" 2>/dev/null
+     "$SCRIPT_DIR"/lv-orch-lib.sh "$SCRIPT_DIR"/lv-ids.sh "$SCRIPT_DIR"/lv-portable.sh "$SCRIPT_DIR"/lv-lock.sh "$SCOPE_DIR/scripts/" 2>/dev/null
   cp plans/REGISTRY.md "$SCOPE_DIR/plans/REGISTRY.md"
   printf '| PLN-107 | scoped | verify | — | — | 2026-08-02 | 2.00 | — | — |\n' >> "$SCOPE_DIR/plans/REGISTRY.md"
   printf '# PLN-107\n\n## Goal\nscoped\n\n## Test Scope\n- unit\n' > "$SCOPE_DIR/plans/PLN-107-scoped/plan.md"
@@ -441,7 +441,7 @@ section "local-env deploy is feature-branch only (client-a WFI-016)"
 # a one-shot migration check — which froze the hook on every client that had
 # it, so this very fix reached exactly one of four projects on first deploy.
 assert_eq "install.sh refreshes the hook when it differs" "true" \
-  "$(grep -q 'cmp -s "$src" "$hook"' "$LIB_ROOT/install.sh" && echo true || echo false)"
+  "$(grep -qF "| cmp -s - \"\$hook\"" "$LIB_ROOT/install.sh" && echo true || echo false)"
 assert_eq "and no longer gates on the verify-trigger marker" "false" \
   "$(grep -q 'grep -q "claude-workflow: verify agent trigger" "$HOOK"' "$LIB_ROOT/install.sh" && echo true || echo false)"
 
@@ -1262,7 +1262,7 @@ section "MTP projects get a real filter (client-a WFI-045/038/035)"
 SCOPE2="$TEST_DIR/mtp"
 mkdir -p "$SCOPE2/scripts" "$SCOPE2/plans/PLN-160-mtp"
 cp "$SCRIPT_DIR/lv-test-scope.sh" "$SCRIPT_DIR/lv-plan-info.sh" \
-   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCOPE2/scripts/"
+   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$SCOPE2/scripts/"
 printf '| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |\n|-|-|-|-|-|-|-|-|-|\n| PLN-160 | mtp | verify | — | — | 2026-08-04 | %s | — | — |\n' \
   "${SCRIPT_FOLDER#v}" > "$SCOPE2/plans/REGISTRY.md"
 printf '## Goal\nx\n\n## Test Scope\n- unit\n' > "$SCOPE2/plans/PLN-160-mtp/plan.md"
@@ -1934,7 +1934,7 @@ coord_scripts=$(ls "$(live_script_dir "$COORD")" | sort | tr '\n' ' ')
 # lv-hook.sh and its defaults are in the slice: a coordinator reaches the
 # owner's packs (registry, activity log) through them too (LVI-013).
 assert_eq "scripts/ is pruned to the filing slice" \
-  "hooks.default lv-bug-group.sh lv-commit.sh lv-dep-bug.sh lv-dep-notify.sh lv-direct.sh lv-doctor.sh lv-guard-baseline.sh lv-hook.sh lv-ids.sh lv-inbox.sh lv-issue.sh lv-library-sweep.sh lv-lock.sh lv-orch-lib.sh lv-rack.sh lv-secrets.sh lv-task.sh " "$coord_scripts"
+  "hooks.default lv-bug-group.sh lv-commit.sh lv-dep-bug.sh lv-dep-notify.sh lv-direct.sh lv-doctor.sh lv-guard-baseline.sh lv-hook.sh lv-ids.sh lv-inbox.sh lv-issue.sh lv-library-sweep.sh lv-lock.sh lv-orch-lib.sh lv-portable.sh lv-rack.sh lv-secrets.sh lv-task.sh " "$coord_scripts"
 assert_eq "lv-implement's scripts are not installed" "true" \
   "$([ -f "$(live_script_dir "$COORD")/lv-worktree-sparse.sh" ] && echo false || echo true)"
 
@@ -2317,7 +2317,7 @@ section "lv-commit stages each path on its own (client-a WFI-053/057)"
 # staged and the plan folder was silently left out of its own commit.
 CMT="$TEST_DIR/commit"
 mkdir -p "$CMT/scripts" "$CMT/plans/PLN-021-arg-injection"
-cp "$SCRIPT_DIR/lv-commit.sh" "$SCRIPT_DIR/lv-lock.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$CMT/scripts/"
+cp "$SCRIPT_DIR/lv-commit.sh" "$SCRIPT_DIR/lv-lock.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$CMT/scripts/"
 (
   cd "$CMT" && git init -q -b develop . && git config user.email t@t && git config user.name t
   echo seed > seed.txt && git add seed.txt && git commit -qm seed
@@ -2357,7 +2357,7 @@ section "A CLI plan's human criteria still gate (client-a WFI-054)"
 GATE_DIR="$TEST_DIR/manualgate"
 mkdir -p "$GATE_DIR/scripts" "$GATE_DIR/plans/PLN-004-tool-cli"
 cp "$SCRIPT_DIR/lv-manual-gate.sh" "$SCRIPT_DIR/lv-manual-lint.sh" \
-   "$SCRIPT_DIR/lv-plan-info.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$GATE_DIR/scripts/"
+   "$SCRIPT_DIR/lv-plan-info.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$GATE_DIR/scripts/"
 printf '| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |\n|-|-|-|-|-|-|-|-|-|\n| PLN-004 | tool-cli | testing | — | — | 2026-08-04 | %s | — | — |\n' \
   "${SCRIPT_FOLDER#v}" > "$GATE_DIR/plans/REGISTRY.md"
 # schema_version 5: no tags, exactly the population the surface rule mishandled.
@@ -2444,7 +2444,7 @@ section "One gate is one record (client-a WFI-049)"
 # rows — 10 of them phantom, with empty ids — and reported GATES: 11.
 GATES_DIR="$TEST_DIR/gates"
 mkdir -p "$GATES_DIR/scripts" "$GATES_DIR/.claude/orchestrator/gates" "$GATES_DIR/plans"
-cp "$SCRIPT_DIR/lv-list-gates.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$GATES_DIR/scripts/"
+cp "$SCRIPT_DIR/lv-list-gates.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$GATES_DIR/scripts/"
 printf '| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |\n|-|-|-|-|-|-|-|-|-|\n| PLN-004 | tool-cli | draft | — | — | 2026-08-04 | 2.00 | — | — |\n' \
   > "$GATES_DIR/plans/REGISTRY.md"
 cat > "$GATES_DIR/.claude/orchestrator/gates/PLN-004.gate" << 'GATEEOF'
@@ -2486,7 +2486,7 @@ section "Dated amendments are counted (client-a WFI-051)"
 DELTA="$TEST_DIR/goaldelta"
 mkdir -p "$DELTA/scripts" "$DELTA/plans/PLN-004-tool-cli"
 cp "$SCRIPT_DIR/lv-goal-delta.sh" "$SCRIPT_DIR/lv-plan-info.sh" \
-   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$DELTA/scripts/" 2>/dev/null || true
+   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$DELTA/scripts/" 2>/dev/null || true
 printf '| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |\n|-|-|-|-|-|-|-|-|-|\n| PLN-004 | tool-cli | draft | — | — | 2026-08-04 | %s | — | — |\n' \
   "${SCRIPT_FOLDER#v}" > "$DELTA/plans/REGISTRY.md"
 printf '## Goal\nBuild the CLI.\n\n## Amendments\n' > "$DELTA/plans/PLN-004-tool-cli/plan.md"
@@ -2508,7 +2508,7 @@ section "Deferring a criterion ticks its box (client-a WFI-056)"
 DEFER="$TEST_DIR/defer"
 mkdir -p "$DEFER/scripts" "$DEFER/plans/PLN-018-capsule-wire"
 cp "$SCRIPT_DIR/lv-defer-criterion.sh" "$SCRIPT_DIR/lv-plan-info.sh" \
-   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-lock.sh" "$DEFER/scripts/"
+   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$SCRIPT_DIR/lv-lock.sh" "$DEFER/scripts/"
 printf '| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |\n|-|-|-|-|-|-|-|-|-|\n| PLN-018 | capsule-wire | testing | — | — | 2026-08-04 | %s | — | — |\n' \
   "${SCRIPT_FOLDER#v}" > "$DEFER/plans/REGISTRY.md"
 cat > "$DEFER/plans/PLN-018-capsule-wire/plan.md" << 'PLANEOF'
@@ -2586,7 +2586,7 @@ section "A formatted criterion still ticks (client-a WFI-137)"
 DEFERMD="$TEST_DIR/defer-md"
 mkdir -p "$DEFERMD/scripts" "$DEFERMD/plans/PLN-052-gitignore-probe"
 cp "$SCRIPT_DIR/lv-defer-criterion.sh" "$SCRIPT_DIR/lv-plan-info.sh" \
-   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-lock.sh" "$DEFERMD/scripts/"
+   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$SCRIPT_DIR/lv-lock.sh" "$DEFERMD/scripts/"
 printf '| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |\n|-|-|-|-|-|-|-|-|-|\n| PLN-052 | gitignore-probe | testing | — | — | 2026-08-14 | %s | — | — |\n' \
   "${SCRIPT_FOLDER#v}" > "$DEFERMD/plans/REGISTRY.md"
 cat > "$DEFERMD/plans/PLN-052-gitignore-probe/plan.md" << 'PLANEOF'
@@ -2701,7 +2701,7 @@ mkdir -p "$SPEC_DIR/scripts" \
          "$SPEC_DIR/plans/PLN-008-capsule-take" \
          "$SPEC_DIR/plans/PLN-020-relay-wire" \
          "$SPEC_DIR/plans/PLN-030-row-only"
-cp "$SCRIPT_DIR/lv-list-specable.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SPEC_DIR/scripts/"
+cp "$SCRIPT_DIR/lv-list-specable.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$SPEC_DIR/scripts/"
 cat > "$SPEC_DIR/plans/REGISTRY.md" << 'REGEOF'
 | ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |
 |-|-|-|-|-|-|-|-|-|
@@ -5889,7 +5889,7 @@ section "A scope too big for one call can be run in pieces (client-a WFI-228)"
 SCOPE3="$TEST_DIR/split"
 mkdir -p "$SCOPE3/scripts" "$SCOPE3/plans/PLN-228-split-scope"
 cp "$SCRIPT_DIR/lv-test-scope.sh" "$SCRIPT_DIR/lv-plan-info.sh" \
-   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCOPE3/scripts/"
+   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$SCOPE3/scripts/"
 printf '| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |\n|-|-|-|-|-|-|-|-|-|\n| PLN-228 | split-scope | verify | — | — | 2026-09-01 | %s | — | — |\n' \
   "${SCRIPT_FOLDER#v}" > "$SCOPE3/plans/REGISTRY.md"
 printf '## Goal\nA plan whose scope names two whole assemblies.\n\n## Test Scope\n- unit\n- vectors\n' \
@@ -5945,7 +5945,7 @@ REL="$TEST_DIR/relroll"
 ORIGIN="$TEST_DIR/relroll-origin"
 mkdir -p "$REL/scripts"
 cp "$SCRIPT_DIR/lv-release-rollback.sh" "$SCRIPT_DIR/lv-list-deploy.sh" \
-   "$SCRIPT_DIR/lv-list-release.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$REL/scripts/"
+   "$SCRIPT_DIR/lv-list-release.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$REL/scripts/"
 (
   git init -q --bare "$ORIGIN"
   cd "$REL" && git init -qb develop . && git config user.email t@t && git config user.name t
@@ -6016,7 +6016,7 @@ HALF="$TEST_DIR/half-deploy"
 HALF_ORIGIN="$TEST_DIR/half-deploy-origin"
 mkdir -p "$HALF/scripts"
 cp "$SCRIPT_DIR/lv-list-deploy.sh" "$SCRIPT_DIR/lv-deploy-guard.sh" \
-   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$HALF/scripts/"
+   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$HALF/scripts/"
 (
   git init -q --bare "$HALF_ORIGIN"
   cd "$HALF" && git init -qb develop . && git config user.email t@t && git config user.name t
@@ -6118,7 +6118,7 @@ section "A correct 'nothing to release' is not a stuck pipeline (client-c WFI-03
 # plans/" test — the single blank line it produced matched nothing.
 NOOP="$TEST_DIR/noop-release"
 mkdir -p "$NOOP/scripts"
-cp "$SCRIPT_DIR/lv-list-release.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$NOOP/scripts/"
+cp "$SCRIPT_DIR/lv-list-release.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$NOOP/scripts/"
 (
   cd "$NOOP" && git init -qb develop . && git config user.email t@t && git config user.name t
   printf 'app\n' > app.txt && git add -A && git commit -q -m "seed"
@@ -6190,7 +6190,7 @@ section "A bug folded into a brief is superseded, not duplicated (client-b WFI-0
 SUP="$TEST_DIR/supersede"
 mkdir -p "$SUP/scripts" "$SUP/bugs/open/BUG-007-a-defect"
 cp "$SCRIPT_DIR/lv-bug-close.sh" "$SCRIPT_DIR/lv-bug-link.sh" "$SCRIPT_DIR/lv-commit.sh" \
-   "$SCRIPT_DIR/lv-lock.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SUP/scripts/"
+   "$SCRIPT_DIR/lv-lock.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$SUP/scripts/"
 (
   cd "$SUP" && git init -qb develop . && git config user.email t@t && git config user.name t
   printf '# A defect\n\n> **Status:** Open\n> **ID:** BUG-007\n> **Links:** _(none)_\n\n## Notes\n—\n' \
@@ -6405,7 +6405,7 @@ mkdir -p "$BLK/scripts" "$BLK/plans/briefs"
 cp "$SCRIPT_DIR/lv-brief-block.sh" "$SCRIPT_DIR/lv-list-specable.sh" \
    "$SCRIPT_DIR/lv-review-status.sh" "$SCRIPT_DIR/lv-plan-id.sh" \
    "$SCRIPT_DIR/lv-counter-next.sh" "$SCRIPT_DIR/lv-commit.sh" \
-   "$SCRIPT_DIR/lv-lock.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$BLK/scripts/"
+   "$SCRIPT_DIR/lv-lock.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$BLK/scripts/"
 (
   cd "$BLK" && git init -qb develop . && git config user.email t@t && git config user.name t
   printf '| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |\n|-|-|-|-|-|-|-|-|-|\n<!-- Counter: 10 -->\n' \
@@ -6527,7 +6527,7 @@ section "A red suite is only evidence against the commits if it could have passe
 # batch, which sends an operator hunting a regression that does not exist.
 PRE="$TEST_DIR/preflight"
 mkdir -p "$PRE/scripts"
-cp "$SCRIPT_DIR/lv-preflight.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$PRE/scripts/"
+cp "$SCRIPT_DIR/lv-preflight.sh" "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$PRE/scripts/"
 (cd "$PRE" && git init -qb develop . && git config user.email t@t && git config user.name t \
   && printf 'project_slug: pre\n' > levain.yml \
   && git add -A && git commit -q -m seed) >/dev/null 2>&1
@@ -6574,7 +6574,7 @@ SYNC="$TEST_DIR/relsync"
 SORIGIN="$TEST_DIR/relsync-origin"
 mkdir -p "$SYNC/scripts"
 cp "$SCRIPT_DIR/lv-release-sync.sh" "$SCRIPT_DIR/lv-release-rollback.sh" \
-   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SYNC/scripts/"
+   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$SYNC/scripts/"
 (
   git init -q --bare "$SORIGIN"
   cd "$SYNC" && git init -qb develop . && git config user.email t@t && git config user.name t
@@ -6646,7 +6646,7 @@ PINSYNC="$TEST_DIR/relsync-pinned"
 PINORIGIN="$TEST_DIR/relsync-pinned-origin"
 mkdir -p "$PINSYNC/scripts"
 cp "$SCRIPT_DIR/lv-release-sync.sh" "$SCRIPT_DIR/lv-release-rollback.sh" \
-   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$PINSYNC/scripts/"
+   "$SCRIPT_DIR/lv-orch-lib.sh" "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" "$PINSYNC/scripts/"
 (
   git init -q --bare "$PINORIGIN"
   cd "$PINSYNC" && git init -qb develop . && git config user.email t@t && git config user.name t

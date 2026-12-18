@@ -87,10 +87,10 @@ unknown() {
   exit 0
 }
 [ -r "$main" ] || unknown
-command -v python3 >/dev/null 2>&1 || unknown
+lv_has_python || unknown
 
 seenf="$(wf_orch_dir)/usage/$uuid.seen"; mkdir -p "$(dirname "$seenf")"
-lines=$(LV_OVERRIDES="$overrides" python3 - "$main" "$dir/$uuid" "$seenf" <<'PY' 2>/dev/null
+lines=$(LV_OVERRIDES="$overrides" lv_strip_cr lv_python - "$main" "$dir/$uuid" "$seenf" <<'PY' 2>/dev/null
 import json, os, sys, glob
 
 # USD per MTok: input, output, cache write (5m), cache read.

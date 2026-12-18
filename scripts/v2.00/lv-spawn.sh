@@ -540,7 +540,7 @@ esac
 # "<uuid> TAB <model> TAB <artifact> TAB <cwd>", and left after the exit — a
 # resume needs it then.
 session_id="${LV_TEST_SESSION_ID:-$(uuidgen 2>/dev/null | tr 'A-Z' 'a-z')}"
-[ -n "$session_id" ] || session_id=$(python3 -c 'import uuid; print(uuid.uuid4())' 2>/dev/null || true)
+[ -n "$session_id" ] || session_id=$(lv_strip_cr lv_python -c 'import uuid; print(uuid.uuid4())' 2>/dev/null || true)
 sessionfile="$ORCH/logs/${num}-${role}.session"
 if [ -n "$session_id" ]; then
   printf '%s\t%s\t%s\t%s\n' "${resume_sid:-$session_id}" "$model" "$artifact" "$ROOT" > "$sessionfile"

@@ -276,6 +276,7 @@ refuses "a project-local hook adds a rule too" local-rule Bash '{"command":"./de
 refuses "on top of the pack's" provider-shell Bash '{"command":"acmectl ssh -a app"}'
 rm -rf "$PROJ/.lv-local"
 cp "$SCRIPTS/lv-guard-baseline.sh" "$TEST_DIR/lone-guard.sh"
+cp "$SCRIPTS/lv-portable.sh" "$TEST_DIR/lv-portable.sh"   # lv-hook.sh is the one missing
 printf '%s' "$(payload Bash '{"command":"echo hi"}')" | (cd "$PROJ" && LV_UNATTENDED=1 CLAUDE_PROJECT_DIR="$PROJ" "$TEST_DIR/lone-guard.sh") >/dev/null 2>"$TEST_DIR/err"
 [ $? -eq 2 ] && grep -q "lv-hook.sh is missing" "$TEST_DIR/err" \
   && ok "a guard without lv-hook.sh beside it refuses" || bad "a guard without lv-hook.sh beside it refuses" "$(cat "$TEST_DIR/err")"

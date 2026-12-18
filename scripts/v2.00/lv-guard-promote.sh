@@ -151,7 +151,10 @@ payload=$(</dev/stdin)
 # call actually runs, and asks git itself for current-branch/upstream facts
 # it cannot get from the command line alone (WFI-006). Prints "<action>:<ref>"
 # (e.g. "push:release", "merge:main") or nothing.
-action=$(printf '%s' "$payload" | python3 -c '
+# lv_python and lv_strip_cr (LVI-105). Missing, the probe fails, and a failing probe allows.
+# shellcheck source=lv-portable.sh
+source "$(dirname "$0")/lv-portable.sh" 2>/dev/null || exit 0
+action=$(printf '%s' "$payload" | lv_strip_cr lv_python -c '
 import json, os, re, shlex, subprocess, sys
 try:
     d = json.load(sys.stdin)

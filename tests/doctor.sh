@@ -2,7 +2,8 @@
 # doctor.sh — lv-doctor.sh in an installed project (the coordinator's LVI-090).
 #
 #   1. A fresh install passes every required check, exit 0, one line each.
-#   2. A python3 that does not say "Python 3" (the Windows store stub) fails.
+#   2. A python3 that does not say "Python 3" (the Windows store stub) fails,
+#      when python and py -3 are no better.
 #   3. scripts/current naming no build fails.
 #   4. A SKILL.md with no closing --- or no description fails, by name.
 #   5. Outside an install it fails on lv-exec.sh.
@@ -29,10 +30,14 @@ assert_eq "passes, exit 0" "$rc" "0"
 has "one line per check" "$out" "ok    git"
 has "the installed build is resolved" "$out" "ok    installed build "
 has "every skill's frontmatter parses" "$out" "frontmatter parses)"
+has "the tier comes first" "$(printf '%s\n' "$out" | head -1)" "ok    tier: "
+has "python names the command it resolved" "$out" " via python3)"
 has "and it says so" "$out" "lv-doctor: all required checks passed"
 
-echo "── a python3 that is not Python 3 ──"
-mkdir -p "$T/stub"; printf '#!/bin/sh\nexit 9009\n' > "$T/stub/python3"; chmod +x "$T/stub/python3"
+echo "── a python3 that is not Python 3, and no other ──"
+# Every candidate lv_python tries (python3, python, py -3) is the stub.
+mkdir -p "$T/stub"
+for py in python3 python py; do printf '#!/bin/sh\nexit 9009\n' > "$T/stub/$py"; chmod +x "$T/stub/$py"; done
 out=$(doctor env PATH="$T/stub:$PATH"); rc=$?
 assert_eq "fails, exit 1" "$rc" "1"
 has "on python3" "$out" "FAIL  python3"

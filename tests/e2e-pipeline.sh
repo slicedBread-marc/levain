@@ -377,7 +377,7 @@ assert_contains "source has slug placeholder" "{{project_slug}}-pln" "$(cat "$SC
 
 mkdir -p scripts
 sed 's|{{project_slug}}|app|g' "$SCRIPT_DIR/lv-plan-port.sh" > scripts/lv-plan-port.sh
-cp "$SCRIPT_DIR/lv-ids.sh" scripts/   # the ID map it reads
+cp "$SCRIPT_DIR/lv-ids.sh" "$SCRIPT_DIR/lv-portable.sh" scripts/   # the ID map it reads
 chmod +x scripts/lv-plan-port.sh
 
 out=$(scripts/lv-plan-port.sh "PLN-001-e2e-smoke-test")

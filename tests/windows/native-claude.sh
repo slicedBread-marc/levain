@@ -7,10 +7,16 @@
 #   tests/windows/native-claude.sh
 #
 # Puts `claude` (an npm-style shim: exec node tests/fixtures/fake-claude.js)
-# and `claude.cmd` (the same, for cmd) first on PATH, then:
+# and `claude.cmd` (the same, for cmd) first on PATH, then, under WSL2, Linux
+# or macOS:
 #   1. drive-one, happy path: a ready plan is driven to complete;
 #   2. hold, then stop: the daemon dispatches a worker that holds, and
 #      --kill-all stops the daemon and the native worker.
+# Under native Windows Git Bash the orchestrator is WSL2-only (the
+# coordinator's LVI-105), so there it asserts the refusal instead: drive-one
+# and --daemon each exit 3, say "needs WSL2 on native Windows", and start
+# nothing: no worker runs, no daemon pid, the plan stays ready. Never a skip.
+# LV_TEST_UNAME=MINGW64_NT-10.0 takes that branch anywhere.
 # Exit 0 if every assertion passes, 1 otherwise; 2 when node is missing.
 
 set -uo pipefail
@@ -68,6 +74,31 @@ echo "── the fake is the claude on PATH ──"
 assert_eq "claude resolves to the shim" "$(command -v claude)" "$T/bin/claude"
 out=$(claude --version 2>/dev/null | tr -d '\r')
 assert_eq "it runs, natively, and writes CRLF" "$out" "done"
+
+# shellcheck source=../../scripts/v2.00/lv-portable.sh
+source "$S/lv-portable.sh"
+if lv_native_windows; then
+  refused() {  # refused <name> <log> <rc>
+    if [ "$3" = 3 ] && grep -q 'needs WSL2 on native Windows, see README#windows' "$2"; then
+      ok "$1 exits 3: needs WSL2"
+    else
+      bad "$1 exits 3: needs WSL2" "rc=$3: $(cat "$2")"
+    fi
+  }
+  echo "── native Windows: the orchestrator refuses ──"
+  rc=0; "$S/lv-orchestrate.sh" PLN-001 >"$T/drive.log" 2>&1 || rc=$?
+  refused "drive-one" "$T/drive.log" "$rc"
+  rc=0; STUB_MODE=hold STUB_HOLD=120 "$S/lv-orchestrate.sh" --daemon >"$T/daemon.log" 2>&1 || rc=$?
+  refused "--daemon" "$T/daemon.log" "$rc"
+  sleep 2
+  assert_eq "no worker ran" "$(grep -c 'artifact=PLN-' "$T/env.log" 2>/dev/null | xargs)" "0"
+  assert_eq "no daemon pid was written" "$([ -e .claude/orchestrator/daemon.pid ] && echo present || echo none)" "none"
+  assert_eq "the plans are where they were" "$(state_of PLN-001) $(state_of PLN-002)" "ready ready"
+  echo
+  echo "Passed: $PASS   Failed: $FAIL"
+  [ "$FAIL" -eq 0 ]
+  exit
+fi
 
 echo "── drive-one, happy path ──"
 rc=0; "$S/lv-orchestrate.sh" PLN-001 >"$T/drive.log" 2>&1 || rc=$?

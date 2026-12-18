@@ -9,9 +9,12 @@
 #   warn  <check> — <why>      (optional tools: some features will not run)
 #
 # It checks:
+#   - the support tier it detects, as the first line: macOS, Linux, WSL2, or
+#     native Windows Git Bash (core pipeline only, see README#windows);
 #   - bash is 3.2 or newer;
 #   - the tools the installed scripts and install.sh call are on PATH: git,
-#     python3 (a real Python 3, not a stub that only opens a store), awk, sed,
+#     Python 3 (python3, python or py -3 that says so, not a stub that only
+#     opens a store), awk, sed,
 #     grep, find, sort, cut, tr, mktemp, date, ps, head, tail, wc, mv, cp;
 #     jq, gh and docker are optional and only warned about;
 #   - lv-exec.sh resolves the installed build: scripts/current names a build
@@ -27,10 +30,21 @@ set -uo pipefail
 SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${LV_DOCTOR_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 failed=0
+# shellcheck source=lv-portable.sh
+source "$SELF_DIR/lv-portable.sh"
 
 ok()   { printf 'ok    %s\n' "$1"; }
 fail() { printf 'FAIL  %s — %s\n' "$1" "$2"; failed=$((failed + 1)); }
 warn() { printf 'warn  %s — %s\n' "$1" "$2"; }
+
+# The tier this platform is supported at (README#windows).
+case "$(lv_platform)" in
+  macos) ok "tier: macOS (supported)" ;;
+  linux) ok "tier: Linux (supported)" ;;
+  wsl2) ok "tier: WSL2 (supported like Linux)" ;;
+  windows-gitbash) ok "tier: native Windows Git Bash (core pipeline only; the orchestrator daemon, rack services, the runner, lv-suite-run --detach and lv-docker-up need WSL2, see README#windows)" ;;
+  *) warn "tier: $(uname -s 2>/dev/null) (unknown)" "not a platform Levain is tested on" ;;
+esac
 
 # bash
 if [ "${BASH_VERSINFO[0]}" -gt 3 ] || { [ "${BASH_VERSINFO[0]}" -eq 3 ] && [ "${BASH_VERSINFO[1]}" -ge 2 ]; }; then
@@ -43,13 +57,15 @@ fi
 for t in git awk sed grep find sort cut tr mktemp date ps head tail wc mv cp; do
   if command -v "$t" >/dev/null 2>&1; then ok "$t"; else fail "$t" "not on PATH"; fi
 done
-# python3 must run and say it is Python 3: on Windows a python3 on PATH can be
-# a stub that opens the Microsoft Store and prints nothing useful.
-pyv=$(python3 --version 2>&1 | tr -d '\r') || pyv=""
-case "$pyv" in
-  "Python 3"*) ok "python3 (${pyv#Python })" ;;
-  *) fail "python3" "${pyv:-not on PATH}" ;;
-esac
+# Python 3 is python3, python or `py -3`, whichever runs and says it is
+# Python 3: on Windows a python3 on PATH can be a stub that opens the Microsoft
+# Store and prints nothing useful (lv_python, lv-portable.sh).
+if lv_has_python; then
+  pyv=$(lv_strip_cr lv_python --version 2>&1) || pyv=""
+  ok "python3 (${pyv#Python } via $(lv_python_cmd))"
+else
+  fail "python3" "no python3, python or py -3 on PATH that says it is Python 3"
+fi
 # Optional tools
 command -v jq >/dev/null 2>&1 && ok "jq" || warn "jq" "not on PATH: the rack collects in-process instead"
 command -v gh >/dev/null 2>&1 && ok "gh" || warn "gh" "not on PATH: upstream listing and the inbox will not run"

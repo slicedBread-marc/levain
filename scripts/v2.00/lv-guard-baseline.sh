@@ -92,7 +92,10 @@ set -uo pipefail
 
 refuse() { printf 'permission baseline: %s\n' "$1" >&2; exit 2; }
 
-command -v python3 >/dev/null 2>&1 || refuse "python3 is missing, so the call cannot be checked; refusing (fail closed)"
+# shellcheck source=lv-portable.sh
+source "$(dirname "$0")/lv-portable.sh" 2>/dev/null \
+  || refuse "lv-portable.sh is not beside this script; refusing (fail closed)"
+lv_has_python || refuse "python3 is missing, so the call cannot be checked; refusing (fail closed)"
 
 payload=$(cat 2>/dev/null) || refuse "the hook payload could not be read; refusing (fail closed)"
 [ -n "$payload" ] || refuse "the hook payload was empty; refusing (fail closed)"
@@ -603,7 +606,7 @@ for seg in SEGMENTS:
 print("ALLOW")
 PY
 
-verdict=$(printf '%s' "$payload" | python3 -c "$GUARD_PY") \
+verdict=$(printf '%s' "$payload" | lv_strip_cr lv_python -c "$GUARD_PY") \
   || refuse "the baseline check failed to run; refusing (fail closed)"
 
 case "$verdict" in

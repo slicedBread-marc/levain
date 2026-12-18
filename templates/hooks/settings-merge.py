@@ -249,7 +249,8 @@ def main():
         return
 
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w") as fh:
+    # newline="\n": a native Windows Python would otherwise write CRLF.
+    with open(path, "w", newline="\n") as fh:
         fh.write(updated)
     print("created" if original is None else "updated")
 

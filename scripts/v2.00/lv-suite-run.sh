@@ -129,7 +129,8 @@
 # model made (WFI-252 stays closed).
 #
 # Exit 0 the suite passed, 1 it failed (or the build did), 2 no test_command is
-# configured for this project — which is a fact to report, never a pass.
+# configured for this project — which is a fact to report, never a pass, 3
+# --detach on native Windows (Git Bash), which needs WSL2 and starts nothing.
 #
 # THIS IS A LONG-RUNNING COMMAND, AND WAITING FOR IT IS THE HARD PART.
 #
@@ -183,6 +184,9 @@ while [ $# -gt 0 ]; do
     *) echo "lv-suite-run.sh: unknown option '$1'" >&2; exit 2 ;;
   esac
 done
+# A detached run outlives its caller in a session of its own: WSL2 only on native
+# Windows (LVI-105). The foreground run works there.
+if $detach; then lv_wsl_only "lv-suite-run.sh --detach"; fi
 
 TEST_CMD=$(wf_cfg test_command)
 if [ -z "$TEST_CMD" ]; then
@@ -1028,9 +1032,9 @@ failed_names() {
           if (match($0, / name="[^"]*"/)) print substr($0, RSTART + 7, RLENGTH - 8) }' \
         | sed 's/&quot;/"/g; s/&apos;/'"'"'/g; s/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g' | sort -u ;;
     json)
-      command -v python3 >/dev/null 2>&1 || return 0
+      lv_has_python || return 0
       # shellcheck disable=SC2086
-      python3 -I -c '
+      lv_strip_cr lv_python -I -c '
 import json, sys
 out = set()
 def walk(o, path):

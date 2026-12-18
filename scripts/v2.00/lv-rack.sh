@@ -244,6 +244,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # the coordinator's map; the library defaults are always accepted anyway.
 # shellcheck source=lv-ids.sh
 . "$HERE/lv-ids.sh"
+# shellcheck source=lv-portable.sh
+. "$HERE/lv-portable.sh"
 
 # rack_clock — the header's time, labelled with its zone (LVI-037). The rack
 # spans projects, so no one levain.yml names the zone: LV_TZ, else the
@@ -973,7 +975,7 @@ snapshot_save() {
 snapshot_rows() {
   $HAVE_JQ || return 1
   [ -s "$GRID_SNAPSHOT" ] || return 1
-  jq -r 'select(.schema == 1) | .projects[]? |
+  lv_strip_cr jq -r 'select(.schema == 1) | .projects[]? |
       [.name, .path, .status, .daemon, .running, .gates, .gates_stuck, .gates_blocked,
        .draft, .ready, .active, .verify, .testing, .complete, .abandoned,
        .registry, .attn, .release, .deploy, .ideas, .ideas_drift,
@@ -1048,7 +1050,7 @@ node_cache_load() {
   $HAVE_JQ || return 1
   local file; file=$(node_cache_file "$1" "$2")
   [ -s "$file" ] || return 1
-  jq -r 'select(.schema == 1) |
+  lv_strip_cr jq -r 'select(.schema == 1) |
          ((.fetched_at | tostring) + "\u001f" + (.rc | tostring)),
          (.lines[]?)' "$file" 2>/dev/null
 }
@@ -1535,7 +1537,7 @@ snapshot_from_collector() {
   done
   # --include-dormant needs a snapshot that scanned them. The reader file just
   # asked for that; one refresh makes it so.
-  if $include_dormant && [ "$(jq -r '.include_dormant // false' "$GRID_SNAPSHOT" 2>/dev/null)" != true ]; then
+  if $include_dormant && [ "$(lv_strip_cr jq -r '.include_dormant // false' "$GRID_SNAPSHOT" 2>/dev/null)" != true ]; then
     collector_refresh all || return 1
   fi
   snapshot_load || reset_fields

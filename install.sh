@@ -24,6 +24,10 @@ for arg in "$@"; do
 done
 [ "${LV_INSTALL_NO_COMMIT:-0}" = "1" ] && INSTALL_COMMIT=false
 
+# lv_python (python3, python or py -3) and the native-Windows checks (LVI-105).
+# shellcheck source=scripts/v2.00/lv-portable.sh
+source "$SCRIPT_DIR/scripts/v2.00/lv-portable.sh"
+
 # Colors
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -49,10 +53,16 @@ NC='\033[0m'
 # BSD `mv` dereferences a destination that points at a directory and moves the
 # source *inside* it, silently. That is why scripts/current is a file and not a
 # symlink; see docs/atomic-deploy.md.
+#
+# EVERY FILE IT WRITES HAS LF LINE ENDINGS, whatever core.autocrlf the library
+# was cloned with: bash reads a CR as part of the line (LVI-105). Both writers
+# below strip CR, and so do the script and hook copies further down. A tracked
+# *.sh never holds a CR (tests/windows-portability.sh), so on an LF checkout
+# this changes nothing.
 atomic_write() {
     # atomic_write <dest>   — content on stdin
     local dest="$1" tmp="$1.wftmp.$$"
-    cat > "$tmp" || { rm -f "$tmp"; return 1; }
+    tr -d '\r' > "$tmp" || { rm -f "$tmp"; return 1; }
     mv -f "$tmp" "$dest"
 }
 
@@ -101,7 +111,7 @@ install_referenced_docs() {
 atomic_install() {
     # atomic_install <src> <dest> [mode]
     local src="$1" dest="$2" mode="${3:-}" tmp="$2.wftmp.$$"
-    cp "$src" "$tmp" || { rm -f "$tmp"; return 1; }
+    tr -d '\r' < "$src" > "$tmp" || { rm -f "$tmp"; return 1; }
     [ -n "$mode" ] && chmod "$mode" "$tmp"
     mv -f "$tmp" "$dest"
 }
@@ -205,7 +215,11 @@ gen_retire() {
             fi
             echo -e "${YELLOW}  Retired scripts/gen/$base${NC}" ;;
         esac
-        rm -rf "$d"
+        # Where nothing can say a build is in use (no pgrep: Git Bash on
+        # Windows), a file held open there may refuse to go. That build stays
+        # for the next install to retire; it never fails this one (LVI-105).
+        rm -rf "$d" 2>/dev/null \
+            || echo -e "${YELLOW}  Kept scripts/gen/$base — a file in it could not be removed (in use?)${NC}"
     done
 
     # Legacy pre-gen folders. NOT removed by the deploy that introduces gen/ —
@@ -386,7 +400,7 @@ if [ "$ROLE" = "coordinator" ]; then
     # dependency: lv-issue.sh commits WORKFLOW-ISSUES.md through it, and without
     # it every coordinator filing was left uncommitted (the coordinator's
     # LVI-067, LVI-069).
-    COORD_SCRIPTS="lv-orch-lib.sh lv-lock.sh lv-ids.sh lv-commit.sh lv-dep-notify.sh lv-dep-bug.sh lv-issue.sh lv-hook.sh lv-rack.sh lv-direct.sh lv-bug-group.sh lv-library-sweep.sh lv-guard-baseline.sh lv-task.sh lv-secrets.sh lv-inbox.sh lv-doctor.sh"
+    COORD_SCRIPTS="lv-orch-lib.sh lv-portable.sh lv-lock.sh lv-ids.sh lv-commit.sh lv-dep-notify.sh lv-dep-bug.sh lv-issue.sh lv-hook.sh lv-rack.sh lv-direct.sh lv-bug-group.sh lv-library-sweep.sh lv-guard-baseline.sh lv-task.sh lv-secrets.sh lv-inbox.sh lv-doctor.sh"
 
     echo "Installing scripts..."
     # Built into a staging directory nothing resolves, then published and
@@ -412,7 +426,7 @@ if [ "$ROLE" = "coordinator" ]; then
             sed -e "s|{{project_slug}}|$(sed_lit "$PROJECT_SLUG")|g" \
                 -e "s|{{production_logs_url}}|$(sed_lit "$PRODUCTION_LOGS_URL")|g" \
                 -e "s|{{production_url}}|$(sed_lit "$PRODUCTION_URL")|g" \
-                "$version_dir/$name" > "$DEST_VDIR/$name"
+                "$version_dir/$name" | tr -d '\r' > "$DEST_VDIR/$name"
         done
         [ -d "$version_dir/hooks.default" ] && cp -R "$version_dir/hooks.default" "$DEST_VDIR/"
         chmod +x "$DEST_VDIR"/*.sh 2>/dev/null || true
@@ -1216,20 +1230,20 @@ install_git_hook() {
     local name="$1" src="$SCRIPT_DIR/templates/hooks/$1" hook="$GIT_COMMON_DIR/hooks/$1"
     mkdir -p "$GIT_COMMON_DIR/hooks" || return 1
     if [ ! -f "$hook" ]; then
-        cp "$src" "$hook" || return 1
+        tr -d '\r' < "$src" > "$hook" || return 1
         chmod +x "$hook" || return 1
         echo -e "${GREEN}  Installed $name hook ($hook)${NC}"
     elif ! grep -q "claude-workflow" "$hook"; then
         # Not ours. Keep it — clobbering a project's own hook is not our call.
         cp "$hook" "$hook.pre-workflow" || return 1
-        cp "$src" "$hook" || return 1
+        tr -d '\r' < "$src" > "$hook" || return 1
         chmod +x "$hook" || return 1
         echo -e "${YELLOW}  Replaced a non-workflow $name hook${NC}"
         echo -e "${YELLOW}  The original is at $hook.pre-workflow — merge it back if you need it${NC}"
-    elif cmp -s "$src" "$hook"; then
+    elif tr -d '\r' < "$src" | cmp -s - "$hook"; then
         echo -e "${YELLOW}  $name hook already up to date — skipping${NC}"
     else
-        cp "$src" "$hook" || return 1
+        tr -d '\r' < "$src" > "$hook" || return 1
         chmod +x "$hook" || return 1
         echo -e "${GREEN}  Updated $name hook ($hook)${NC}"
     fi
@@ -1257,11 +1271,11 @@ install_pre_commit() {
         chmod +x "$hook.local" 2>/dev/null || true
         echo -e "${YELLOW}  Moved the project's own pre-commit hook to pre-commit.local; the Levain hook runs it first${NC}"
     fi
-    if [ -f "$hook" ] && cmp -s "$src" "$hook"; then
+    if [ -f "$hook" ] && tr -d '\r' < "$src" | cmp -s - "$hook"; then
         echo -e "${YELLOW}  pre-commit hook already up to date — skipping${NC}"
         return 0
     fi
-    cp "$src" "$hook" && chmod +x "$hook" || return 1
+    tr -d '\r' < "$src" > "$hook" && chmod +x "$hook" || return 1
     echo -e "${GREEN}  Installed pre-commit hook — secret scan ($hook)${NC}"
 }
 if ! install_pre_commit; then
@@ -1330,7 +1344,7 @@ BASELINE_GUARD_CMD="\"\$CLAUDE_PROJECT_DIR\"/scripts/lv-exec.sh lv-guard-baselin
 BASELINE_GUARD_LINE="    PreToolUse    matcher *                       → $BASELINE_GUARD_CMD  (fail closed for workers; coordinator WFI-005)"
 if [ "$IS_LINKED_WORKTREE" -eq 1 ]; then
     echo -e "${YELLOW}  Linked worktree — leaving .claude/settings.json to git (WFI-029)${NC}"
-elif command -v python3 >/dev/null 2>&1; then
+elif lv_has_python; then
     # `|| true` for the same reason the git hook above is non-fatal (WFI-191):
     # a merge that dies must not abort the install before scripts/lv-exec.sh is
     # written. An empty result falls through to the catch-all below and warns.
@@ -1338,7 +1352,7 @@ elif command -v python3 >/dev/null 2>&1; then
         GUARD_CMD="$GUARD_CMD" PROMOTE_GUARD_CMD="$PROMOTE_GUARD_CMD" \
         BASELINE_GUARD_CMD="$BASELINE_GUARD_CMD" \
         LV_HOOK_CMD="$SCRIPT_DIR/scripts/v2.00/lv-hook.sh" CLAUDE_PROJECT_DIR="$TARGET_DIR" \
-        python3 "$SCRIPT_DIR/templates/hooks/settings-merge.py") || true
+        lv_strip_cr lv_python "$SCRIPT_DIR/templates/hooks/settings-merge.py") || true
     case "$SETTINGS_RESULT" in
         created)      echo -e "${GREEN}  Created .claude/settings.json with the rehydration and guard hooks${NC}" ;;
         updated)      echo -e "${GREEN}  Updated .claude/settings.json rehydration and guard hooks${NC}" ;;
@@ -1359,7 +1373,7 @@ elif command -v python3 >/dev/null 2>&1; then
         *)            echo -e "${YELLOW}  .claude/settings.json: unexpected result '$SETTINGS_RESULT'${NC}" ;;
     esac
 else
-    echo -e "${YELLOW}  python3 not found — skipping .claude/settings.json hooks${NC}"
+    echo -e "${YELLOW}  no Python 3 (python3, python or py -3) — skipping .claude/settings.json hooks${NC}"
     echo -e "${YELLOW}  Add them by hand (see docs/rehydration.md):${NC}"
     echo "    SessionStart  matcher compact|clear|resume  → $REHYDRATE_CMD session-start 2>/dev/null || true"
     echo "    PostCompact   matcher manual|auto           → $REHYDRATE_CMD post-compact 2>/dev/null || true"
@@ -1450,7 +1464,7 @@ for version_dir in "$SCRIPT_DIR/scripts"/v*/; do
         sed -e "s|{{project_slug}}|$(sed_lit "$PROJECT_SLUG")|g" \
             -e "s|{{production_logs_url}}|$(sed_lit "$PRODUCTION_LOGS_URL")|g" \
             -e "s|{{production_url}}|$(sed_lit "$PRODUCTION_URL")|g" \
-            "$script" > "$DEST"
+            "$script" | tr -d '\r' > "$DEST"
     done
     # The extension hooks' neutral defaults (lv-hook.sh). Copied, not
     # templated: a pack reads them for their kind, and nothing in them is

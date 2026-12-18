@@ -69,6 +69,9 @@ wf_develop_root() {
 # here, once wf_develop_root exists, so the map reuses its cached answer.
 # shellcheck source=lv-ids.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lv-ids.sh"
+# python, CR and ps across macOS, Linux and native Windows (LVI-105).
+# shellcheck source=lv-portable.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lv-portable.sh"
 
 _WF_ORCH_DIR_MADE=""
 wf_orch_dir() {
@@ -2078,13 +2081,13 @@ wf_session_pid() {
   fi
   pid=${1:-$PPID}
   for _ in 1 2 3 4 5; do
-    name=$(ps -o comm= -p "$pid" 2>/dev/null) || break
+    name=$(lv_ps_comm "$pid") || break
     [ -n "$name" ] || break
     name=${name##*/}      # /bin/zsh → zsh
     name=${name#-}        # -zsh (login shell) → zsh
     case "$name" in
       bash|sh|zsh|dash|ksh|fish)
-        parent=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
+        parent=$(lv_ps_ppid "$pid" | tr -d ' ')
         [ -n "$parent" ] && [ "$parent" -gt 1 ] 2>/dev/null || break
         pid="$parent"
         ;;
@@ -2259,7 +2262,7 @@ wf_artifacts_with_number() {
 # is squeezed because `ps -o lstart=` pads its column.
 wf_proc_start() {
   [ -n "${1:-}" ] || return 0
-  ps -o lstart= -p "$1" 2>/dev/null | tr -s '[:space:]' ' ' | sed 's/^ *//; s/ *$//'
+  lv_ps_start "$1" | tr -s '[:space:]' ' ' | sed 's/^ *//; s/ *$//'
 }
 
 wf_claim_write() {
@@ -2307,7 +2310,7 @@ wf_claim_mine() {
   pid=$$
   for _ in $(seq 1 20); do
     [ "$pid" = "$claim_pid" ] && return 0
-    parent=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
+    parent=$(lv_ps_ppid "$pid" | tr -d ' ')
     [ -n "$parent" ] && [ "$parent" -gt 1 ] 2>/dev/null || break
     pid="$parent"
   done

@@ -79,7 +79,7 @@ fetch() {
     || { rm -f "$ISSUE_JSON"; die 1 "gh could not read $INBOX#$1"; }
   local f
   for f in title body labels author updatedAt state; do
-    eval "$(python3 - "$ISSUE_JSON" "$f" <<'PY'
+    eval "$(lv_strip_cr lv_python - "$ISSUE_JSON" "$f" <<'PY'
 import json, shlex, sys
 d = json.load(open(sys.argv[1])); k = sys.argv[2]
 v = d.get(k)

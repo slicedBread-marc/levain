@@ -135,6 +135,8 @@
 # Exit codes: 0 ok · 1 usage · 2 refused under an agent, or guard found a live service ·
 # 3 that checkout is not allowed · 4 no main worktree · 5 a need is not up · 6 already running
 # · 7 no such service, or nothing to run · 8 a detached start exited at once · 9 a control file does not parse, or no python3.
+# Also 3, before anything starts: start, stop, log, console, redeploy and beacon on native
+# Windows (Git Bash), which need WSL2 (README#windows).
 
 set -euo pipefail
 
@@ -425,11 +427,11 @@ print("\t".join([pst, age, summ, cst, rep]))
 for x in detail: print(x)
 '
 json_facts() {
-  if ! command -v python3 >/dev/null 2>&1; then
+  if ! lv_has_python; then
     printf '%s\t-\t-\t%s\t-\n' "$([ "$1" = - ] && echo - || echo unreadable)" "$([ "$3" = - ] && echo - || echo unreadable)"
     return 0
   fi
-  python3 -c "$JSON_FACTS_PY" "$@" 2>/dev/null || printf 'unreadable\t-\t-\t-\t-\n'
+  lv_strip_cr lv_python -c "$JSON_FACTS_PY" "$@" 2>/dev/null || printf 'unreadable\t-\t-\t-\t-\n'
 }
 
 # facts_line <id> — the five progress and throttle fields status appends, tab-separated.
@@ -477,8 +479,8 @@ with os.fdopen(fd, "w") as h: json.dump(d, h); h.write("\n")
 os.replace(tmp, path)
 '
 control_write() {
-  command -v python3 >/dev/null 2>&1 || die 9 "writing a control file needs python3"
-  python3 -c "$CONTROL_WRITE_PY" "$@"
+  lv_has_python || die 9 "writing a control file needs python3"
+  lv_strip_cr lv_python -c "$CONTROL_WRITE_PY" "$@"
 }
 
 # throttle <id> [show | pause | resume | stop-for-day | set <key> <value> | unset <key>]
@@ -490,11 +492,11 @@ throttle() {
   cf=$(control_path "$id")
   case "$action" in
     show)
-      command -v python3 >/dev/null 2>&1 || die 9 "reading a control file needs python3"
+      lv_has_python || die 9 "reading a control file needs python3"
       printf 'control\t%s\n' "$cf"
       # state first, then each declared key: the control file's value, else the manifest's.
       while IFS= read -r k; do [ -n "$k" ] && printf '%s\t%s\n' "$k" "$(svc "$id" "throttle.$k")"; done \
-        <<< "$(wf_cfg_keys "services.$id.throttle")" | python3 -c '
+        <<< "$(wf_cfg_keys "services.$id.throttle")" | lv_strip_cr lv_python -c '
 import json, sys
 cf = sys.argv[1]
 try:
@@ -856,6 +858,10 @@ status() {
   local id
   while IFS= read -r id; do [ -n "$id" ] && status_of "$id"; done <<< "$(svc_ids)"
 }
+
+# Starting, stopping and signalling a service needs WSL2 on native Windows; reading the
+# manifest, the beacons and the progress files does not (LVI-105).
+case "${1:-}" in start|stop|log|console|redeploy|beacon) lv_wsl_only "lv-services.sh $1" ;; esac
 
 case "${1:-}" in
   list) list ;;

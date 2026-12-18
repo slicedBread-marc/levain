@@ -61,7 +61,7 @@ stop_commit_env() {
   wt=$(wf_worktree_for_branch "feature/$plan_folder")
   [ -n "$wt" ] && [ -x "$wt/.claude/on-implement-commit.sh" ] || return 0
   pg=$(wf_read1 "$wt/.claude/local-env-run.pid")
-  [ -n "$pg" ] && [ "$(ps -o pgid= -p "$pg" 2>/dev/null | tr -d '[:space:]')" = "$pg" ] || return 0
+  [ -n "$pg" ] && [ "$(lv_ps_pgid "$pg" | tr -d '[:space:]')" = "$pg" ] || return 0
   ( cd "$wt" && .claude/on-implement-commit.sh stop ) >/dev/null 2>&1 || true
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     kill -0 -- "-$pg" 2>/dev/null || break

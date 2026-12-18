@@ -89,7 +89,7 @@ ignored() {   # ignored <pkg> <to>
 
 # ── Outdated packages → "<pkg>\t<from>\t<to>" ───────────────────────────────
 parse() {   # stdin: dotnet text, npm JSON or TSV
-  python3 -c '
+  lv_strip_cr lv_python -c '
 import json, re, sys
 t = sys.stdin.read()
 s = t.strip()
@@ -146,7 +146,7 @@ done <<< "$outdated"
 # ── Runtimes ────────────────────────────────────────────────────────────────
 latest_dotnet() {
   [ -n "${LV_DEPS_LATEST_DOTNET:-}" ] && { printf '%s' "$LV_DEPS_LATEST_DOTNET"; return; }
-  curl -fsS -m 20 https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json 2>/dev/null | python3 -c '
+  curl -fsS -m 20 https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json 2>/dev/null | lv_strip_cr lv_python -c '
 import json, sys
 try:
     rel = json.load(sys.stdin)["releases-index"]
@@ -156,7 +156,7 @@ except Exception: pass' 2>/dev/null
 }
 latest_node() {
   [ -n "${LV_DEPS_LATEST_NODE:-}" ] && { printf '%s' "$LV_DEPS_LATEST_NODE"; return; }
-  curl -fsS -m 20 https://raw.githubusercontent.com/nodejs/Release/main/schedule.json 2>/dev/null | LV_TODAY="$today" python3 -c '
+  curl -fsS -m 20 https://raw.githubusercontent.com/nodejs/Release/main/schedule.json 2>/dev/null | LV_TODAY="$today" lv_strip_cr lv_python -c '
 import json, os, sys
 try:
     t = os.environ["LV_TODAY"]; d = json.load(sys.stdin)
@@ -181,7 +181,7 @@ for f in $(git ls-files 'Dockerfile' '*/Dockerfile' '*.Dockerfile' 2>/dev/null);
   done < <(sed -nE 's/^[[:space:]]*FROM[[:space:]]+(--platform=[^[:space:]]+[[:space:]]+)?([^[:space:]]+).*/\2/Ip' "$f")
 done
 if [ -f package.json ]; then
-  v=$(python3 -c 'import json,re; e=json.load(open("package.json")).get("engines",{}).get("node",""); m=re.search(r"(\d+)", e); print(m.group(1) if m else "")' 2>/dev/null)
+  v=$(lv_strip_cr lv_python -c 'import json,re; e=json.load(open("package.json")).get("engines",{}).get("node",""); m=re.search(r"(\d+)", e); print(m.group(1) if m else "")' 2>/dev/null)
   [ -n "$v" ] && { [ -z "$nd_have" ] || [ "$v" -lt "$nd_have" ]; } && nd_have="$v"
 fi
 if [ -n "$dn_have" ] && ! printf '%s' "$ignores" | grep -ixF runtime:dotnet >/dev/null; then

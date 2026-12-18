@@ -34,8 +34,23 @@ offers the next rung. The prompts it follows are in [`START.md`](START.md) and
 [`install/`](install/), and you can read them first.
 
 **Platform.** Levain is built and tested on macOS, with its own bash 3.2, git, python3 and Claude
-Code (yq is recommended). On another platform, your Claude session can adapt the scripts in place
-during setup. There is no further promise than that.
+Code (yq is recommended), and tested on Ubuntu and on Windows as below. `scripts/lv-exec.sh
+lv-doctor.sh` checks an install and prints the tier it detected.
+
+## Windows
+
+- **WSL2 (Ubuntu)** is supported exactly like Linux. Use it for the full harness.
+- **Native Windows, Git Bash** runs `install.sh`, `lv-doctor.sh` and the core pipeline: the
+  registry, bugs, counters, claims, plan info, `lv-issue.sh` and `lv-exec.sh`. Python 3 can be
+  `python3`, `python` or `py -3`; the Microsoft Store stub does not count.
+- **WSL2 only.** The background services: the orchestrator daemon (every `lv-orchestrate.sh`
+  mode), the rack's services (`lv-services.sh` start, stop, log, console, redeploy, beacon), the
+  runner (`lv-runner-stop.sh`), `lv-suite-run.sh --detach` and `lv-docker-up.sh`. Under Git Bash
+  each exits 3 with `needs WSL2 on native Windows, see README#windows`, before it starts
+  anything.
+
+The repository checks out with LF line endings whatever `core.autocrlf` says
+(`.gitattributes`), and `install.sh` writes LF.
 
 ## The ladder
 
@@ -209,8 +224,9 @@ in a project checks that the tools Levain calls are there and that the install r
 [`CLAUDE.md`](CLAUDE.md) covers the library's own conventions: the lock two sessions take before
 editing, tests (`tests/*.sh`), and version bumps. On the public repository, every push to `main`
 runs the suite on macOS (also under the stock `/bin/bash` 3.2) and Ubuntu, runs shellcheck against
-its committed baseline (`./check-shellcheck.sh`), and installs Levain into a fresh project on
-Ubuntu, macOS and Windows (`.github/workflows/ci.yml`).
+its committed baseline (`./check-shellcheck.sh`) and the Windows portability check
+(`tests/windows-portability.sh`), installs Levain into a fresh project on Ubuntu, macOS and
+Windows, and runs the core pipeline under Git Bash (`.github/workflows/ci.yml`).
 
 ## License
 

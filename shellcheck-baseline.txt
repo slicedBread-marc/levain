@@ -25,7 +25,6 @@ scripts/v2.00/lv-counter-next.sh	SC2010	ls -d plans/*/ bugs/*/*/ plans/briefs/* 
 scripts/v2.00/lv-docker-up.sh	SC2097	FEATURE_PORT=$FEATURE_PORT PORT=$FEATURE_PORT FEATURE_ALLOWED_HOSTS=$FEATURE_ALLOWED_HOSTS \
 scripts/v2.00/lv-docker-up.sh	SC2098	FEATURE_PORT=$FEATURE_PORT PORT=$FEATURE_PORT FEATURE_ALLOWED_HOSTS=$FEATURE_ALLOWED_HOSTS \
 scripts/v2.00/lv-docker-up.sh	SC2154	trap 'rc=$?; [ "$rc" -eq 0 ] || echo "(exit $rc)"; exit "$rc"' EXIT
-scripts/v2.00/lv-doctor.sh	SC2034	SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 scripts/v2.00/lv-gate-status.sh	SC2034	ORCH="$(wf_orch_dir)"
 scripts/v2.00/lv-goal-delta.sh	SC2034	SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 scripts/v2.00/lv-hook.sh	SC2088	expand() { case "$1" in "~/"*) printf '%s\n' "$HOME/${1#\~/}" ;; *) printf '%s\n' "$1" ;; esac; }

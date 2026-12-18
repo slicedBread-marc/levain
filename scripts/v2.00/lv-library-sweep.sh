@@ -80,6 +80,8 @@ set -uo pipefail
 
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 HERE="$(dirname "$SELF")"
+# shellcheck source=lv-portable.sh
+source "$HERE/lv-portable.sh"
 
 # A fix touching any of these is committed and never deployed by a sweep: the
 # baseline the workers run under, the denylist that keeps private names out of
@@ -156,7 +158,7 @@ preflight() {
   [ -x "$LIB/lock.sh" ] || refuse "the library has no lock.sh"
   running && refuse "a sweep is already running (PID $(cat "$STATE/pid"))"
   [ -x "$HERE/lv-guard-baseline.sh" ] || refuse "lv-guard-baseline.sh is not beside this script; a sweep never runs without the permission baseline"
-  command -v python3 >/dev/null 2>&1 || refuse "python3 is missing, and the baseline needs it"
+  lv_has_python || refuse "python3 is missing, and the baseline needs it"
   command -v "${LV_SWEEP_CLAUDE:-claude}" >/dev/null 2>&1 || refuse "${LV_SWEEP_CLAUDE:-claude} is not on PATH"
   local n; n=$(count) || refuse "sweep-issues.sh --count gave no answer"
   [ "$n" -gt 0 ] || refuse "no open client issues"
@@ -170,7 +172,7 @@ settings_file() {
   # Fail closed: any non-zero from the guard is a refusal, exit 2 being how
   # PreToolUse blocks. The deny rules are the secret reads settings-merge.py
   # installs for every session; the guard adds the pack's own.
-  python3 - "$HERE/lv-guard-baseline.sh" > "$STATE/settings.json" <<'PY'
+  lv_strip_cr lv_python - "$HERE/lv-guard-baseline.sh" > "$STATE/settings.json" <<'PY'
 import json, shlex, sys
 guard = shlex.quote(sys.argv[1])
 cmd = f"[ -x {guard} ] || {{ echo 'permission baseline: guard not on disk; refusing' >&2; exit 2; }}; {guard}; rc=$?; [ $rc -eq 0 ] && exit 0; exit 2"

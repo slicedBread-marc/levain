@@ -53,7 +53,7 @@ today="${LV_OUTCOME_TODAY:-$(date +%Y-%m-%d)}"
 US=$(printf '\037')
 
 add_days() {   # add_days <YYYY-MM-DD> <n>
-  python3 -c 'import datetime,sys; print((datetime.date.fromisoformat(sys.argv[1]) + datetime.timedelta(days=int(sys.argv[2]))).isoformat())' "$1" "$2" 2>/dev/null
+  lv_strip_cr lv_python -c 'import datetime,sys; print((datetime.date.fromisoformat(sys.argv[1]) + datetime.timedelta(days=int(sys.argv[2]))).isoformat())' "$1" "$2" 2>/dev/null
 }
 capped() {     # capped <seconds> <cmd…> — run with a wall-clock cap
   perl -e 'alarm shift; exec @ARGV or exit 127' "$@"
