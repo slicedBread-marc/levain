@@ -6,6 +6,11 @@ commits.
 
 ## Unreleased
 
+## 16.102.7 — 2026-12-17
+
+- `tests/suite-rerun.sh` starts its fixture repository on `develop`: a bare `git init` named it `master`
+  on Ubuntu, where the flaky-bump commit is refused, and the public Ubuntu suite failed on it.
+
 ## 16.102.6 — 2026-12-17
 
 - A `.gitattributes` checks every text file out with LF line endings, so a Windows clone under

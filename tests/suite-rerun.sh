@@ -85,7 +85,7 @@ sed -i.bak "s|\$CALLS|$CALLS|" "$TEST_DIR/bin/dotnet" && rm -f "$TEST_DIR/bin/do
 export PATH="$TEST_DIR/bin:$PATH"
 
 R="$TEST_DIR/repo"
-git init -q "$R"
+git init -q -b develop "$R"
 cd "$R" || exit 1
 git config user.email t@t.com; git config user.name T
 printf '.claude/\n' > .gitignore
