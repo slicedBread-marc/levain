@@ -12,6 +12,8 @@
 #   6. A rerun after a run that tagged but opened no Release opens it.
 #   7. When X.Y.0's commit has other workflow files than the pushed one, the
 #      Release goes on the pushed commit (the workflow token cannot tag it).
+#   8. Releases of older versions created later (the LVI-088 backfill) do
+#      not become "the previous Release": it is the highest below, by version.
 #
 # Usage: ./tests/release-workflow.sh     Exit 0 if all pass, 1 on any failure.
 
@@ -33,7 +35,7 @@ cat > "$T/bin/gh" <<STUB
 #!/usr/bin/env bash
 case "\$1 \$2" in
   "release view") [ -f "$T/releases/\$3" ] ;;
-  "release list") ls -t "$T/releases" | head -1 ;;
+  "release list") ls -tr "$T/releases" ;;
   "release create")
     tag="\$3"; shift 3; notes=""; target=""
     while [ \$# -gt 0 ]; do case "\$1" in --notes-file) notes="\$2"; shift 2 ;; --target) target="\$2"; shift 2 ;; *) shift ;; esac; done
@@ -43,7 +45,8 @@ case "\$1 \$2" in
 esac
 STUB
 chmod +x "$T/bin/gh"; export PATH="$T/bin:$PATH"
-# gh release list's --jq is not run by the stub: it prints the tag itself.
+# gh release list's --jq is not run by the stub: it prints every tag, oldest
+# created first, as a real list's order would not be relied on.
 
 git init -q --bare "$T/remote.git"
 git clone -q "$T/remote.git" "$T/w" 2>/dev/null; cd "$T/w" || exit 1
@@ -104,6 +107,14 @@ commit 1.6.1; out=$(run)
 has "v1.6.0 is opened" "$(ls "$T/releases")" "v1.6.0"
 assert_eq "on the pushed commit instead" "target=$(git rev-parse HEAD)" "$(head -1 "$T/releases/v1.6.0")"
 has "and says why" "$out" "other workflow files"
+
+echo "── older Releases created after newer ones ──"
+git tag v1.0.0 "$(git rev-list --max-parents=0 HEAD)" && git push -q origin refs/tags/v1.0.0 2>/dev/null
+printf 'target=x\n- backfilled\n' > "$T/releases/v1.0.0"; sleep 1
+commit 1.6.2; commit 1.7.0; out=$(run)
+notes=$(cat "$T/releases/v1.7.0")
+has "the next minor's notes start after its own previous Release" "$notes" "- change 1.6.2"
+hasnt "not after the backfilled one" "$notes" "- change 1.5.0"
 
 echo
 echo "Passed: $PASS   Failed: $FAIL"

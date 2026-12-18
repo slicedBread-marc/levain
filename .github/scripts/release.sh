@@ -52,8 +52,14 @@ if gh release view "$REL" >/dev/null 2>&1; then
   exit 0
 fi
 
-prev_rel=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // ""' 2>/dev/null || true)
-prev_rel="${prev_rel#v}"
+# The previous Release is the highest one below this minor, by version: gh
+# lists Releases by creation, and the backfill of older ones (the
+# coordinator's LVI-088) created them after newer ones.
+cur=$(version_key "${minor}.0")
+prev_rel=$(gh release list --limit 1000 --json tagName --jq '.[].tagName' 2>/dev/null \
+  | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
+  | while read -r t; do k=$(version_key "$t"); [ "$((10#$k))" -lt "$((10#$cur))" ] && printf '%s %s\n' "$k" "$t"; done \
+  | sort | tail -1 | cut -d' ' -f2 || true)
 # Sections with lo < version <= V; on the first run, lo is X.Y.-1, so only this minor.
 if [ -n "$prev_rel" ]; then lo=$(version_key "$prev_rel"); else lo=$(version_key "${minor}.0"); lo=$((10#$lo - 1)); fi
 hi=$(version_key "$V")
