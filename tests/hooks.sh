@@ -144,7 +144,9 @@ case "$out" in *"across 1 client"*) ok "LV_DEPLOYMENTS wins over a pack" ;; *) b
 mkhook "$B/hooks" project-registry 'exit 1'
 out=$(cd "$REPO_ROOT" && LV_PACKS="$B" bash check-profiles.sh 2>&1); rc=$?
 [ "$rc" -ne 0 ] && ok "a failing registry stops check-profiles" || bad "a failing registry stops check-profiles" "$out"
-out=$(cd "$REPO_ROOT" && LV_PACKS="$B" bash deploy-all.sh 2>&1); rc=$?
+# No deploy record: with one, a tree whose changes are publish-only would
+# take the publish path and never read the registry.
+out=$(cd "$REPO_ROOT" && LV_PACKS="$B" LV_DEPLOY_RECORD="$TEST_DIR/no-record" bash deploy-all.sh 2>&1); rc=$?
 case "$rc|$out" in 1*"deploying nowhere"*) ok "and stops deploy-all before it touches anything" ;; *) bad "deploy-all on a failing registry" "rc=$rc $out" ;; esac
 
 # Every green deploy publishes through library-publish (the coordinator's LVI-087).
