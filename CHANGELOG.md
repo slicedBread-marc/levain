@@ -6,6 +6,11 @@ commits.
 
 ## Unreleased
 
+## 16.110.2 — 2026-12-18
+
+- `lv-intake.sh` runs Python through `lv_python`, as the rest of the library does, so feedback
+  intake works where Python 3 is `python` or `py -3` (Windows), not only `python3`.
+
 ## 16.110.1 — 2026-12-18
 
 - The public release job takes the previous Release to be the highest one below the new minor, by

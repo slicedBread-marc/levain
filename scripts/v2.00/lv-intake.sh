@@ -218,7 +218,7 @@ P
 # decide <raw-output> <outdir>: validate against the schema's rules, strip
 # links, and write one file per field. Exit 1 when the output is unusable.
 decide() {
-  python3 -I - "$1" "$2" <<'PY'
+  lv_python -I - "$1" "$2" <<'PY'
 import json, re, sys, os
 raw, out = open(sys.argv[1]).read(), sys.argv[2]
 def parse(t):
@@ -273,7 +273,7 @@ for id in $ids; do
 
   E="$WORK/$id"; mkdir -p "$E/f"
   if ! hook fetch "$id" > "$E/entry.json" 2>/dev/null; then echo "intake: $id — fetch failed; left for the next run" >&2; continue; fi
-  python3 -I - "$E/entry.json" "$E" <<'PY' || { echo "intake: $id — the source returned no usable entry; left for the next run" >&2; continue; }
+  lv_python -I - "$E/entry.json" "$E" <<'PY' || { echo "intake: $id — the source returned no usable entry; left for the next run" >&2; continue; }
 import json, sys, os
 d = json.load(open(sys.argv[1]))
 assert isinstance(d, dict) and isinstance(d.get("text"), str)
