@@ -71,7 +71,7 @@ out=$(X lv-registry-add.sh "$id" core 2>&1); rc=$?
 assert_eq "lv-registry-add.sh exits 0" "$rc" "0"
 assert_eq "the row is a draft" "$(state_of "$id")" "draft"
 assert_eq "and committed" "$(git status --porcelain plans/REGISTRY.md)" ""
-X lv-review-stamp.sh "$id" >/dev/null 2>&1 || bad "lv-review-stamp.sh stamps the review"
+out=$(X lv-review-stamp.sh "$id" 2>&1) || bad "lv-review-stamp.sh stamps the review" "$(printf '%s' "$out" | tail -5)"
 out=$(X lv-registry-update.sh "$id" draft ready 2>&1); rc=$?
 assert_eq "lv-registry-update.sh draft→ready exits 0" "$rc" "0"
 [ "$rc" = 0 ] || printf "%s\n" "$out" | tail -3

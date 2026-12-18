@@ -6,6 +6,11 @@ commits.
 
 ## Unreleased
 
+## 16.104.4 — 2026-12-18
+
+- `tests/core-loop.sh` prints `lv-review-stamp.sh`'s own output when it fails, to diagnose its failure on
+  the Git Bash leg.
+
 ## 16.104.3 — 2026-12-18
 
 - The orchestrator reads a release tip's commit time as epoch seconds. With git 2.45 or later a UTC
