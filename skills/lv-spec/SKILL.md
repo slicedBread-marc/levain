@@ -942,6 +942,8 @@ Findings come in two categories:
     | Anything else | PLN-X is on main already. Carry on at step 2 |
 
     A client's PLN-173 had such an answer and no verb for it, so a spec worker was sent to read "PLN-172 still not on main" on every sweep (LVI-039). When you open the question yourself, put the wait on it instead: `lv-gate-open.sh … --recommend "<answer>" --hold-until PLN-X@main`.
+
+    **An answer of record that disposes of another plan holds that plan.** When a gate answer abandons, supersedes or drops another plan, say so in plain words naming its ID (`abandon PLN-X`, `PLN-X is superseded`) or pass `--disposes PLN-X` on the close. PLN-X then gets a `disposed` gate: the dispatcher skips it and `lv-registry-update.sh` refuses to move it anywhere but `abandoned`. Your next step on this plan is to carry the decision out with `lv-abandon.sh PLN-X --reason "<why>"`, which withdraws that gate. If you are PLN-X's worker and `lv-registry-update.sh` refuses with "disposed of by …", stop: leave the plan where it is, unclaim and exit. Abandoning the plan that decided withdraws the hold, and that is how the decision gets reversed. A client's PLN-026 was taken draft → ready a minute after PLN-025's answer said "abandon PLN-026", and an implementer was three steps in before anyone noticed (LVI-014).
 2. **Triage findings:**
    - **ESCALATED findings** — present to the user and discuss how to resolve. Write amendments as needed.
    - **Behavior findings** — review each finding. Add implementation guidance to `findings.md` (append a line under the finding with context, root cause hints, or file pointers). If a behavior finding reveals a spec gap, write an amendment.

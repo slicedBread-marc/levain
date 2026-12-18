@@ -107,6 +107,27 @@
 #                so in the resolution. Never a way to get past the refusal
 #                without looking.
 #
+# --disposes <plan>[,<plan>...]
+#                The answer disposes of ANOTHER plan: abandons it, supersedes
+#                it, folds it away. That plan gets a `disposed` gate, opened
+#                here, so nothing advances it while the decision stands — the
+#                dispatcher skips a gated plan, and lv-registry-update.sh
+#                refuses every transition on it but `abandoned`. lv-abandon.sh
+#                withdraws the gate when the decision is carried out, or when
+#                the plan that made it is itself abandoned (the reversal).
+#                A human keeps the plan by closing it:
+#                  lv-gate-close.sh <plan> "<why kept>" --only disposed
+#
+#                Inferred when the resolution says so in words —
+#                "abandon PLN-026", "supersede PLN-026", "PLN-026 is
+#                superseded" — because the pre-launch self-answer is prose
+#                and nothing else. A client's LVI-014: PLN-025's needs-input
+#                closed at 06:57:01 with 'abandon PLN-026 (draft)', written
+#                only to PLN-025's findings.md. PLN-026's own spec worker,
+#                already running, took it draft -> ready at 06:58 and an
+#                implementer had three steps in by 06:59. The decision could
+#                no longer be carried out.
+#
 # THE BATCH MOVED
 #
 # A promotion approval is scoped to a commit set: same tip, same promotion. The
@@ -212,6 +233,7 @@ withdraw=false
 express=false
 plan_context_at_open=""
 hold_until=""
+disposes=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -230,6 +252,7 @@ while [ $# -gt 0 ]; do
     --withdraw) withdraw=true; shift ;;
     --express) express=true; shift ;;
     --hold-until) hold_until="${2:?--hold-until requires the plan this one waits on}"; shift 2 ;;
+    --disposes) disposes="${disposes:+$disposes,}${2:?--disposes requires the plan this answer disposes of}"; shift 2 ;;
     -*)      echo "Unknown option: $1" >&2; exit 1 ;;
     *)
       if [ -z "$artifact" ]; then artifact="$1"; else resolution="$1"; fi
@@ -440,6 +463,41 @@ if [ -n "$hold_until" ]; then
     echo "Error: --hold-until $hold_until names nothing in the registry, bugs/ or plans/briefs/. Nothing was closed." >&2
     exit 1
   fi
+fi
+
+# ── --disposes: the plans this answer decides the fate of (LVI-014) ────────
+#
+# Named ones are checked before anything is written, like --hold-until: a
+# disposition that cannot be held must not leave a closed gate saying it was.
+# Inferred ones are best-effort — a plan the prose names that is already
+# finished, or is this one, is simply not a target.
+dispose_targets=()
+if ! $withdraw; then
+  _own_num=""; [[ "$id" =~ -[0-9]+$ ]] && _own_num=$((10#${id##*-}))
+  for _t in ${disposes//,/ }; do
+    if ! [[ "$_t" =~ ^($LV_PLN_RE)-[0-9]+$ ]] || [ "$(wf_state_of "$_t")" = "—" ]; then
+      echo "Error: --disposes $_t names no plan in the registry. Nothing was closed." >&2
+      exit 1
+    fi
+    if [ "$((10#${_t##*-}))" = "$_own_num" ]; then
+      echo "Error: $id cannot dispose of itself — lv-abandon.sh does that. Nothing was closed." >&2
+      exit 1
+    fi
+    dispose_targets+=("$_t")
+  done
+  _said=$(printf '%s' "$resolution" | tr '\n' ' ' | grep -oiE \
+    "(abandon|supersede|retire|drop|cancel)[a-z]*[[:space:]]+(the[[:space:]]+)?(plan[[:space:]]+)?($LV_PLN_RE)-[0-9]+|($LV_PLN_RE)-[0-9]+[[:space:]]+(is|was|gets|to[[:space:]]+be)[[:space:]]+(abandoned|superseded|retired|dropped|cancelled)" \
+    | grep -oE "($LV_PLN_RE)-[0-9]+" || true)
+  for _t in $_said; do
+    [ "$((10#${_t##*-}))" = "$_own_num" ] && continue
+    case " ${dispose_targets[*]-} " in *" $_t "*) continue ;; esac
+    dispose_targets+=("$_t")
+  done
+  _live=()
+  for _t in ${dispose_targets[@]+"${dispose_targets[@]}"}; do
+    case "$(wf_state_of "$_t")" in complete|abandoned|"—") ;; *) _live+=("$_t") ;; esac
+  done
+  dispose_targets=(${_live[@]+"${_live[@]}"})
 fi
 
 # ── --gate is a BACKFILL, and a backfill over a live gate is a forgery ─────
@@ -941,6 +999,25 @@ if [ -n "$hold_until" ]; then
     echo "  Record it by hand: lv-set-deps.sh $id $new_deps" >&2
   fi
 fi
+
+# The disposition, put where the disposed plan's own workers are stopped — see
+# --disposes above. The gate is the hold; GATE_DISPOSED_BY is how lv-abandon.sh
+# finds it again when the deciding plan is the one dropped.
+for _t in ${dispose_targets[@]+"${dispose_targets[@]}"}; do
+  _q="$id's $gate_name answer of record disposes of this plan: $(printf '%s' "$resolution" | tr '\n' ' ')"
+  _q="$_q — Do not approve or advance it. Carry the decision out (lv-abandon.sh $_t --reason \"…\"), or keep the plan: lv-gate-close.sh $_t \"<why>\" --only disposed. Abandoning $id withdraws this."
+  _rc=0
+  "$SELF_DIR/lv-gate-open.sh" "$_t" disposed "$_q" --hold-claim >/dev/null 2>&1 || _rc=$?
+  _gf=$(wf_gate_file "$_t" || true)
+  if [ "$_rc" = 0 ] && [ "$(wf_gate_field "$_gf" GATE_NAME)" = "disposed" ]; then
+    grep -q '^GATE_DISPOSED_BY=' "$_gf" 2>/dev/null || printf "GATE_DISPOSED_BY='%s'\n" "$id" >> "$_gf"
+    wf_event gate-dispose "$_t" "disposed by $id's $gate_name: $(printf '%s' "$resolution" | tr '\n' ' ')"
+    echo "$_t: held by a 'disposed' gate — $id's answer decides its fate (LVI-014)"
+  else
+    echo "lv-gate-close: $id's answer disposes of $_t, but no 'disposed' gate could be opened on it (lv-gate-open.sh exit $_rc)." >&2
+    echo "  Until one is, its workers can advance it: lv-gate-open.sh $_t disposed \"<question>\" --hold-claim" >&2
+  fi
+done
 
 # ── The checkbox has to agree with the answer ─────────────────────────────
 #

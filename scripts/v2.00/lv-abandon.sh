@@ -110,6 +110,31 @@ fi
 "$SELF_DIR/lv-registry-update.sh" "$plan_id" "$state" abandoned - \
   --commit "abandon($plan_id): $state → abandoned" "${abandon_add[@]+"${abandon_add[@]}"}"
 
+# A `disposed` gate is a hold on a decision another plan made (LVI-014, see
+# lv-gate-close.sh --disposes). Abandoning settles two of them: this plan's own,
+# because the decision is now carried out, and every one THIS plan put on
+# another, because the plan that decided is gone and its decision with it —
+# the reversal a client's PLN-025 / PLN-026 needed. Withdrawn, not answered:
+# nobody approved anything, the question simply stopped being one.
+withdraw_disposed() {   # <gate file> <why>
+  local gf="$1" why="$2" t
+  [ -f "$gf" ] && [ "$(wf_gate_field "$gf" GATE_NAME)" = "disposed" ] || return 0
+  t=$(basename "$gf" .gate)
+  if "$SELF_DIR/lv-gate-close.sh" "$t" "$why" --only disposed --withdraw >/dev/null 2>&1; then
+    echo "$t: 'disposed' gate withdrawn — $why"
+  else
+    echo "WARNING: $t's 'disposed' gate could not be withdrawn: lv-gate-close.sh $t \"$why\" --only disposed --withdraw" >&2
+  fi
+}
+if own_gf=$(wf_gate_file "$plan_id"); then
+  withdraw_disposed "$own_gf" "carried out: $plan_id abandoned — $reason"
+fi
+for gf in "$(wf_orch_dir)"/gates/*.gate; do
+  [ -f "$gf" ] || continue
+  [ "$(wf_gate_field "$gf" GATE_DISPOSED_BY)" = "$plan_id" ] || continue
+  withdraw_disposed "$gf" "moot: $plan_id, whose answer disposed of this plan, is abandoned — $reason"
+done
+
 # Dependents are the reason this state exists rather than a deletion. Say so
 # now, while the person who made the decision is still here to act on it.
 dependents=$(awk -F'|' -v id="$plan_id" -v work_re="^($LV_WORK_RE)-[0-9]+$" '

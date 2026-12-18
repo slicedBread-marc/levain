@@ -17,6 +17,8 @@
 #      post-ship checklist saying pre-launch; the completion guard passes.
 #   7. lv-end-state.sh lists the decisions and the checklist.
 #   8. Governed, or pre-launch past live_from: everything gates as before.
+#   1d. An answer that abandons or supersedes another plan holds it with a
+#      `disposed` gate until lv-abandon.sh settles it (a client's LVI-014).
 #
 # Usage: ./tests/pre-launch.sh
 # Exit 0 if all pass, 1 on any failure.
@@ -517,6 +519,63 @@ assert_eq "once PLN-002 lands, verify offers PLN-001 again" "PLN-001-alpha" "$("
 out=$("$S/lv-gate-close.sh" PLN-001 "hold" --gate needs-input --hold-until PLN-999 2>&1); rc=$?
 assert_eq "a hold on nothing is refused" 1 "$rc"
 assert_has "…before anything is closed" "Nothing was closed" "$out"
+
+# ── 1d. An answer that disposes of another plan holds it (a client's LVI-014) ──
+#
+# PLN-025's needs-input self-answered 'abandon PLN-026 (draft)'. The decision
+# went only into PLN-025's findings.md; PLN-026's spec worker, already running,
+# took it draft -> ready a minute later and an implementer followed. The close
+# now puts a `disposed` gate on PLN-026, and the registry refuses to move it.
+echo ""
+echo "1d. 'abandon PLN-002' in an answer holds PLN-002 until it is carried out"
+new_client "$PRE"
+sed -i.bak 's/^| PLN-002 | beta | testing |/| PLN-002 | beta | draft |/' plans/REGISTRY.md && rm -f plans/REGISTRY.md.bak
+git commit -qam "PLN-002 in draft"
+out=$(LV_UNATTENDED=1 "$S/lv-gate-open.sh" PLN-001 needs-input "Two plans for one fault. Keep which?" \
+  --recommend "keep PLN-001, abandon PLN-002 (draft)" 2>&1); rc=$?
+assert_eq "exit 0" 0 "$rc"
+assert_has "…says PLN-002 is held" "PLN-002: held by a 'disposed' gate" "$out"
+assert_eq "PLN-001's own gate is closed" "" "$(ls $G/PLN-001.gate 2>/dev/null)"
+assert_has "PLN-002 carries a disposed gate" "GATE_NAME='disposed'" "$(cat $G/PLN-002.gate 2>/dev/null)"
+assert_has "…naming the plan that decided" "GATE_DISPOSED_BY='PLN-001'" "$(cat $G/PLN-002.gate 2>/dev/null)"
+assert_has "…and the decision" "abandon PLN-002 (draft)" "$(cat $G/PLN-002.gate 2>/dev/null)"
+out=$(LV_UNATTENDED=1 "$S/lv-registry-update.sh" PLN-002 draft ready 2>&1); rc=$?
+assert_eq "PLN-002's spec worker cannot take it draft -> ready" 1 "$rc"
+assert_has "…and is told why" "disposed of by PLN-001's answer of record" "$out"
+assert_has "…still draft" "| PLN-002 | beta | draft |" "$(cat plans/REGISTRY.md)"
+assert_has "spec lists PLN-002 as gated, not to claim" "GATED(disposed)" "$("$S/lv-list-specable.sh" 2>/dev/null | grep PLN-002)"
+assert_not "…and the dispatcher sends no spec worker to it" "spec PLN-002" "$("$S/lv-orchestrate.sh" --sweep --dry-run --force 2>&1)"
+out=$("$S/lv-abandon.sh" PLN-002 --reason "superseded by PLN-001" 2>&1); rc=$?
+assert_eq "carrying it out: abandon goes through" 0 "$rc"
+assert_has "…and withdraws the gate" "PLN-002: 'disposed' gate withdrawn" "$out"
+assert_eq "no gate is left on PLN-002" "" "$(ls $G/PLN-002.gate 2>/dev/null)"
+
+echo "   the reversal: the deciding plan is abandoned instead"
+new_client "$PRE"
+sed -i.bak 's/^| PLN-002 | beta | testing |/| PLN-002 | beta | draft |/' plans/REGISTRY.md && rm -f plans/REGISTRY.md.bak
+git commit -qam "PLN-002 in draft"
+LV_UNATTENDED=1 "$S/lv-gate-open.sh" PLN-001 needs-input "Keep which?" --recommend "PLN-002 is superseded; PLN-001 carries it" >/dev/null 2>&1
+assert_has "the passive wording holds it too" "GATE_NAME='disposed'" "$(cat $G/PLN-002.gate 2>/dev/null)"
+out=$("$S/lv-abandon.sh" PLN-001 --reason "PLN-002 carries the fix after all" 2>&1)
+assert_has "abandoning the decider withdraws PLN-002's gate" "moot: PLN-001" "$out"
+assert_eq "…none left" "" "$(ls $G/PLN-002.gate 2>/dev/null)"
+out=$(LV_UNATTENDED=1 "$S/lv-registry-update.sh" PLN-002 draft ready 2>&1); rc=$?
+assert_not "…and PLN-002 is no longer refused as disposed" "disposed of" "$out"
+
+echo "   a human keeps it; a named target is checked; prose about itself is not a target"
+new_client "$PRE"
+"$S/lv-gate-close.sh" PLN-001 "two plans; drop PLN-002" --gate needs-input >/dev/null 2>&1
+assert_has "'drop PLN-002' holds it" "GATE_NAME='disposed'" "$(cat $G/PLN-002.gate 2>/dev/null)"
+"$S/lv-gate-close.sh" PLN-002 "keep both, they differ" --only disposed >/dev/null 2>&1
+assert_eq "an attended close keeps the plan" "" "$(ls $G/PLN-002.gate 2>/dev/null)"
+out=$("$S/lv-gate-close.sh" PLN-001 "x" --gate needs-input --disposes PLN-999 2>&1); rc=$?
+assert_eq "--disposes on nothing is refused" 1 "$rc"
+assert_has "…before anything is closed" "Nothing was closed" "$out"
+"$S/lv-gate-close.sh" PLN-001 "abandon PLN-001's first approach" --gate needs-input >/dev/null 2>&1
+assert_eq "a plan naming itself opens nothing" "" "$(ls $G/*.gate 2>/dev/null)"
+sed -i.bak 's/^| PLN-002 | beta | testing |/| PLN-002 | beta | complete |/' plans/REGISTRY.md && rm -f plans/REGISTRY.md.bak
+"$S/lv-gate-close.sh" PLN-001 "abandon PLN-002" --gate needs-input >/dev/null 2>&1
+assert_eq "a finished plan is not held" "" "$(ls $G/*.gate 2>/dev/null)"
 
 # ── 1c. PLN-X@main: a hold until another plan is deployed (LVI-068, LVI-039) ──
 #

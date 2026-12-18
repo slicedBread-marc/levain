@@ -6,6 +6,10 @@ commits.
 
 ## Unreleased
 
+## 16.107.0 — 2026-12-18
+
+- When a gate answer abandons or supersedes another plan ("abandon PLN-026", or `--disposes PLN-026`), closing the gate now puts a `disposed` gate on that plan. The dispatcher skips it, and `lv-registry-update.sh` refuses every transition except to `abandoned`. `lv-abandon.sh` withdraws the gate when the decision is carried out, or when the plan that decided is abandoned instead. Before, the decision was written only into the deciding plan's findings, and the other plan's running worker approved it and started building a minute later (a client's LVI-014).
+
 ## 16.106.3 — 2026-12-18
 
 - `lv-bug-consume.sh` refuses (exit 2) to link a bug that is already triaged into a different plan. It used to print `linked to` the new plan and overwrite the bug's `Plan:` field, so two concurrent spec runs each folded the same four bugs and two draft plans claimed them. `--force` still relinks, for an operator's repair, and `/lv-spec` tells the worker to leave such a bug with the plan that has it (a client's LVI-013).

@@ -374,6 +374,30 @@ if [ "$from_state" = "draft" ] && [ "$to_state" = "ready" ] && [ "${LV_ALLOW_BLO
   done
 fi
 
+# --- Guard: a plan another plan's answer has disposed of stays put ---------
+#
+# lv-gate-close.sh --disposes opens a `disposed` gate on a plan when another
+# plan's decision of record abandons or supersedes it. A worker already running
+# on that plan never re-reads the dispatcher's gate check, so the hold has to
+# be here, at the transition it would write next. a client's LVI-014: PLN-026's
+# spec worker took it draft -> ready a minute after PLN-025's answer said
+# 'abandon PLN-026', and an implementer was three steps in a minute later.
+# Only `abandoned` — carrying the decision out — goes through.
+#
+# LV_ALLOW_DISPOSED=1 for a human who has decided to keep the plan and is
+# reconciling by hand; closing the gate (--only disposed) is the normal way.
+if [ "$to_state" != "abandoned" ] && [ "${LV_ALLOW_DISPOSED:-}" != "1" ]; then
+  if _dgf=$(wf_gate_file "$plan_id") && [ "$(wf_gate_field "$_dgf" GATE_NAME)" = "disposed" ]; then
+    _dby=$(wf_gate_field "$_dgf" GATE_DISPOSED_BY)
+    echo "Error: $plan_id has been disposed of by ${_dby:-another plan}'s answer of record — refusing '$from_state' -> '$to_state'." >&2
+    echo "       Asked: $(wf_gate_field "$_dgf" GATE_QUESTION --unescape)" >&2
+    echo "       Stop here and unclaim. lv-abandon.sh carries the decision out; a human keeps" >&2
+    echo "       the plan with: lv-gate-close.sh $plan_id \"<why>\" --only disposed  (LVI-014)" >&2
+    echo "       Nothing was changed." >&2
+    exit 1
+  fi
+fi
+
 # --- Guard: a plan does not finish over a question still open on it --------
 #
 # A gate is a question to a human, and dispatch holds while it stands. A plan
