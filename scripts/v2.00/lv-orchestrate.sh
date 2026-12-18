@@ -1139,7 +1139,9 @@ SWEEP_LIVE=0
 # strict project forks nothing here unless somebody asked for a run.
 regress_tick() {
   local why
-  [ "$cfg_test_mode" = "relaxed" ] || [ -f "$ORCH/regression/requested" ] || return 0
+  # A declared staging needs one too: its promotion waits on a green run of
+  # the exact release tip (the coordinator's LVI-076).
+  [ "$cfg_test_mode" = "relaxed" ] || [ -f "$ORCH/regression/requested" ] || wf_staging_declared || return 0
   if $dry_run; then
     why=$("$SELF_DIR/lv-regress.sh" --due) && echo "would start the regression ($why)"
     return 0

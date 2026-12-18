@@ -17,7 +17,8 @@
 # way a human would, with the rationale comments intact.
 #
 #   lv-profile.sh --show     tier, reason, who, when, cosmeticCheck and
-#                            testMode in force
+#                            testMode in force, and the posture of each
+#                            environment (projectProfile.staging, LVI-076)
 #   lv-profile.sh --check    tier's recommendation vs. the actual knobs
 #
 # Exit (--check): 0 no drift, 1 drift found, 2 no tier declared or unknown tier.
@@ -54,6 +55,14 @@ case "$mode" in
     # "end-state" only when it is in force, i.e. pre-launch.
     if wf_prelaunch_cosmetic_skipped; then echo "cosmeticCheck: end-state"; else echo "cosmeticCheck: run"; fi
     echo "testMode: $(wf_test_mode)"
+    # Posture by environment (the coordinator's LVI-076).
+    case "$(wf_posture_name)" in
+      pre-launch) echo "posture: pre-launch everywhere (develop, release, production)" ;;
+      staging)
+        echo "posture: develop/release/staging pre-launch, production strict"
+        echo "staging: $(wf_cfg projectProfile.staging.deploy_target "") (set by $(wf_cfg projectProfile.staging.set_by "") on $(wf_cfg projectProfile.staging.set_on ""))" ;;
+      *) echo "posture: strict everywhere" ;;
+    esac
     ;;
 
   --check)
@@ -132,6 +141,29 @@ case "$mode" in
         fi ;;
       *) echo "DRIFT lane.default: '$lane_default' — expected trusted or express"; drift=1 ;;
     esac
+
+    # projectProfile.staging (the coordinator's LVI-076): all three keys or it
+    # loosens nothing, and on a pre-launch project it does nothing at all.
+    st_target=$(wf_cfg projectProfile.staging.deploy_target "")
+    st_by=$(wf_cfg projectProfile.staging.set_by "")
+    st_on=$(wf_cfg projectProfile.staging.set_on "")
+    if [ -n "$st_target$st_by$st_on" ]; then
+      if [ -z "$st_target" ]; then
+        echo "DRIFT projectProfile.staging: declared with no deploy_target — there is no staging deploy, so it loosens nothing; add the target or remove the declaration"
+        drift=1
+      elif [ "$st_target" = "$(wf_cfg deploy_target "")" ]; then
+        echo "DRIFT projectProfile.staging.deploy_target: '$st_target' is production's deploy_target — staging must be its own deploy; lv-staging-deploy.sh refuses it"
+        drift=1
+      fi
+      if [ -z "$st_by" ] || ! [[ "$st_on" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+        echo "DRIFT projectProfile.staging: needs set_by and set_on (YYYY-MM-DD) — it loosens nothing until both are recorded"
+        drift=1
+      fi
+      if LV_LANE_TODAY="$today" wf_prelaunch; then
+        echo "DRIFT projectProfile.staging: declared on a pre-launch project — it does nothing until the project is live; keep it only if go-live is near"
+        drift=1
+      fi
+    fi
 
     if [ "$tier" = "governed" ] && printf '%s' "$standing_for" | grep "production-push" >/dev/null; then
       echo "DRIFT orchestrator.autonomy.standing_for includes production-push under a governed tier — review whether that grant should still stand"

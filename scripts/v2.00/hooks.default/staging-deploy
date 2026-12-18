@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# kind: decide
+#
+# staging-deploy <target> <worktree> — deploy `release` to the project's
+# declared staging (projectProfile.staging.deploy_target, the coordinator's
+# LVI-076): its own deploy, with its own data and secrets. lv-staging-deploy.sh
+# calls it after `release` is pushed, with <worktree> checked out at that
+# pushed `release`. What <target> means is the pack's business.
+#
+# Exit 0 when staging runs the new `release`. 64 means no layer deploys it.
+echo "staging-deploy: nothing deploys target '${1:-}'. Add a pack with hooks/staging-deploy (see lv-hook.sh --help), or remove projectProfile.staging from levain.yml." >&2
+exit 64

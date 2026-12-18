@@ -280,6 +280,59 @@ gets caught.
 
 ---
 
+## A live project with staging: posture by environment
+
+The posture used to be one value per project, so going live ended
+self-answered gates, eyes deferral and `testMode: relaxed` everywhere — and a
+live site with its own staging paid live gates for work that only reached
+staging (the coordinator's LVI-076). A live project may now declare staging:
+
+```yaml
+projectProfile:
+  staging:
+    deploy_target: my-app-staging   # the staging-deploy hook's target; never deploy_target
+    set_by: operator
+    set_on: 2026-12-18
+```
+
+All three keys, or nothing loosens. With them:
+
+| Environment | Posture | What runs |
+|-|-|-|
+| develop, release, the staging deploy | pre-launch | question gates self-answered (`wf_self_answers`), eyes criteria to the post-ship checklist, `testMode: relaxed` honoured |
+| release → main, the production push | strict | `lv-staging-promote.sh --check`, plus every promotion gate as before |
+
+**The promotion is the control.** Staging and production run the same code, so
+`lv-staging-promote.sh --check` refuses the release-to-main promotion until:
+
+1. the full regression is green on **exactly** the release tip (`lv-regress.sh`;
+   it is scheduled nightly on a staging project whatever the test mode);
+2. a security review of the **whole** `main..release` diff is recorded as
+   approved for exactly that range (`--record-review`), not plan by plan;
+3. no plan in the batch has an unticked post-ship checklist item — eyes
+   criteria deferred under the staging posture are checked on staging.
+
+`/lv-deploy` asks it at its staging step, and `lv-guard-promote.sh` asks it again
+on the merge of release into main and on the push of main, so a run that skips
+the step is still refused.
+
+**What does not loosen on staging:** the permission baseline and the
+never-bypassed list (they protect the machine, not the site); lanes — express
+and trusted stay pre-launch only, so no lane is earned under the staging
+posture and none can cover a production push; the `production-push` default;
+deferred criteria at deploy; the security scan's refusal on a missing tool.
+
+`/lv-release` deploys the pushed release to staging with
+`lv-staging-deploy.sh`, through the `staging-deploy` hook (a pack implements
+it, as with `production-deploy`). A target equal to `deploy_target` is refused.
+
+**Declaring it is the operator's act**, after reviewing the guard diff, recorded
+with `set_by` / `set_on`. `lv-profile.sh --show` names each environment's
+posture; `--check` reports an incomplete declaration, one on a pre-launch
+project (it does nothing there), and one with no staging target.
+
+---
+
 ## Reading it
 
 ```bash

@@ -256,7 +256,10 @@ slot_now() {
 due_reason() {
   local tip
   [ -f "$ST/requested" ] && { echo "requested"; return 0; }
-  [ "$(wf_test_mode)" = "relaxed" ] || return 1
+  # A declared staging needs it too, whatever the test mode: its promotion to
+  # main waits on a green run of the exact release tip (the coordinator's
+  # LVI-076, lv-staging-promote.sh).
+  { [ "$(wf_test_mode)" = "relaxed" ] || wf_staging_declared; } || return 1
   tip=$(tip_now) || return 1
   load_state
   [ "$tip" != "$G_TIP" ] || return 1

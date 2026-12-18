@@ -11,6 +11,10 @@
 #   git merge ... release ...   (lv-deploy §7)   while DEPLOY.gate exists
 #   git merge ... main ...      (lv-deploy §12)  while DEPLOY.gate exists
 #
+# On a project that declares staging (projectProfile.staging, the
+# coordinator's LVI-076) it also refuses the merge of release into main and the
+# push of main while lv-staging-promote.sh --check refuses, gate or no gate.
+#
 # Exits 0 in every other case.
 #
 # WHY A HOOK, AND NOT A LOUDER "STOP" IN THE SKILL
@@ -374,6 +378,35 @@ case "$kind:$ref" in
   merge-into:main)    gate_id="DEPLOY";  gate_name="deploy-approval deploy-deferred-criteria" ;;
   merge-ref:release)  gate_id="DEPLOY";  gate_name="deploy-approval deploy-deferred-criteria" ;;
   merge-ref:main)     gate_id="DEPLOY";  gate_name="deploy-approval deploy-deferred-criteria" ;;
+esac
+
+# A DECLARED STAGING GATES THE PROMOTION ITSELF (the coordinator's LVI-076)
+#
+# Work up to release ran the pre-launch posture there, so the promotion is
+# what keeps production safe: a green full regression of the exact release
+# tip, an approved security review of the whole main..release diff, and no
+# unticked post-ship item in the batch. /lv-deploy asks lv-staging-promote.sh
+# itself; this refuses the merge and the push when a run did not, whatever
+# gate is or is not open. The back-merge of main into develop (merge-ref:main)
+# promotes nothing and is not checked. The probe failing to run allows, like
+# every other probe here; a refusal it prints blocks.
+case "$kind:$ref" in
+  merge-into:main|merge-ref:release|push:main)
+    if wf_staging_declared 2>/dev/null; then
+      why=$("$(dirname "$0")/lv-staging-promote.sh" --check --quiet 2>&1 >/dev/null); src=$?
+      if [ "$src" -eq 1 ]; then
+        cat >&2 <<EOF
+Refusing: this project declares staging (projectProfile.staging), and the
+promotion of release to main is not cleared (lv-staging-promote.sh --check):
+
+$why
+
+Work up to release ran under the staging posture; production gets the code
+only after these hold. /lv-deploy's staging step says how to clear each one.
+EOF
+        exit 2
+      fi
+    fi ;;
 esac
 
 gate_file=$(wf_gate_file "$gate_id" 2>/dev/null); rc=$?

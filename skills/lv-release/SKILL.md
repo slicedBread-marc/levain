@@ -298,6 +298,11 @@ release-branches/release → release's own permanent worktree — staging enviro
    ```bash
    git push origin release
    ```
+8a. **Deploy the pushed release to staging, when the project declares one** (the coordinator's LVI-076) — a script, run as written:
+   ```bash
+   scripts/lv-exec.sh lv-staging-deploy.sh; echo "staging-deploy exit=$?"
+   ```
+   With no staging declared it prints that there is nothing to do and exits `0`: go on. Otherwise quote its last line in the report. Exit `0` — staging runs this release. Any other exit is a failed staging deploy, **not** a failed release: `release` is already pushed and stays pushed. Report the exit and the line, and go on to step 9; never retry by hand, change the target, or deploy any other way. A staging deploy is never a production deploy, and nothing in this skill touches `main`.
 9. **Return to the develop worktree** — you never left it checked out, but this session's own cwd did:
    ```bash
    cd "$(git worktree list --porcelain | head -1 | sed 's/^worktree //')"

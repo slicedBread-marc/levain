@@ -92,6 +92,20 @@ if [ -f "$(wf_orch_dir)/regression/red" ] && ! why=$("$SELF_DIR/lv-regress.sh" -
   exit 1
 fi
 
+# A declared staging (the coordinator's LVI-076): the promotion waits on a
+# green regression of the exact release tip, an approved review of the whole
+# main..release diff, and the batch's post-ship items ticked. A deploy worker
+# can do the review itself (/lv-deploy step 2d); anything else it could only
+# read and exit on, so DEPLOY is withheld until that changes.
+if wf_staging_declared; then
+  st_why=$("$SELF_DIR/lv-staging-promote.sh" --check --quiet 2>&1 >/dev/null) || true
+  st_block=$(printf '%s\n' "$st_why" | grep '^refused:' | grep -v 'no security review of the whole' || true)
+  if [ -n "$st_block" ]; then
+    printf 'lv-list-deploy: staging promotion not cleared — %s\n' "$(printf '%s' "$st_block" | head -1 | sed 's/^refused: //')" >&2
+    exit 1
+  fi
+fi
+
 # A release lead of harness bookkeeping only is not a batch: promoting it runs
 # the deploy suite and asks to push an identical build (a client's LVI-061). It
 # rides along with the next release that ships code.

@@ -672,7 +672,7 @@ if [ "$LANE" = express ] && { [ "$open_count" -gt 0 ] || [ "${MANUAL_OPEN_UNTAGG
   # they move to a post-ship checklist, they are not dropped.
   gate=false
   reason="express lane: $MANUAL_OPEN_BLOCKING open eyes:blocking criteria go to the post-ship checklist (lv-lane.sh answer $plan_id manual-test); cosmetic ones never block completion"
-elif wf_prelaunch && { [ "$open_count" -gt 0 ] || [ "${MANUAL_OPEN_UNTAGGED:-0}" -gt 0 ] || [ "$MANUAL_OPEN_COSMETIC" -gt 0 ]; }; then
+elif wf_relaxed_to_release && { [ "$open_count" -gt 0 ] || [ "${MANUAL_OPEN_UNTAGGED:-0}" -gt 0 ] || [ "$MANUAL_OPEN_COSMETIC" -gt 0 ]; }; then
   # Pre-launch: human checks run against the end state, not plan by plan
   # (a client's LVI-034). The criteria are not dropped — lv-lane.sh answer moves
   # them to the plan's post-ship checklist, which lv-end-state.sh collects for
@@ -680,7 +680,7 @@ elif wf_prelaunch && { [ "$open_count" -gt 0 ] || [ "${MANUAL_OPEN_UNTAGGED:-0}"
   # left unchecked and unlisted.
   gate=false
   PRELAUNCH=true
-  reason="pre-launch: $MANUAL_OPEN_BLOCKING eyes:blocking, $MANUAL_OPEN_COSMETIC cosmetic and ${MANUAL_OPEN_UNTAGGED:-0} untagged open criteria go to the end-state review (lv-lane.sh answer $plan_id manual-test)"
+  reason="$(wf_posture_name): $MANUAL_OPEN_BLOCKING eyes:blocking, $MANUAL_OPEN_COSMETIC cosmetic and ${MANUAL_OPEN_UNTAGGED:-0} untagged open criteria go to the end-state review (lv-lane.sh answer $plan_id manual-test)"
 elif [ "$open_count" -lt "$cfg_min_eyes" ]; then
   gate=false
   reason="$open_count unresolved eyes criteria, below minEyesCriteria=$cfg_min_eyes"
@@ -765,7 +765,7 @@ if [ "$chrome_unrecorded" -gt "$chrome_excused" ]; then
     reason="$chrome_unrecorded Chrome-Assisted criteria have no result — test-progress.md does not exist: $chrome_missing; $reason"
   fi
 fi
-if [ "$chrome_untested" -gt 0 ] && wf_prelaunch; then
+if [ "$chrome_untested" -gt 0 ] && wf_relaxed_to_release; then
   # A recorded reason (needs: device, a headless ERROR, a disagreement) is a
   # question for the human — at the end state, while pre-launch. Asked of
   # wf_prelaunch, not of $PRELAUNCH: that is set only when a Manual criterion

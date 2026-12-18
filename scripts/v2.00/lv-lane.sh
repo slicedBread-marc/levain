@@ -895,8 +895,13 @@ answer)
   # lv-manual-gate.sh PRELAUNCH). The express lane still answers first when it
   # holds, so its record is the one a cleared plan keeps.
   by="the express lane"
-  if [ "$gate" = manual-test ] && [ "$LANE" != express ] && wf_prelaunch; then
-    by="pre-launch (end-state review)"
+  # A live project with staging declared defers the same way (the
+  # coordinator's LVI-076): eyes criteria are checked on staging, and
+  # lv-staging-promote.sh refuses the promotion until they are ticked. This is
+  # the posture, not a lane — lanes stay pre-launch only.
+  if [ "$gate" = manual-test ] && [ "$LANE" != express ] && wf_relaxed_to_release; then
+    if wf_prelaunch; then by="pre-launch (end-state review)"
+    else by="staging (checked on staging before promotion)"; fi
   else
     if [ "$LANE" = none ]; then exit 3; fi
     write_lane_section "$PLAN_MD"

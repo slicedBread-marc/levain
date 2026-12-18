@@ -110,6 +110,8 @@ fi
 
 if wf_prelaunch; then
   echo "End-state review — $(wf_cfg project_slug "$(basename "$root")"), pre-launch"
+elif wf_staging_declared; then
+  echo "End-state review — $(wf_cfg project_slug "$(basename "$root")"), live with staging declared: what is listed was decided or deferred under the staging posture; a promotion to main waits on unticked items in its batch (lv-staging-promote.sh)"
 else
   echo "End-state review — $(wf_cfg project_slug "$(basename "$root")"), NOT pre-launch: nothing new is deferred here; what is listed predates going live"
 fi

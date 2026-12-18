@@ -6,6 +6,10 @@ commits.
 
 ## Unreleased
 
+## 16.109.0 — 2026-12-18
+
+- **A live project can declare staging and keep the pre-launch posture up to it** (the coordinator's LVI-076). `projectProfile.staging` (`deploy_target`, `set_by`, `set_on`; opt-in, live projects only) keeps self-answered question gates, eyes criteria to the post-ship checklist and `testMode: relaxed` for everything up to release and the staging deploy (`lv-staging-deploy.sh`, the new `staging-deploy` hook, run by `/lv-release` step 8a). The promotion to main stays strict: `lv-staging-promote.sh --check` refuses it until the full regression is green on the exact release tip, a security review of the whole main..release diff is recorded as approved (`--record-review`, `/lv-deploy` step 2d), and every post-ship item in the batch is ticked. `lv-guard-promote.sh` enforces it on the merge and the push, and the dispatcher withholds DEPLOY and schedules the regression meanwhile. Lanes, `production-push`, the permission baseline and the never-bypassed list do not loosen. `lv-profile.sh --show` names each environment's posture; `--check` reports an incomplete declaration. A project without one behaves exactly as before.
+
 ## 16.108.0 — 2026-12-18
 
 - Contributor-sourced work is the operator's to approve. A filing marked `--contributor <ref>` (`lv-bug-new.sh`, `lv-dep-notify.sh`; every `lv-inbox.sh accept`) records a `**Contributor:**` field and a `contributor-source` event, and either one marks the work and every plan specced from it. Its spec-approval parks for the operator even pre-launch and with `--recommend`. Every unattended close of it is refused. `lv-registry-update.sh` refuses `draft -> ready` without the operator's own approve for that revision. `lv-lane.sh` gives it no express or trusted lane, `lane.default` included. Inbox `spec` issues are now filed, carrying the contributor's draft for `/lv-spec` to adopt, and the brief template gains a `Checked against` line (the coordinator's LVI-084).

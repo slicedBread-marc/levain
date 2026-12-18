@@ -1611,6 +1611,66 @@ wf_prelaunch() {
   [ "$live" \> "$today" ]
 }
 
+# ── Posture by environment: a declared staging (the coordinator's LVI-076) ──
+#
+# The posture used to be one value per project. Going live (live_from, or
+# tier: governed) ended self-answered gates, eyes deferral and testMode:
+# relaxed for the whole project, so a live site with a separate staging site
+# paid live gates for work that only ever reached staging.
+#
+# A live project may declare staging — its own deploy of the release branch,
+# with its own data and secrets — under projectProfile.staging:
+#
+#   projectProfile:
+#     staging:
+#       deploy_target: <name>   # lv-staging-deploy.sh's hook target
+#       set_by: <who>
+#       set_on: YYYY-MM-DD
+#
+# Then the pre-launch posture holds for everything up to and including release
+# and the staging deploy, and the strict one for the release-to-main promotion
+# and the production deploy. What does NOT loosen on staging, by design:
+#   · the permission baseline and the never-bypassed list (they protect the
+#     machine, not the site);
+#   · lanes: express and trusted stay pre-launch only (wf_prelaunch), so no
+#     lane is ever earned under the staging posture, and none can cover a
+#     production push;
+#   · production-push (lv-autonomy.sh), deferred-criteria at deploy, and the
+#     security scan's refusal on a missing tool — all promotion-side;
+#   · the promotion itself, which lv-staging-promote.sh --check gates on a
+#     green full regression of the exact release tip, an approved security
+#     review of the whole main..release diff, and no unticked post-ship item in
+#     the batch (lv-guard-promote.sh enforces it on the merge and the push).
+#
+# An incomplete declaration (no target, no set_by, a set_on that is not a date)
+# loosens nothing: lv-profile.sh --check reports it. A pre-launch project needs
+# none of this and reads as pre-launch, not staging.
+
+# wf_staging_declared → exit 0 when this project is NOT pre-launch and carries
+# a complete projectProfile.staging declaration.
+wf_staging_declared() {
+  wf_prelaunch && return 1
+  [ -n "$(wf_cfg projectProfile.staging.deploy_target "")" ] || return 1
+  [ -n "$(wf_cfg projectProfile.staging.set_by "")" ] || return 1
+  [[ "$(wf_cfg projectProfile.staging.set_on "")" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
+}
+
+# wf_relaxed_to_release → exit 0 while work up to release and the staging
+# deploy runs under the pre-launch posture: pre-launch, or a live project with
+# staging declared. Read for questions, eyes criteria and testMode — never for
+# lanes or anything a production push reads (those ask wf_prelaunch).
+wf_relaxed_to_release() {
+  wf_prelaunch || wf_staging_declared
+}
+
+# wf_posture_name → `pre-launch`, `staging` or `strict`: which posture work up
+# to release runs under, for messages and lv-profile.sh --show.
+wf_posture_name() {
+  if wf_prelaunch; then printf 'pre-launch'
+  elif wf_staging_declared; then printf 'staging'
+  else printf 'strict'; fi
+}
+
 # wf_prelaunch_errors_reviewed → exit 0 while pre-launch AND the operator has
 # set projectProfile.headlessError: end-state. Then a Chrome-Assisted criterion
 # whose only record is a headless ERROR goes to the end-state review, listed as
@@ -1618,7 +1678,7 @@ wf_prelaunch() {
 # LVI-043 rule: an ERROR is no result and gates even pre-launch (a client's
 # LVI-023: the operator walks the whole app at the end rather than per plan).
 wf_prelaunch_errors_reviewed() {
-  wf_prelaunch || return 1
+  wf_relaxed_to_release || return 1
   [ "$(wf_cfg projectProfile.headlessError gate)" = "end-state" ]
 }
 
@@ -1630,7 +1690,7 @@ wf_prelaunch_errors_reviewed() {
 # criteria are never skipped — a breaking change is always checked.
 LV_COSMETIC_SKIP_NOTE="SKIPPED (bulk review) — projectProfile.cosmeticCheck: end-state"
 wf_prelaunch_cosmetic_skipped() {
-  wf_prelaunch || return 1
+  wf_relaxed_to_release || return 1
   [ "$(wf_cfg projectProfile.cosmeticCheck run)" = "end-state" ]
 }
 
@@ -1641,7 +1701,7 @@ wf_prelaunch_cosmetic_skipped() {
 # lv-suite-run.sh (a plan's own scope; a smoke test at release and deploy),
 # lv-post-merge-check.sh (build only) and lv-regress.sh (schedule, red block).
 wf_test_mode() {
-  if wf_prelaunch && [ "$(wf_cfg projectProfile.testMode strict)" = "relaxed" ]; then
+  if wf_relaxed_to_release && [ "$(wf_cfg projectProfile.testMode strict)" = "relaxed" ]; then
     printf 'relaxed'
   else
     printf 'strict'
@@ -1722,7 +1782,7 @@ LV_SELF_ANSWER_MARK="self-answered (pre-launch)"
 # self-answer on at all.
 wf_self_answers() {
   local g
-  wf_prelaunch || return 1
+  wf_relaxed_to_release || return 1
   [ -n "${1:-}" ] || return 0
   for g in $LV_GATE_SELF_ANSWERABLE; do
     [ "$g" = "$1" ] && return 0

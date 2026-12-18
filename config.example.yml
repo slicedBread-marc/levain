@@ -679,6 +679,24 @@ tunnel_command: "cloudflared tunnel --url http://localhost:$FEATURE_PORT"
 # Going live (`live_from` reached, or `tier: governed`) makes the project strict
 # again by itself. Get a green regression first: `lv-end-state.sh --ready`.
 #
+# projectProfile.staging (live projects only; opt-in): a live project with its
+# own staging deploy of the release branch — own data, own secrets — keeps the
+# pre-launch posture (self-answered questions, eyes criteria to the post-ship
+# checklist, testMode: relaxed if set) for everything up to and including
+# release and the staging deploy (lv-staging-deploy.sh, the `staging-deploy`
+# hook). The release-to-main promotion and the production push stay strict,
+# and the promotion is refused (lv-staging-promote.sh, enforced by the promote
+# guard) until: a green full regression on the exact release tip, an approved
+# security review of the whole main..release diff, and every post-ship item in
+# the batch ticked. Lanes, the permission baseline and the never-bypassed list
+# do not loosen. All three keys or nothing loosens; the target must not be
+# deploy_target. Have the operator review the guard diff before declaring it.
+#   projectProfile:
+#     staging:
+#       deploy_target: my-app-staging
+#       set_by: operator
+#       set_on: 2026-12-18
+#
 # Leave unset until you've deliberately picked one — lv-profile.sh --show
 # refuses rather than assume a tier for you.
 #
