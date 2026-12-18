@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# deploy-all.sh [--stop-daemons] [--force]
+# deploy-all.sh [--stop-daemons] [--force] [--publish-only]
 #
 # Installs this library into every client the project-registry hook lists
 # (deployments.txt in this directory, unless a pack supplies the registry).
@@ -26,7 +26,22 @@
 #                     were stopped. Nothing needs this for the script folder
 #                     any more; it remains for a change a daemon caches beyond
 #                     it, and for anyone who wants a cold start.
-#   --force           accepted, does nothing. It named the old default.
+#   --publish-only    run only the library-publish hook: no client is touched,
+#                     no sync commit is written (a client's LVI-080).
+#   --force           deploy to every client even when the change since the
+#                     last deploy is publish-only (below).
+#
+# PUBLISH-ONLY CHANGES (a client's LVI-080)
+#
+# A fix that touches only tests/, .github/, docs/, CHANGELOG.md or VERSION
+# changes nothing a client runs, but a deploy still wrote a harness sync
+# commit into every client. With no flag, when every path changed since the
+# last full deploy (its commit is in .last-deployed, gitignored) is one of
+# those, this says so and publishes only. VERSION still bumps, because the
+# public tag needs it. Clients keep the previous version string, which is
+# accurate. No record, or a record git cannot resolve, means a full deploy.
+# LV_DEPLOY_RECORD names the record file; a run with LV_DEPLOYMENTS (the
+# test seam) neither reads nor writes the default one.
 #
 # The live-daemon scan below is kept as REPORTING. Knowing which clients were
 # dispatching during a deploy is worth a line of output even when it is safe —
@@ -66,11 +81,13 @@ NC='\033[0m'
 
 stop_daemons=false
 force=false
+publish_only=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --stop-daemons) stop_daemons=true; shift ;;
         --force)        force=true; shift ;;
-        -h|--help)      sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --publish-only) publish_only=true; shift ;;
+        -h|--help)      sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "deploy-all.sh: unknown option '$1' — see --help" >&2; exit 1 ;;
     esac
 done
@@ -82,6 +99,67 @@ echo "=========================="
 echo ""
 echo "Deploying workflow v$current"
 echo ""
+
+# ── Publish (the coordinator's LVI-087) ──────────────────────────────────────
+#
+# Every green deploy publishes, so the public copy always equals what clients
+# run, and only what was deployed is ever published: a deploy that reached no
+# client, or failed in any, publishes nothing. Before this only a blind sweep
+# and the rack's `U` called the hook, so a library session that ran this script
+# itself left the public copy behind until the next sweep. The publisher is the
+# library-publish hook (docs/extension-hooks.md): exit 3, "no publisher", stays
+# silent; any other failure is reported and never fails the deploy, which has
+# already landed. Tags and Releases are made on the public side
+# (.github/workflows/release.yml). A caller that publishes for itself after
+# this script returns (lv-library-sweep.sh, the rack's `U`) sets
+# LV_DEPLOY_NO_PUBLISH=1, so one deploy is published once.
+publish_library() {
+    [ "${LV_DEPLOY_NO_PUBLISH:-}" != 1 ] || return 0
+    local prc=0 pout
+    pout=$(CLAUDE_PROJECT_DIR="$SCRIPT_DIR" LV_LIBRARY="$SCRIPT_DIR" \
+        "$SCRIPT_DIR/scripts/v2.00/lv-hook.sh" library-publish "$SCRIPT_DIR" 2>&1 < /dev/null) || prc=$?
+    case "$prc" in
+        0) printf '%s\n' "$pout" | sed -e '/^$/d' -e 's/^/  /'
+           echo -e "${GREEN}Published v$current${NC}" ;;
+        3) ;;
+        *) printf '%s\n' "$pout" | sed -e '/^$/d' -e 's/^/  /'
+           echo -e "${YELLOW}Publish failed (exit $prc) — the deploy stands; publish again with the library-publish hook${NC}" ;;
+    esac
+}
+
+# ── Publish-only (a client's LVI-080) ────────────────────────────────────────
+if [ -n "${LV_DEPLOY_RECORD:-}" ]; then
+    DEPLOY_RECORD="$LV_DEPLOY_RECORD"
+elif [ -z "${LV_DEPLOYMENTS:-}" ]; then
+    DEPLOY_RECORD="$SCRIPT_DIR/.last-deployed"
+else
+    DEPLOY_RECORD=""
+fi
+
+publish_only_change() {
+    # publish_only_change — exit 0 when every path changed since the recorded
+    # deploy (committed, uncommitted or untracked) is publish-only.
+    local last changed
+    [ -n "$DEPLOY_RECORD" ] && [ -f "$DEPLOY_RECORD" ] || return 1
+    last=$(tr -d '[:space:]' < "$DEPLOY_RECORD")
+    git -C "$SCRIPT_DIR" rev-parse --verify --quiet "$last^{commit}" >/dev/null 2>&1 || return 1
+    changed=$( { git -C "$SCRIPT_DIR" diff --name-only "$last" --; \
+                 git -C "$SCRIPT_DIR" ls-files --others --exclude-standard -- scripts skills templates claude-md githooks install install.sh; } 2>/dev/null | grep . ) || return 1
+    ! printf '%s\n' "$changed" | grep -vE '^(tests/|\.github/|docs/|CHANGELOG\.md$|VERSION$)' >/dev/null
+}
+
+if ! $publish_only && ! $force && publish_only_change; then
+    echo -e "${YELLOW}Only tests/, .github/, docs/, CHANGELOG.md or VERSION changed since the last deploy${NC}"
+    echo -e "${YELLOW}($(cut -c1-7 "$DEPLOY_RECORD")) — publishing only. --force deploys to every client.${NC}"
+    echo ""
+    publish_only=true
+fi
+
+if $publish_only; then
+    LOCAL_ERRORS=0
+    publish_library
+    exit 0
+fi
 
 # ── Live daemons ─────────────────────────────────────────────────────────────
 
@@ -116,11 +194,6 @@ done
 # otherwise find nothing running the second time, rewrite the record empty, and
 # turn the restore into a no-op that leaves every daemon off (coordinator WFI-003).
 SUSPEND_STATE="${LV_SUSPEND_STATE:-$SCRIPT_DIR/.deploy-suspended-daemons}"
-
-if $force; then
-    echo -e "${YELLOW}--force does nothing now — deploying under a live daemon is the default.${NC}"
-    echo ""
-fi
 
 if [ "${#LIVE[@]}" -gt 0 ]; then
     if $stop_daemons; then
@@ -237,28 +310,11 @@ if [ -s "$SUSPEND_STATE" ]; then
     echo ""
 fi
 
-# ── Publish (the coordinator's LVI-087) ──────────────────────────────────────
-#
-# Every green deploy publishes, so the public copy always equals what clients
-# run, and only what was deployed is ever published: a deploy that reached no
-# client, or failed in any, publishes nothing. Before this only a blind sweep
-# and the rack's `U` called the hook, so a library session that ran this script
-# itself left the public copy behind until the next sweep. The publisher is the
-# library-publish hook (docs/extension-hooks.md): exit 3, "no publisher", stays
-# silent; any other failure is reported and never fails the deploy, which has
-# already landed. Tags and Releases are made on the public side
-# (.github/workflows/release.yml). A caller that publishes for itself after
-# this script returns (lv-library-sweep.sh, the rack's `U`) sets
-# LV_DEPLOY_NO_PUBLISH=1, so one deploy is published once.
-if [ "${#CLIENTS[@]}" -gt 0 ] && [ "${LOCAL_ERRORS:-0}" -eq 0 ] && [ "${LV_DEPLOY_NO_PUBLISH:-}" != 1 ]; then
-    prc=0
-    pout=$(CLAUDE_PROJECT_DIR="$SCRIPT_DIR" LV_LIBRARY="$SCRIPT_DIR" \
-        "$SCRIPT_DIR/scripts/v2.00/lv-hook.sh" library-publish "$SCRIPT_DIR" 2>&1 < /dev/null) || prc=$?
-    case "$prc" in
-        0) printf '%s\n' "$pout" | grep . | sed 's/^/  /'
-           echo -e "${GREEN}Published v$current${NC}" ;;
-        3) ;;
-        *) printf '%s\n' "$pout" | grep . | sed 's/^/  /'
-           echo -e "${YELLOW}Publish failed (exit $prc) — the deploy stands; publish again with the library-publish hook${NC}" ;;
-    esac
+# ── Publish ──────────────────────────────────────────────────────────────────
+if [ "${#CLIENTS[@]}" -gt 0 ] && [ "${LOCAL_ERRORS:-0}" -eq 0 ]; then
+    publish_library
+    if [ -n "$DEPLOY_RECORD" ]; then
+        git -C "$SCRIPT_DIR" rev-parse HEAD > "$DEPLOY_RECORD.tmp" 2>/dev/null \
+            && mv "$DEPLOY_RECORD.tmp" "$DEPLOY_RECORD" || rm -f "$DEPLOY_RECORD.tmp"
+    fi
 fi

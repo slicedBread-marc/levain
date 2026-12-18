@@ -173,6 +173,36 @@ mkhook "$PUB/hooks" library-publish "echo \"published \$1\" >> $PUBLOG"
 printf '%s\n%s\n' "$DP" "$TEST_DIR/no-such-client" > "$TEST_DIR/deploy.txt"
 : > "$PUBLOG"; out=$(deploy env)
 assert_eq "a deploy that failed anywhere publishes nothing" "$(cat "$PUBLOG")" ""
+
+# A change that touches only tests/, .github/, docs/, CHANGELOG.md or VERSION
+# publishes without deploying (a client's LVI-080). Run from a clone, so the
+# record and the diff are this test's, not the working library's.
+POL="$TEST_DIR/pubonly-lib"; git clone -q "$REPO_ROOT" "$POL" 2>/dev/null
+cp "$REPO_ROOT/deploy-all.sh" "$POL/deploy-all.sh"
+( cd "$POL" && git -c core.hooksPath=/dev/null -c user.email=t@t -c user.name=t commit -qam "test: working deploy-all" ) >/dev/null 2>&1
+printf '%s\n' "$DP" > "$TEST_DIR/deploy-po.txt"
+REC="$TEST_DIR/last-deployed"; rm -f "$REC"
+pdeploy() { ( cd "$POL" && LV_PACKS="$PUB" LV_DEPLOYMENTS="$TEST_DIR/deploy-po.txt" LV_INSTALL_NO_COMMIT=1 \
+  LV_SUSPEND_STATE="$TEST_DIR/suspended" LV_DEPLOY_RECORD="$REC" bash deploy-all.sh "$@" 2>&1 ); }
+: > "$PUBLOG"; out=$(pdeploy)
+case "$out" in *"Local: 1 updated"*) ok "no record yet: a full deploy" ;; *) bad "no record yet: a full deploy" "$out" ;; esac
+assert_eq "a green deploy records its commit" "$(cat "$REC" 2>/dev/null)" "$(git -C "$POL" rev-parse HEAD)"
+printf '\n' >> "$POL/CHANGELOG.md"; printf '\n' >> "$POL/tests/hooks.sh"
+: > "$PUBLOG"; out=$(pdeploy); rc=$?
+case "$rc|$out" in 0*"publishing only"*) ok "a tests/CHANGELOG-only change publishes only" ;; *) bad "a tests/CHANGELOG-only change publishes only" "rc=$rc $out" ;; esac
+case "$out" in *"updated"*) bad "and touches no client" "$out" ;; *) ok "and touches no client" ;; esac
+assert_eq "and still publishes" "$(cat "$PUBLOG")" "published $POL"
+out=$(pdeploy --force)
+case "$out" in *"Local: 1 updated"*) ok "--force deploys it anyway" ;; *) bad "--force deploys it anyway" "$out" ;; esac
+printf '\n' >> "$POL/tests/hooks.sh"; printf '# x\n' >> "$POL/install.sh"
+out=$(pdeploy)
+case "$out" in *"Local: 1 updated"*) ok "a change outside them deploys" ;; *) bad "a change outside them deploys" "$out" ;; esac
+: > "$PUBLOG"; out=$(pdeploy --publish-only)
+case "$out" in *"updated"*) bad "--publish-only touches no client" "$out" ;; *) ok "--publish-only touches no client" ;; esac
+assert_eq "--publish-only publishes" "$(cat "$PUBLOG")" "published $POL"
+out=$(pdeploy); rc=$?
+assert_eq "a publisher that prints nothing does not fail the deploy" "$rc" "0"
+: > "$PUBLOG"
 : > "$TEST_DIR/deploy.txt"; out=$(deploy env)
 assert_eq "nor does one that reached no client" "$(cat "$PUBLOG")" ""
 

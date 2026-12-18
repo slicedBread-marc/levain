@@ -5,3 +5,4 @@ plans/REGISTRY.md
 .claude/local-env.log
 LIBRARY-LOCK.md
 .denylist
+.last-deployed

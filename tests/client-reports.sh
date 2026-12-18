@@ -6299,14 +6299,14 @@ assert_eq "and nothing was recorded for a restore that is not owed" "false" \
 assert_eq "the client took the deploy through the pointer" "true" \
   "$([ -f "$DEPD/client-a/scripts/current" ] && echo true || echo false)"
 
-# --force named the old default. Accepting it as a no-op keeps a habit and a
-# script from breaking; silently treating it as meaningful would not.
+# --force named the old default and was a no-op; since LVI-080 it means
+# "deploy even when only publish-only paths changed". Still accepted.
 dep_rc=0
 dep_out=$(LV_DEPLOYMENTS="$DEPD/deployments.txt" LV_SUSPEND_STATE="$DEPD/state" \
   LV_INSTALL_NO_COMMIT=1 bash "$LIB_ROOT/deploy-all.sh" --force 2>&1) || dep_rc=$?
 assert_eq "--force is accepted" "0" "$dep_rc"
-assert_eq "and says it does nothing" "true" \
-  "$(printf '%s' "$dep_out" | grep 'force does nothing' >/dev/null && echo true || echo false)"
+assert_eq "and still deploys" "true" \
+  "$(printf '%s' "$dep_out" | grep 'Local: 2 updated' >/dev/null && echo true || echo false)"
 
 kill "$FAKE_DAEMON" 2>/dev/null || true
 wait "$FAKE_DAEMON" 2>/dev/null || true

@@ -187,7 +187,8 @@ The daemon guard is what the invariant was bought to retire. Its default inverts
 - **(default)** deploy, daemons and all. No refusal, no stop, no restart.
 - `--stop-daemons` retained. Nothing needs it now, but a deploy that changes something a
   daemon caches beyond the script folder is still a reason a human might want it.
-- `--force` accepted as a no-op with a deprecation line — it named the old default.
+- `--force` was accepted as a no-op here — it named the old default. Since a client's LVI-080 it
+  means "deploy to every client even when only publish-only paths changed" (`--publish-only`).
 
 The suspend-state file and the detach machinery stay, because `--stop-daemons` still uses
 them, and their comments still record why they are shaped the way they are.
