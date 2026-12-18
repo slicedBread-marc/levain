@@ -6,6 +6,10 @@ commits.
 
 ## Unreleased
 
+## 16.108.0 — 2026-12-18
+
+- Contributor-sourced work is the operator's to approve. A filing marked `--contributor <ref>` (`lv-bug-new.sh`, `lv-dep-notify.sh`; every `lv-inbox.sh accept`) records a `**Contributor:**` field and a `contributor-source` event, and either one marks the work and every plan specced from it. Its spec-approval parks for the operator even pre-launch and with `--recommend`. Every unattended close of it is refused. `lv-registry-update.sh` refuses `draft -> ready` without the operator's own approve for that revision. `lv-lane.sh` gives it no express or trusted lane, `lane.default` included. Inbox `spec` issues are now filed, carrying the contributor's draft for `/lv-spec` to adopt, and the brief template gains a `Checked against` line (the coordinator's LVI-084).
+
 ## 16.107.1 — 2026-12-18
 
 - `lv-bug-close.sh` run from a feature worktree now closes the bug on develop. Before, it moved the bug only inside the worktree; `lv-commit.sh` found nothing to commit on develop, and the script still printed "→ closed". It now also refuses to report a close whose move was not committed (a client's LVI-089).

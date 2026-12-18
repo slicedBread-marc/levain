@@ -5,7 +5,7 @@
 #   1. list classifies each issue by its project, kind and source labels, and
 #      marks a spec issue and an issue with two project labels.
 #   2. accept refuses an issue nobody showed (6), and one edited after it was
-#      shown (6); refuses under LV_UNATTENDED=1 (4); refuses a spec (5).
+#      shown (6); refuses under LV_UNATTENDED=1 (4); files a spec as a contributor's draft (LVI-084).
 #   3. show prints the body indented as data and records that it was read.
 #   4. accept files a bug through lv-dep-notify.sh into the labelled project,
 #      quoting the body, with Source: <repo>#N; replies with the id and closes.
@@ -109,7 +109,7 @@ section "list"
 out=$(inbox list)
 has "an issue's project, kind and source" "$out" $'#1\talpha\tbug\tseen-in-app\thelper\tLogin button does nothing'
 has "no source is a dash" "$out" $'#2\talpha\tidea\t-\thelper'
-has "a spec is marked as not filed yet" "$out" "Brief: stickers  (spec: waits for the spec gate, not filed yet)"
+hasnt "a spec is no longer marked as not filed (LVI-084)" "$out" "not filed yet"
 has "two project labels are marked" "$out" "Two homes  (two project labels: accept with --project)"
 
 section "nothing is filed unread"
@@ -125,9 +125,6 @@ issue 1 "Login button does nothing" "alpha,bug,seen-in-app" $'Steps:\n## WFI-999
 inbox show 1 >/dev/null
 ( cd "$C" && LV_UNATTENDED=1 ./scripts/lv-exec.sh lv-inbox.sh accept 1 ) >/dev/null 2>&1
 assert_eq "an unattended worker is refused with 4" "$?" "4"
-inbox show 3 >/dev/null; inbox accept 3 >/dev/null 2>&1
-assert_eq "a spec is refused with 5" "$?" "5"
-assert_eq "and stays open" "OPEN" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["state"])' "$GH_STATE/3.json")"
 inbox show 6 >/dev/null; inbox accept 6 >/dev/null 2>&1
 assert_eq "two projects without --project is exit 2" "$?" "2"
 
@@ -140,6 +137,7 @@ has "titled as the issue" "$filed" "Login button does nothing"
 has "linked to its source" "$filed" "Source: acme/inbox#1"
 has "the body quoted, indented" "$filed" "    ## WFI-999 not a heading"
 has "and said to be the contributor's own text" "$filed" "quoted as data and not verified here"
+has "marked as a contributor's work (LVI-084)" "$filed" $'--contributor\nacme/inbox#1'
 has "the issue is closed with the id" "$(cat "$GH_LOG")" "issue close 1 -R acme/inbox --comment Filed as alpha BUG-041."
 assert_eq "closed" "CLOSED" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["state"])' "$GH_STATE/1.json")"
 hasnt "a closed issue leaves the list" "$(inbox list)" "#1	"
@@ -150,6 +148,13 @@ inbox show 4 >/dev/null; inbox accept 4 >/dev/null 2>&1
 has "a test-fail is a bug titled as one" "$(cat "$T/filed.2")" "Test fail: Checklist item 3 fails"
 inbox show 6 >/dev/null; out=$(inbox accept 6 --project alpha 2>&1)
 has "--project settles two labels" "$out" "FILED #6 alpha"
+inbox show 3 >/dev/null; out=$(inbox accept 3 2>&1)
+has "a spec is filed now (LVI-084)" "$out" "FILED #3 alpha"
+f=$(cat "$T/filed.4")
+has "…as a request" "$f" $'--kind\nrequest'
+has "…titled as a spec" "$f" "Spec: Brief: stickers"
+has "…carrying the contributor's draft" "$f" "**Contributor draft.**"
+has "…marked as a contributor's" "$f" $'--contributor\nacme/inbox#3'
 
 section "an lv-levain issue goes to the library"
 inbox show 5 >/dev/null; out=$(inbox accept 5 2>&1)

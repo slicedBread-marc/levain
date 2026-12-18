@@ -2719,6 +2719,68 @@ wf_event() {
   printf '%s\t%s\t%s\t%s\n' "$(wf_now)" "$type" "$artifact" "$msg" >> "$log"
 }
 
+# ── Contributor-sourced work (the coordinator's LVI-084) ──────────────────
+#
+# Work whose source is a contributor — an issue taken in from the inbox, a
+# contributor's brief or plan draft — always holds spec-approval for the
+# operator, even pre-launch, and never takes the express or trusted lane.
+# Outside text is never applied unread (docs/upstream-intake.md), and a
+# pre-launch project otherwise self-answers spec-approval, so a contributor's
+# accepted brief could be specced and built by unattended workers before the
+# operator read the plan.
+#
+# The source is recorded twice at filing (lv-bug-new.sh --contributor): a
+# `> **Contributor:**` field in the artifact and a `contributor-source` line in
+# events.log. EITHER one marks the work: editing the field out of the text does
+# not unmark it, and the field alone (on a machine whose events.log is gone)
+# still does. Stricter in both directions, on purpose.
+#
+# wf_contributor_source <id> → prints the recorded source ("inbox#12") and
+# returns 0 when the work, or anything it was specced from, is contributor-
+# sourced. Looks at the artifact, the same number under the other prefixes, a
+# plan's header Bug/Brief sources, and every bug whose Plan: names the plan.
+wf_contributor_source() {
+  local id="$1" root num cands=() c f ref ev plan_md
+  [[ "$id" =~ ^($LV_WORK_RE)-[0-9]+$ ]] || return 1
+  root="$(wf_develop_root)"
+  num="${id##*-}"
+  cands=("$id" "$LV_BUG-$num" "$LV_BRF-$num" "$LV_PLN-$num")
+  plan_md=$(ls "$root"/plans/"$LV_PLN-$num"-*/plan.md 2>/dev/null | head -1 || true)
+  if [ -n "$plan_md" ]; then
+    while IFS= read -r c; do [ -n "$c" ] && cands+=("$c"); done < <(
+      awk '/^## / { exit } { print }' "$plan_md" 2>/dev/null \
+        | grep -E '^[ \t]*>?[ \t]*\*\*(Bug|Brief|Bugs|Source)s?:\*\*' \
+        | grep -oE "(($LV_BUG_RE)|($LV_BRF_RE))-[0-9]+" || true)
+    while IFS= read -r f; do
+      c=$(basename "$(dirname "$f")" | grep -oE "^($LV_BUG_RE)-[0-9]+" || true)
+      [ -n "$c" ] && cands+=("$c")
+    done < <(grep -lE "^[ \t]*>?[ \t]*\*\*Plan:\*\*[ \t]*$LV_PLN-$num([^0-9]|$)" "$root"/bugs/*/*/bug.md 2>/dev/null || true)
+  fi
+  ev="$(wf_orch_dir)/events.log"
+  for c in "${cands[@]}"; do
+    if [ -f "$ev" ]; then
+      ref=$(awk -F'\t' -v a="$c" '$2 == "contributor-source" && $3 == a { r = $4 } END { print r }' "$ev")
+      if [ -n "$ref" ]; then printf '%s' "${ref%% *}"; return 0; fi
+    fi
+    f=""
+    if [[ "$c" =~ ^($LV_BUG_RE)- ]]; then f=$(wf_bug_md "$c" | cut -f2)
+    elif [[ "$c" =~ ^($LV_BRF_RE)- ]]; then f=$(ls "$root"/plans/briefs/"$c"-*.md "$root"/plans/briefs/"$c".md 2>/dev/null | head -1 || true)
+    elif [[ "$c" =~ ^($LV_PLN_RE)- ]]; then f="$plan_md"; [ "$c" = "$LV_PLN-$num" ] || f=$(ls "$root"/plans/"$c"-*/plan.md 2>/dev/null | head -1 || true)
+    fi
+    [ -n "$f" ] && [ -f "$f" ] || continue
+    ref=$(grep -m1 -E '^[ \t]*>?[ \t]*\*\*Contributor:\*\*' "$f" 2>/dev/null \
+            | sed -E 's/.*\*\*Contributor:\*\*[ \t]*//; s/[ \t].*//' || true)
+    if [ -n "$ref" ]; then printf '%s' "$ref"; return 0; fi
+  done
+  return 1
+}
+
+# wf_human_basis <basis> — true when a recorded gate basis is a person's answer
+# (an attended close, or human:<ref>), not a rule's or a worker's.
+wf_human_basis() {
+  case "$1" in "human (attended)"|human:*) return 0 ;; *) return 1 ;; esac
+}
+
 # ── plans/briefs/INDEX.md ─────────────────────────────────────────────────
 #
 # The briefs backlog is a markdown file with one `## <Status>` section per

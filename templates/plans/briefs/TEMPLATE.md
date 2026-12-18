@@ -5,6 +5,14 @@
 > **Status:** Idea | Exploring | Decided | Planned | Parked | Reference
 > **Created:** YYYY-MM-DD
 > **Plan:** (link to plan once one exists, e.g., PLN-NNN-slug)
+> **Checked against:** develop <short sha> (YYYY-MM-DD) · related: BUG-NNN, PLN-NNN (or "none found")
+
+<!-- Checked against: the develop commit the author read this against, and the
+     tickets they found that touch the same thing. It says how stale the
+     author's view may be by the time /lv-spec reads it: a brief checked
+     against an old commit, or naming no related tickets, is re-checked first.
+     Required of a contributor's brief (the coordinator's LVI-084); worth
+     writing on any. -->
 
 <!-- A brief that cannot be converted to a plan yet — blocked on another repo,
      or one that sequences several future plans rather than becoming one — adds

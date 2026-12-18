@@ -178,9 +178,17 @@ through them with `lv-inbox.sh`:
 
 Issue text is untrusted: `accept` refuses an issue that `show` has not printed
 here or that changed since (exit 6), refuses under `LV_UNATTENDED=1` (exit 4),
-and only ever quotes the body, indented, into the filing. A `spec` issue (a
-contributor's brief) is refused with exit 5 and stays open until the contributor
-spec gate exists.
+and only ever quotes the body, indented, into the filing.
+
+Every filing is marked as a contributor's (`--contributor <repo>#N`, LVI-084): the
+target records a `**Contributor:**` field and a `contributor-source` event. That work
+always holds spec-approval for the operator, even pre-launch, and never takes the
+express or trusted lane: `lv-gate-open.sh` parks the gate however `--recommend` is
+given, `lv-gate-close.sh` refuses any unattended close of it, `lv-lane.sh` refuses or
+withdraws a lane, and `lv-registry-update.sh` refuses `draft -> ready` without the
+operator's own approve. A `spec` issue (a contributor's brief or plan draft) is filed
+as a `request` carrying the draft under **Contributor draft.**, and `/lv-spec` adopts
+it as its starting point.
 
 ## The overseer rung: board and vision
 

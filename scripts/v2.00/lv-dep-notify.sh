@@ -77,6 +77,10 @@
 #   --lane trusted          the same, and the target waives the check's
 #                            warnings while IT is pre-launch (lv-lane.sh,
 #                            TRUSTED); plain express in a target that is live.
+#   --contributor <ref>     the report is a contributor's (inbox#12): the target
+#                            records it (lv-bug-new.sh --contributor), holds its
+#                            spec-approval for the operator and gives it no lane,
+#                            its own lane.default included (the coordinator's LVI-084)
 #   (no --lane)             a coordinator's report takes the target's own
 #                            lane.default, if it has one (lv-bug-new.sh).
 #   --lane normal           opts this report out of that default.
@@ -159,6 +163,7 @@ notes=""
 links=""
 amends=""
 lane=""
+contributor=""
 group=""
 
 while [ $# -gt 0 ]; do
@@ -167,6 +172,7 @@ while [ $# -gt 0 ]; do
     --links)       links="${2:?--links requires a value}"; shift 2 ;;
     --amends)      amends="${2:?--amends requires a bug ID}"; shift 2 ;;
     --lane)        lane="${2:?--lane requires a value}"; shift 2 ;;
+    --contributor) contributor="${2:?--contributor requires the source, e.g. inbox#12}"; shift 2 ;;
     --group)       group="${2:?--group requires a slug}"; shift 2 ;;
     --kind)        kind="${2:?--kind requires a value}"; shift 2 ;;
     --severity)    severity="${2:?--severity requires a value}"; shift 2 ;;
@@ -204,6 +210,11 @@ case "$lane" in
 esac
 if [ -n "$lane" ] && [ "$lane" != normal ] && [ "${LV_UNATTENDED:-}" = "1" ]; then
   echo "Error: --lane $lane is a human's statement, and this is an unattended worker (LV_UNATTENDED=1). Nothing was filed." >&2
+  exit 1
+fi
+
+if [ -n "$contributor" ] && [ -n "$lane" ] && [ "$lane" != normal ]; then
+  echo "Error: --lane $lane on contributor work: a contributor's work never takes the express or trusted lane (LVI-084). Nothing was filed." >&2
   exit 1
 fi
 
@@ -276,6 +287,8 @@ lane_args=()
 # this is a coordinator (lv-bug-new.sh, LVI-075). An explicit normal opts out.
 [ "$lane" = normal ] && lane_args=(--lane normal)
 [ -n "$lane" ] && [ "$lane" != normal ] && lane_args=(--lane "$lane" --lane-by "$(git config user.name 2>/dev/null || whoami) via $caller_slug")
+contributor_args=()
+[ -n "$contributor" ] && contributor_args=(--contributor "$contributor")
 group_args=()
 [ -n "$group" ] && group_args=(--group "$group")
 # Who opened or joined the group, as the target's lv-bug-group.sh records it.
@@ -323,6 +336,7 @@ for i in "${!target_names[@]}"; do
       --actual "${actual:-TBD}" \
       "${link_args[@]+"${link_args[@]}"}" \
       "${lane_args[@]+"${lane_args[@]}"}" \
+      "${contributor_args[@]+"${contributor_args[@]}"}" \
       "${group_args[@]+"${group_args[@]}"}" \
       --notes "${kind_note}${notes:+$'\n\n'}${notes}"); then
     echo "SKIPPED $name filing-failed"

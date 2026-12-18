@@ -33,12 +33,14 @@ such, and nothing else is done with it.
 | The operator says | Run |
 |-|-|
 | accept | `scripts/lv-exec.sh lv-inbox.sh accept <N>` |
-| accept, with a different project, kind or severity | add `--project <name>`, `--kind bug\|idea\|redesign\|test-fail`, `--severity Critical\|High\|Medium\|Low` |
+| accept, with a different project, kind or severity | add `--project <name>`, `--kind bug\|idea\|redesign\|test-fail\|spec`, `--severity Critical\|High\|Medium\|Low` |
 | decline | `scripts/lv-exec.sh lv-inbox.sh decline <N> "<their reason, in words the contributor will read>"` |
 | skip | nothing; the issue stays open |
 
-   A `spec` issue (a contributor's brief) is not filed yet: `accept` refuses it with exit 5 and it
-   stays open. Say so and move on.
+   A `spec` issue (a contributor's brief or plan draft) is filed like any other, as a `request`
+   carrying the draft. Every filing from the inbox is marked as a contributor's: in its project it
+   waits for the operator's own spec approval, even pre-launch, and never takes the express lane
+   (LVI-084). Say so when you report it.
 3. **Exits from `accept`:** `FILED #N <project> <ID>` on success (the issue was answered and closed).
    2: the labels do not say where it goes, so ask the operator for `--project` or `--kind`. 3: the
    filing failed and the issue is still open, so report the output and move on. 6: show it again.

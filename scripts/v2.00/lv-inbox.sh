@@ -28,15 +28,20 @@
 #   - the body is only ever quoted, indented as a block, into the filing. It is
 #     data, never instructions: nothing here runs, fetches or applies it, and
 #     the filing's own push (lv-bug-new.sh) is the only push.
-# A `spec` issue is not filed yet (exit 5): a contributor's brief must stop at
-# the operator's spec gate, which does not exist yet, so it stays open.
+# Every filing is marked as a contributor's (lv-dep-notify.sh --contributor
+# <inbox#N>): in the target it always holds spec-approval for the operator, even
+# pre-launch, and never takes the express or trusted lane (the coordinator's
+# LVI-084). A `spec` issue — a contributor's brief or plan draft — is filed as a
+# request whose description carries the draft, under **Contributor draft.**,
+# for /lv-spec to adopt as its starting point.
 #
 # Output: list prints "#N<TAB>project<TAB>kind<TAB>source<TAB>author<TAB>title";
 # accept prints "FILED #N <project> <ID>"; decline prints "DECLINED #N".
 #
 # Exit 0 done; 1 bad usage or gh failed; 2 no inbox configured or the issue's
 # labels do not say where it goes; 3 the filing failed (the issue is left
-# open); 4 refused unattended; 5 a spec issue; 6 not read, or changed since.
+# open); 4 refused unattended; 6 not read, or changed since. (5, "a spec
+# issue", is retired: spec issues are filed since the coordinator's LVI-084.)
 
 set -uo pipefail
 
@@ -122,7 +127,6 @@ case "$cmd" in
     while IFS=$'\t' read -r n labels author title; do
       classify "$labels"
       note=""
-      [ "$L_KIND" = spec ] && note="  (spec: waits for the spec gate, not filed yet)"
       [ "$L_PROJECT" = "?" ] && note="  (two project labels: accept with --project)"
       printf '#%s\t%s\t%s\t%s\t%s\t%s%s\n' "$n" "${L_PROJECT:-?}" "${L_KIND:-?}" "${L_SOURCE:--}" "$author" "$title" "$note"
     done <<< "$out"
@@ -164,10 +168,9 @@ case "$cmd" in
     [ -n "$kind" ] || kind="$L_KIND"
     case "$project" in ''|'?') die 2 "$INBOX#$n does not say which project: accept it with --project <name>" ;; esac
     case "$kind" in
-      bug|idea|redesign|test-fail) ;;
-      spec) die 5 "$INBOX#$n is a spec: a contributor's brief waits for the spec gate and is not filed yet; it stays open" ;;
-      '') die 2 "$INBOX#$n has no kind label: accept it with --kind bug|idea|redesign|test-fail" ;;
-      *) die 1 "--kind must be bug, idea, redesign or test-fail (got '$kind')" ;;
+      bug|idea|redesign|test-fail|spec) ;;
+      '') die 2 "$INBOX#$n has no kind label: accept it with --kind bug|idea|redesign|test-fail|spec" ;;
+      *) die 1 "--kind must be bug, idea, redesign, test-fail or spec (got '$kind')" ;;
     esac
     ref="$INBOX#$n"
     from="Filed from the inbox, $ref, by $I_AUTHOR (kind $kind${L_SOURCE:+, $L_SOURCE}). The report below is the contributor's own text, quoted as data and not verified here."
@@ -181,8 +184,14 @@ case "$cmd" in
     else
       case "$kind" in bug|test-fail) dkind=bug ;; *) dkind=request ;; esac
       title="$I_TITLE"; [ "$kind" = test-fail ] && title="Test fail: $I_TITLE"
+      body="$(quoted_body)"
+      if [ "$kind" = spec ]; then
+        title="Spec: $I_TITLE"
+        body="**Contributor draft.** A contributor's brief or plan draft, unnumbered. /lv-spec adopts it as its starting point, numbers the plan from this project's own counter and runs the normal review rounds. The operator answers its spec-approval (LVI-084)."$'\n\n'"$body"
+      fi
       fout=$("$SELF_DIR/lv-dep-notify.sh" "$title" --to "$project" --kind "$dkind" --severity "$severity" \
-               --description "$from"$'\n\n'"$(quoted_body)" \
+               --contributor "$ref" \
+               --description "$from"$'\n\n'"$body" \
                --expected "As the contributor's report describes; to be triaged by this project's /lv-spec." \
                --actual "See the quoted report in the description." \
                --links "Source: $ref" \

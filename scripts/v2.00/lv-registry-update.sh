@@ -349,6 +349,48 @@ if [ "$from_state" = "draft" ] && [ "$to_state" = "ready" ] && [ "${LV_ALLOW_UNG
   fi
 fi
 
+# --- Guard: contributor work goes ready only on the operator's answer ------
+#
+# The coordinator's LVI-084: work whose source is a contributor holds
+# spec-approval for the operator, even pre-launch, and never takes the express
+# lane. lv-gate-open.sh parks the gate and lv-gate-close.sh refuses an
+# unattended close; this is the transition those two protect, so it checks the
+# outcome rather than the route. The latest spec-approval answer must be a
+# person's (`human (attended)` or human:<ref>), an approve, not withdrawn, and
+# given for this revision of the plan. An express-lane answer, a verdict, a
+# config rule or a pre-launch self-answer is none of those.
+#
+# LV_ALLOW_UNGATED=1 does not reach past this one unattended: it is for an
+# operator reconciling at a terminal.
+if [ "$from_state" = "draft" ] && [ "$to_state" = "ready" ] \
+   && contrib_src=$(wf_contributor_source "$plan_id"); then
+  if [ "${LV_ALLOW_UNGATED:-}" = "1" ] && [ "${LV_UNATTENDED:-}" != "1" ]; then
+    :
+  else
+    GATE_ANSWERED=false; GATE_STALE=false; GATE_WITHDRAWN=false; GATE_DECISION=""
+    eval "$("$SELF_DIR/lv-gate-status.sh" "$plan_id" spec-approval 2>/dev/null || true)"
+    _rf=$(wf_gate_resolved_file "$plan_id" spec-approval 2>/dev/null || true)
+    _rbasis=""; [ -n "$_rf" ] && [ -f "$_rf" ] && _rbasis=$(wf_gate_field "$_rf" GATE_RESOLVED_BASIS)
+    _why=""
+    if [ "${GATE_ANSWERED:-false}" != "true" ] || [ "${GATE_WITHDRAWN:-false}" = "true" ]; then
+      _why="its spec-approval has not been answered for this revision"
+    elif [ "${GATE_STALE:-false}" = "true" ]; then
+      _why="its spec-approval answer is stale — plan.md changed after it"
+    elif [ "${GATE_DECISION:-}" != "approve" ]; then
+      _why="its spec-approval answer is not an approve (${GATE_DECISION:-none recorded})"
+    elif ! wf_human_basis "$_rbasis"; then
+      _why="its spec-approval was answered by '${_rbasis:-unknown}', not by the operator"
+    fi
+    if [ -n "$_why" ]; then
+      echo "Error: $plan_id is contributor-sourced ($contrib_src) — refusing 'draft' -> 'ready': $_why." >&2
+      echo "       A contributor's work goes ready only on the operator's own approval (LVI-084)." >&2
+      echo "       Open spec-approval and park:  lv-gate-open.sh $plan_id spec-approval \"<question>\" --recommend \"<answer>\"" >&2
+      echo "       The operator answers it at /lv-attend. Nothing was changed." >&2
+      exit 1
+    fi
+  fi
+fi
+
 # --- Guard: a plan does not go ready over a block on its own source ---------
 #
 # A brief or bug blocked while a spec worker was already in flight on it was

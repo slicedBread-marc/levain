@@ -326,6 +326,19 @@ resolve_declaration() {
   return 0
 }
 
+# Contributor work never takes the lane, whatever was declared on it (the
+# coordinator's LVI-084): every reader of the declaration goes through here, so
+# check, answer and push-covered all see it withdrawn.
+resolve_declaration_guarded() {
+  local src
+  resolve_declaration "$@"
+  if $DECL_OK && src=$(wf_contributor_source "$2"); then
+    DECL_OK=false; DECL_TRUSTED=false
+    DECL_NOTE="$2 is contributor-sourced ($src): a contributor's work never takes the express or trusted lane (LVI-084)"
+  fi
+  return 0
+}
+
 # ── What the plan says ─────────────────────────────────────────────────────
 
 # section <file> <heading>... → the bodies of those `## ` sections, in order.
@@ -620,7 +633,7 @@ accepted_keys() {
 verdict() {
   local plan_id="$1" plan_md="$2" r k acc
   LANE=none; LANE_OPEN=(); LANE_ACCEPTED=""; LANE_WAIVED=""; LANE_TRUST=none
-  resolve_declaration "$plan_md" "$plan_id"
+  resolve_declaration_guarded "$plan_md" "$plan_id"
   [ -n "$DECL_ID" ] || return 0
   evaluate_plan "$plan_id" "$plan_md"
   add_downgrades "$plan_id"
@@ -765,6 +778,10 @@ declare)
   refuse_unattended "Declaring the express lane"
   file=$(artifact_file "$id" || true)
   [ -n "$file" ] || { echo "Error: no artifact file for '$id'" >&2; exit 1; }
+  if ! $clear && csrc=$(wf_contributor_source "$id"); then
+    echo "Error: $id is contributor-sourced ($csrc) — a contributor's work never takes the express or trusted lane (LVI-084). Nothing was declared." >&2
+    exit 1
+  fi
   if $clear; then
     set_header_field "$file" ""
     wf_event lane-clear "$id" "express lane cleared by $(who_am_i)"

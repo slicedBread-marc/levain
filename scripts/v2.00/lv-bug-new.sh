@@ -30,6 +30,12 @@
 #                                           levain.yml applies (below); `normal`
 #                                           opts one report out of it
 #   --lane-by   <who>                      who declared it (default: git user.name)
+#   --contributor <ref>                    the work comes from a contributor (inbox#12,
+#                                           a Task handback): writes `**Contributor:**`
+#                                           and a contributor-source event. It then
+#                                           always holds spec-approval for the operator
+#                                           and never takes the express or trusted lane
+#                                           (the coordinator's LVI-084; wf_contributor_source)
 #   --group     <slug>                     file straight into an intake group, opening it
 #                                           if absent (lv-bug-group.sh): held off /lv-spec
 #                                           until the overseer seals it. Refused under
@@ -98,6 +104,7 @@ lane=""
 lane_by=""
 lane_why=""
 group=""
+contributor=""
 regresses=""
 
 while [ $# -gt 0 ]; do
@@ -116,6 +123,7 @@ while [ $# -gt 0 ]; do
     --no-commit)   do_commit=false; shift ;;
     --lane)        lane="${2:?--lane requires a value}"; shift 2 ;;
     --lane-by)     lane_by="${2:?--lane-by requires a name}"; shift 2 ;;
+    --contributor) contributor="${2:?--contributor requires the source, e.g. inbox#12}"; shift 2 ;;
     --group)       group="${2:?--group requires a slug}"; shift 2 ;;
     --regresses)   regresses="${2:?--regresses requires PLN-NNN, pre-existing or unknown}"; shift 2 ;;
     -*) echo "Unknown option: $1" >&2; exit 1 ;;
@@ -146,6 +154,21 @@ case "$kind" in
   bug|request|notice) ;;
   *) echo "Error: --kind must be 'bug', 'request' or 'notice' (got '$kind')" >&2; exit 1 ;;
 esac
+
+# Contributor work never takes a lane: not by --lane, not by lane.default
+# (the coordinator's LVI-084). The source is one token, because it is read back
+# as one (wf_contributor_source).
+if [ -n "$contributor" ]; then
+  if ! [[ "$contributor" =~ ^[A-Za-z0-9#:._/-]+$ ]]; then
+    echo "Error: --contributor takes one token naming the source (inbox#12, task:TSK-004), not '$contributor'. Nothing was filed." >&2
+    exit 1
+  fi
+  case "$lane" in
+    ""|normal) lane=normal ;;
+    *) echo "Error: --lane $lane on contributor work: a contributor's work never takes the express or trusted lane (LVI-084). Nothing was filed." >&2
+       exit 1 ;;
+  esac
+fi
 
 # No --lane: the operator's standing declaration, when this is the operator's or
 # a coordinator's filing. LV_GROUP_FROM is how lv-dep-notify.sh says which kind
@@ -263,6 +286,7 @@ mkdir -p "$bug_dir"
   [ -n "$project" ] && printf '> **Project:** %s\n' "$project"
   printf '> **Severity:** %s\n' "$severity"
   printf '> **Source:** %s\n' "$source_who"
+  [ -n "$contributor" ] && printf '> **Contributor:** %s — the operator answers spec-approval; no express or trusted lane (LVI-084)\n' "$contributor"
   printf '> **Plan:** _(none — link added by /lv-spec when a fix plan is created)_\n'
   printf '> **Links:** %s\n' "${links:-_(none)_}"
   [ -n "$regresses" ] && printf '> **Regresses:** %s\n' "$regresses"
@@ -275,6 +299,9 @@ mkdir -p "$bug_dir"
 } > "$bug_dir/bug.md"
 
 echo "$bug_id filed → $bug_dir" >&2
+
+# The contributor mark's second copy, outside the text (wf_contributor_source).
+[ -n "$contributor" ] && wf_event contributor-source "$bug_id" "$contributor"
 
 # The events.log line is what lv-lane.sh corroborates the header field with: a
 # Lane field typed into a bug by anything else does not count.

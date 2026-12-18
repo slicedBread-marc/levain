@@ -612,6 +612,19 @@ if $covers_push; then
   question="$question — approving also pushes the promoted main to origin (production-push), provided main's code is exactly this release tip"
 fi
 
+# ── Contributor work: the operator answers spec-approval (the coordinator's LVI-084) ─
+#
+# A contributor's brief, plan draft or report is outside text, and outside text
+# is never applied unread. Pre-launch, spec-approval is self-answered, so a
+# contributor's accepted brief could have been specced and built by unattended
+# workers before the operator read the plan. A contributor source is a floor,
+# like money or a secret: the recommendation is kept for the human, the gate
+# parks, and lv-gate-close.sh refuses every basis but a person's.
+if [ "$gate_name" = spec-approval ] && [ -z "$floor" ] \
+   && contrib_src=$(wf_contributor_source "$id"); then
+  floor="contributor-sourced work ($contrib_src): the operator reads and answers its spec-approval (LVI-084)"
+fi
+
 # ── Pre-launch: an unattended question carries its answer (a client's LVI-046) ─
 #
 # Self-answering used to depend on the worker remembering --recommend. A tester

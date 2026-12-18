@@ -599,6 +599,15 @@ if [ "${LV_UNATTENDED:-0}" = "1" ] && ! $withdraw; then
   gate_floor=""
   [ -f "$gate_file" ] && gate_floor=$(wf_gate_field "$gate_file" GATE_FLOOR || true)
 
+  # Contributor work: only a person answers its spec-approval (the coordinator's
+  # LVI-084). Checked here too, not only at open, because a backfill (--gate)
+  # or a gate opened by an older build carries no floor.
+  # No unattended basis passes, human:<ref> included: a worker can cite any
+  # commit, and this answer is the operator reading the plan, at a terminal.
+  if [ "$gate_name" = spec-approval ] && contrib_src=$(wf_contributor_source "$id"); then
+    refuse_basis "$id is contributor-sourced ($contrib_src): the operator answers its spec-approval, attended, at /lv-attend (LVI-084)"
+  fi
+
   # Under pre-launch the basis of a self-answerable gate is not in doubt, and
   # asking the worker to name it only refused the answer the policy wants:
   # PLN-112 and PLN-113 self-closed without it and parked for a human
