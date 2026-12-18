@@ -29,7 +29,11 @@ assert_not() { if printf '%s' "$3" | grep -F -- "$2" >/dev/null; then bad "$1" "
 
 day() { date -j -v"$1"d +%Y-%m-%d 2>/dev/null || date -d "$1 days" +%Y-%m-%d; }
 # A fake AWS-shaped key, built at run time so no literal key sits in the repo.
-FAKE="AKIA$(LC_ALL=C tr -dc 'A-Z0-9' < /dev/urandom | head -c 16)"
+# From $RANDOM, not `tr -dc … < /dev/urandom | head`: that pipeline never ended on
+# the macOS CI runners (the test printed nothing more until the 20-minute kill).
+# Base32 letters, which both the built-in pattern and gitleaks' rule accept.
+_b32=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567; FAKE=AKIA
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do FAKE="$FAKE${_b32:$((RANDOM % 32)):1}"; done
 
 C="$TEST_DIR/client"; mkdir -p "$C/bin" "$C/.levain"; cd "$C" || exit 1
 git init -q -b develop . && git config user.email t@t && git config user.name tester

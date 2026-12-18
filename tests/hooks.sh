@@ -280,7 +280,11 @@ fill_template "$K/.claude/docs/vision-spec.md" "$V"
 left=$(grep -oE '\{\{[A-Z_]+\}\}' "$V" | sort -u | tr '\n' ' ')
 assert_eq "the filled skill has no placeholder left" "$left" ""
 grep -q "the Acme family of apps" "$V" && ok "and carries the answers" || bad "and carries the answers" "$(head -5 "$V")"
-assert_eq "its frontmatter parses, as name: vision" "$(frontmatter "$V")" "vision"
+if python3 -c 'import yaml' 2>/dev/null; then
+  assert_eq "its frontmatter parses, as name: vision" "$(frontmatter "$V")" "vision"
+else
+  ok "its frontmatter parses: skipped (no PyYAML for this python3)"
+fi
 out=$(cd "$K" && CLAUDE_PROJECT_DIR="$K" LV_PACKS= scripts/lv-exec.sh lv-hook.sh overseer-vision </dev/null 2>&1)
 assert_eq "the default hook (no pack) prints the generated skill" "$out" "$V"
 cites=$(grep -oE '\.claude/docs/[a-z-]+\.md' "$V" | sort -u)
@@ -295,8 +299,10 @@ cmp -s "$V" "$TEST_DIR/v.keep" && [ -f "$K/.claude/docs/vision-spec.md" ] \
 # The check above is only worth something if it can fail: an answer that is
 # not valid in a plain YAML scalar is exactly what an interview produces.
 fill_template "$K/.claude/docs/vision-spec.md" "$TEST_DIR/bad.md" "FAMILY=Acme: the apps"
-frontmatter "$TEST_DIR/bad.md" >/dev/null 2>&1 && bad "an answer that breaks the frontmatter is caught" \
-  || ok "an answer that breaks the frontmatter is caught"
+if python3 -c 'import yaml' 2>/dev/null; then
+  frontmatter "$TEST_DIR/bad.md" >/dev/null 2>&1 && bad "an answer that breaks the frontmatter is caught" \
+    || ok "an answer that breaks the frontmatter is caught"
+fi
 
 section "10. dev-port"
 D="$TEST_DIR/portpack"
@@ -334,7 +340,11 @@ assert_eq "a failing release never fails the transition" "$rc" "0"
 assert_eq "and the transition still landed" "$(grep -c '| PLN-002 | beta | abandoned |' "$R/plans/REGISTRY.md")" "1"
 
 section "12. secret scan at commit (a client's LVI-072)"
-FAKE="AKIA$(LC_ALL=C tr -dc 'A-Z0-9' < /dev/urandom | head -c 16)"
+# From $RANDOM, not `tr -dc … < /dev/urandom | head`: that pipeline never ended on
+# the macOS CI runners (the test printed nothing more until the 20-minute kill).
+# Base32 letters, which both the built-in pattern and gitleaks' rule accept.
+_b32=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567; FAKE=AKIA
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do FAKE="$FAKE${_b32:$((RANDOM % 32)):1}"; done
 S12="$TEST_DIR/secrets"; mkdir -p "$S12"; git -C "$S12" init -q -b develop
 git -C "$S12" config user.email t@t; git -C "$S12" config user.name tester
 printf 'project_slug: sec\n' > "$S12/levain.yml"

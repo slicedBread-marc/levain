@@ -26,6 +26,11 @@
 #   lv_ps_start <pid>      `ps -o lstart=  -p <pid>`
 #   lv_ps_command <pid>    `ps -o command= -p <pid>`
 #   lv_ps_stat  <pid>      `ps -o stat=    -p <pid>`
+#   shasum [-a N] [file]   only where there is no shasum: the same output from
+#                          sha<N>sum (sha1sum by default, as shasum's is SHA-1).
+#                          shasum is a Perl script that Git for Windows does not
+#                          put on PATH, and a missing one made every plan-body
+#                          fingerprint empty there ("could not fingerprint").
 #
 # THE ps HELPERS are exactly the `ps -o` call they name on macOS, Linux and WSL:
 # same output, same exit status, stderr discarded. MSYS ps has no -o, so on
@@ -112,6 +117,19 @@ lv_strip_cr() {
   [ -z "$_out" ] || printf '%s\n' "$_out"
   return "$_rc"
 }
+
+# ── Hashing ───────────────────────────────────────────────────────────────
+
+# _lv_shasum — shasum's interface over coreutils' sha<N>sum, whose output is the
+# same ("<hex>  -" or "<hex>  <file>"). Installed as shasum only when there is none.
+_lv_shasum() {
+  local _algo=1
+  if [ "${1:-}" = "-a" ]; then _algo=$2; shift 2; fi
+  "sha${_algo}sum" "$@"
+}
+if ! command -v shasum >/dev/null 2>&1; then
+  shasum() { _lv_shasum "$@"; }
+fi
 
 # ── Processes ─────────────────────────────────────────────────────────────
 

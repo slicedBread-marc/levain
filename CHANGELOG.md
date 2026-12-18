@@ -6,6 +6,16 @@ commits.
 
 ## Unreleased
 
+## 16.104.5 — 2026-12-18
+
+- Native Windows Git Bash: plan-body fingerprints work. `lv-portable.sh` stands in for `shasum`, a Perl
+  script Git for Windows does not put on PATH, with `sha<N>sum` (same output), so `lv-review-stamp.sh`
+  no longer fails with "could not fingerprint".
+- Tests that hung or flaked on the public macOS runners: the fake keys in `tests/hooks.sh` and
+  `tests/security-scan.sh` come from `$RANDOM`, not an unbounded `/dev/urandom` pipeline; the PyYAML
+  frontmatter check is skipped where python3 has no `yaml`; `tests/headless.sh` waits up to 20s for its
+  fixture server; `tests/orchestrator.sh` waits for the changed-stall event, not a fixed 3s.
+
 ## 16.104.4 — 2026-12-18
 
 - `tests/core-loop.sh` prints `lv-review-stamp.sh`'s own output when it fails, to diagnose its failure on

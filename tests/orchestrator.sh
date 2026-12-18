@@ -2125,7 +2125,11 @@ printf '# Findings\n\n- [ ] **Design**: needs a replan ← ESCALATED\n' > plans/
 "$SCRIPT_DIR/lv-gate-open.sh" PLN-051-alsostalled spec-approval "this one too?" >/dev/null 2>&1
 "$SCRIPT_DIR/lv-orchestrate.sh" --daemon --interval 1 >>stall.log 2>&1 &
 stall_wrapper=$!
-sleep 3
+# Until the second announcement lands (30s at most), not a fixed 3s: on a busy
+# macOS runner the daemon had not finished one sweep in 3s.
+_w=0; while [ "$(grep -c 'stalled' "$ORCH/events.log" 2>/dev/null | xargs)" != 2 ] && [ $_w -lt 60 ]; do
+  sleep 0.5; _w=$((_w + 1)); done
+sleep 2   # and a sweep after it, so a duplicate would show
 "$SCRIPT_DIR/lv-orchestrate.sh" --stop >/dev/null 2>&1
 wait "$stall_wrapper" 2>/dev/null || true
 assert_eq "a changed stall is announced again" "2" \

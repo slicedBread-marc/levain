@@ -162,6 +162,23 @@ case "$out" in *"needs WSL2"*) bad "the core scripts do not refuse" "$out" ;; *)
 out=$(cd "$Pj" && LV_TEST_UNAME=Linux LV_TEST_UNAME_R=5.15-microsoft-standard-WSL2 "$S/lv-orchestrate.sh" --daemon-status 2>&1); rc=$?
 assert_eq "WSL2 is not refused (--daemon-status: no daemon, 1)" "$rc" "1"
 
+echo "── 5b. shasum where there is none ──"
+if command -v sha1sum >/dev/null 2>&1 && command -v shasum >/dev/null 2>&1; then
+  want=$(printf 'plan body\n' | shasum)
+  # A PATH holding sha1sum and sha256sum but no shasum, as under Git for Windows.
+  nosha=$(mktemp -d); for t in sha1sum sha256sum awk; do ln -s "$(command -v $t)" "$nosha/$t"; done
+  out=$(PATH="$nosha" /bin/bash -c 'source "$1"; command -v shasum >/dev/null && printf "plan body\n" | shasum' _ "$S/lv-portable.sh" 2>&1)
+  assert_eq "without shasum on PATH, the stand-in gives shasum's SHA-1 line" "$out" "$want"
+  want=$(printf 'x' | shasum -a 256)
+  out=$(PATH="$nosha" /bin/bash -c 'source "$1"; printf x | shasum -a 256' _ "$S/lv-portable.sh" 2>&1)
+  assert_eq "and -a 256 maps to sha256sum" "$out" "$want"
+  out=$(bash -c 'source "$1"; type -t shasum' _ "$S/lv-portable.sh")
+  assert_eq "where shasum exists it is left alone" "$out" "file"
+  rm -rf "$nosha"
+else
+  ok "shasum stand-in: skipped (needs both shasum and sha1sum to compare)"
+fi
+
 echo "── 6. lv-doctor names the tier ──"
 out=$(cd "$Pj" && LV_TEST_UNAME=MINGW64_NT-10.0 bash "$S/lv-doctor.sh" 2>&1 | head -1)
 has "native Windows" "$out" "ok    tier: native Windows Git Bash (core pipeline only"

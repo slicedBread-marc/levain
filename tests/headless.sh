@@ -653,8 +653,11 @@ print(srv.server_address[1], flush=True); srv.serve_forever()
 PY
 python3 -u "$TEST_DIR/secapp.py" > "$TEST_DIR/secapp.port" 2>/dev/null &
 SECAPP=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TEST_DIR/secapp.port" ] && break; sleep 0.3; done
+# Up to 20s: a busy CI runner's first python3 start took longer than 3s once,
+# and an empty port then failed every check below as "port 80".
+_w=0; while [ ! -s "$TEST_DIR/secapp.port" ] && [ $_w -lt 100 ]; do sleep 0.2; _w=$((_w + 1)); done
 SP_=$(head -1 "$TEST_DIR/secapp.port"); B="http://127.0.0.1:$SP_"
+[ -n "$SP_" ] || bad "the fixture server printed its port within 20s" "secapp.port is empty"
 HT="$SD/lv-headless-http.sh"
 out=$("$HT" "$B/rate" -X POST -d "Email=x" --repeat 6 --expect-status 429,423); rc=$?
 assert_eq "--repeat judges the last answer: the 6th attempt is refused" "0" "$rc"
