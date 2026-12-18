@@ -101,6 +101,12 @@ section "1. who may group"
 LV_UNATTENDED=1 G open batch "x" >/dev/null 2>&1
 assert_eq "a pipeline worker is refused" "$?" "6"
 assert_eq "and nothing was written" "$([ -e bugs/groups/batch.md ] && echo yes || echo no)" "no"
+# The refusal names what a worker CAN do, so a needs-input answer is never an
+# order to group that the next worker cannot run (a client's LVI-012).
+out=$(LV_UNATTENDED=1 G open batch "x" 2>&1)
+has "the refusal names the fold a worker can run" "$out" "lv-bug-consume.sh BUG-a <plan> --folded"
+has "…and says a recommendation never names lv-bug-group" "$out" "never lv-bug-group"
+has "lv-spec bars recommending a group" "$(cat "$LIB_ROOT/skills/lv-spec/SKILL.md")" "never \`lv-bug-group.sh open|add|seal\`"
 G open "Not A Slug" "x" >/dev/null 2>&1
 assert_eq "a slug is kebab-case" "$?" "1"
 

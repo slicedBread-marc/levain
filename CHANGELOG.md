@@ -6,6 +6,10 @@ commits.
 
 ## Unreleased
 
+## 16.106.2 — 2026-12-18
+
+- An unattended `/lv-spec` no longer recommends grouping bugs in a `needs-input` gate. Grouping is the overseer's verb and refuses a worker, so a pre-launch self-answer that prescribed `lv-bug-group.sh open … seal` left the next worker an order it could not run. Step 1c says how a worker specs related ungrouped bugs together: claim each one, then fold it or leave it, and leave any bug another worker holds or another plan already took. The refusal now names those moves (a client's LVI-012).
+
 ## 16.106.1 — 2026-12-18
 
 - Pre-launch `spec-approval` reads a markdown-bold `**Security verdict:** Approved` as Approved. The parser left a leading space behind, so a plan with three approving security reviews was self-answered `reject` and sat in draft with nothing to fix (a client's LVI-079).

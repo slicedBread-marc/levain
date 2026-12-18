@@ -251,7 +251,7 @@ file="$(wf_group_file "$slug")"
 rel="bugs/groups/$slug.md"
 
 if is_write; then
-  [ "${LV_UNATTENDED:-0}" = "1" ] && refuse "a pipeline worker does not group its own intake (LV_UNATTENDED=1). Raise it with the operator, or open a needs-input gate."
+  [ "${LV_UNATTENDED:-0}" = "1" ] && refuse "a pipeline worker does not group its own intake (LV_UNATTENDED=1). No group is needed to spec bugs together: claim each one (lv-claim.sh BUG-a --if-free) and fold it into your plan with lv-bug-consume.sh BUG-a <plan> --folded, or leave it for its own plan with Deps. A needs-input recommendation must name one of those, never lv-bug-group, which a worker cannot run (lv-spec step 1c)."
 fi
 author="${LV_GROUP_FROM:-operator}"
 case "$author" in operator|coordinator:?*) ;; *) refuse "'$author' is not an overseer" ;; esac
