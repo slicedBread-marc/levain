@@ -6,6 +6,10 @@ commits.
 
 ## Unreleased
 
+## 16.106.3 — 2026-12-18
+
+- `lv-bug-consume.sh` refuses (exit 2) to link a bug that is already triaged into a different plan. It used to print `linked to` the new plan and overwrite the bug's `Plan:` field, so two concurrent spec runs each folded the same four bugs and two draft plans claimed them. `--force` still relinks, for an operator's repair, and `/lv-spec` tells the worker to leave such a bug with the plan that has it (a client's LVI-013).
+
 ## 16.106.2 — 2026-12-18
 
 - An unattended `/lv-spec` no longer recommends grouping bugs in a `needs-input` gate. Grouping is the overseer's verb and refuses a worker, so a pre-launch self-answer that prescribed `lv-bug-group.sh open … seal` left the next worker an order it could not run. Step 1c says how a worker specs related ungrouped bugs together: claim each one, then fold it or leave it, and leave any bug another worker holds or another plan already took. The refusal now names those moves (a client's LVI-012).

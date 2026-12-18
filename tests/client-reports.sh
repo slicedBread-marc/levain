@@ -5386,6 +5386,22 @@ assert_eq "--folded keeps the filed-after check: a later bug is an amendment" "2
   "$("$SCRIPT_DIR/lv-bug-consume.sh" BUG-278 PLN-276-wide-page --folded >/dev/null 2>&1; echo $?)"
 assert_eq "--folded and --amends together are a usage error" "1" \
   "$("$SCRIPT_DIR/lv-bug-consume.sh" BUG-278 PLN-276-wide-page --folded --amends >/dev/null 2>&1; echo $?)"
+# A client's LVI-013: a concurrent spec run folded BUG-277 into its own plan,
+# PLN-279, after PLN-276 had taken it. The triaged/ fallback printed "linked to
+# PLN-279", exit 0, and overwrote the Plan field — two plans, one bug.
+registry_add_row PLN-279 wide-page-again draft
+mkdir -p plans/PLN-279-wide-page-again
+printf '# again\n\n> **ID:** PLN-279\n> **Bug:** BUG-276\n\nAlso takes BUG-277.\n' > plans/PLN-279-wide-page-again/plan.md
+git add -A >/dev/null 2>&1; git commit -qm "PLN-279, a second plan over the pair" >/dev/null 2>&1
+out=$("$SCRIPT_DIR/lv-bug-consume.sh" BUG-277 PLN-279-wide-page-again --folded 2>&1); rc=$?
+assert_eq "a bug triaged into another plan is not relinked" "2" "$rc"
+assert_contains "…saying which plan has it" "already triaged into PLN-276" "$out"
+assert_eq "…and its Plan field still names PLN-276" "true" \
+  "$(grep -q 'Plan:\*\* PLN-276' bugs/triaged/BUG-277-wide-page-pair/bug.md && echo true || echo false)"
+assert_ok "--force is the operator's relink" \
+  "$SCRIPT_DIR/lv-bug-consume.sh" BUG-277 PLN-279-wide-page-again --folded --force
+assert_eq "…and it moves the Plan field" "true" \
+  "$(grep -q 'Plan:\*\* PLN-279' bugs/triaged/BUG-277-wide-page-pair/bug.md && echo true || echo false)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A replan does not promote on a stale approval (client-a WFI-178)"

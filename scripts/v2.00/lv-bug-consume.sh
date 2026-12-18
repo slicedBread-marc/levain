@@ -20,7 +20,8 @@
 #              plan.md must already carry the amendment, i.e. name this bug
 #              outside its own `**Bug:**` field. Exit 2 if it does not.
 #
-# Exit 2: refused — no plans/<plan-id>/ folder (LVI-004), or a check below.
+# Exit 2: refused — no plans/<plan-id>/ folder (LVI-004), a bug already
+#         triaged into a different plan (LVI-013), or a check below.
 # Exit 3: the bug is in an intake group still Open (LVI-026) — nothing moved.
 #
 # THE NUMBER IS NOT THE IDENTITY, AND FOR ONE RUN IT WAS NOT EVEN STABLE
@@ -192,6 +193,29 @@ if ! $force && [ ! -d "$plan_dir" ]; then
   fi
   echo "  Nothing was moved. Write the plan into plans/ first (lv-spec step 5a); --force links it anyway." >&2
   exit 2
+fi
+
+# ── Already triaged into a DIFFERENT plan? ────────────────────────────────
+#
+# The triaged/ fallback above exists for a bug moved there with no record
+# (WFI-015). A bug whose Plan field already names another plan is not that:
+# another spec run consumed it, and relinking it moves it out of that plan
+# behind its back. A client's LVI-013: two concurrent workers on one batch,
+# BUG-026..029 consumed into PLN-026, then `--folded` into PLN-025 printed
+# "already in bugs/triaged/ — linked to PLN-025", exit 0, and overwrote every
+# Plan field — two draft plans now claimed the same bugs. Refuse; --force is
+# the operator's relink.
+if $already_triaged && ! $force; then
+  linked=$(grep -m1 -E '^[ \t]*>?[ \t]*\*\*Plan:\*\*' "$bug_dir/bug.md" 2>/dev/null \
+           | grep -oE "($LV_PLN_RE)-[0-9]+" | head -1 || true)
+  want=$(printf '%s' "$plan_id" | grep -oE "^($LV_PLN_RE)-[0-9]+" || true)
+  if [ -n "$linked" ] && [ "$linked" != "${want:-$plan_id}" ]; then
+    echo "Error: $bug_id is already triaged into $linked, not $plan_id — another plan consumed it." >&2
+    echo "  Nothing was changed. Leave $bug_id with $linked: do not fold it here, and name it in" >&2
+    echo "  $plan_id's Design Decisions as taken by $linked. If one of the two plans must go, that" >&2
+    echo "  is a needs-input question naming both. --force relinks it anyway (an operator's repair)." >&2
+    exit 2
+  fi
 fi
 
 # ── Left for its own plan? ────────────────────────────────────────────────
