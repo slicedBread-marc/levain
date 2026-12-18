@@ -107,12 +107,21 @@ reported.
 <!-- New entries are inserted directly below this line, newest first. -->
 '
 
-# Created with noclobber (O_EXCL), never by a plain redirect: callers run it
-# before taking the lock, and three concurrent reports into a missing file had
-# one truncate another's freshly written entry with a bare header (seen on a
-# public Ubuntu CI run).
+# Created whole or not at all: the header is written to a temp file and then
+# hard-linked into place, which fails if the file exists. Callers run this
+# before taking the lock. A plain redirect let one report truncate another's
+# entry; noclobber was not enough either, because creating the file and
+# writing the header are two steps: a second filer saw the empty file, found
+# no marker, appended its entry at offset 0, and the first then wrote the
+# header over it (both seen on public Ubuntu CI runs).
 ensure_file() {
-  [ -f "$ISSUES" ] || ( set -C; printf '%s\n' "$HEADER" > "$ISSUES" ) 2>/dev/null || true
+  [ -f "$ISSUES" ] && return 0
+  local tmp
+  tmp=$(mktemp "$ISSUES.new.XXXXXX" 2>/dev/null) || return 0
+  printf '%s\n' "$HEADER" > "$tmp"
+  ln "$tmp" "$ISSUES" 2>/dev/null || [ -f "$ISSUES" ] || mv -f "$tmp" "$ISSUES" 2>/dev/null
+  rm -f "$tmp"
+  return 0
 }
 
 # ── Read modes ────────────────────────────────────────────────────────────

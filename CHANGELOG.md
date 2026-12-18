@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.104.6 — 2026-12-18
+
+- `lv-issue.sh`: three reports filed at once into a missing `WORKFLOW-ISSUES.md` no longer lose one. The
+  file is created whole, by hard-linking a finished header into place; with noclobber alone, a second
+  filer could append into the still-empty file before the first wrote its header over that entry.
+- `tests/headless.sh` prints python3's stderr when its fixture server never reports a port.
+
 ## 16.104.5 — 2026-12-18
 
 - Native Windows Git Bash: plan-body fingerprints work. `lv-portable.sh` stands in for `shasum`, a Perl
