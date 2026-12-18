@@ -3208,13 +3208,38 @@ wf_stop_native() {
 # entry whose pid is dead is reclaimed by whoever looks next, so a killed suite
 # never holds the machine.
 
-wf_slot_dir() { printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/levain/suite-slots"; }
+#
+# A second pool, `scoped`, bounds the filtered and smoke runs (a client's
+# LVI-081). They never queued for the full-suite slot, and should not wait
+# behind a 40-minute release suite, but nothing capped them either: on one
+# morning 28 suite processes across six projects were live at once, most of
+# them scoped runs each doing its own build. Every wf_slot_* takes the pool as
+# an optional last argument; none means the full-suite pool.
 
-# wf_slot_count — LV_SUITE_SLOTS, else the operator's suite.slots, else 1.
+wf_slot_dir() {
+  case "${1:-}" in
+    scoped) printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/levain/suite-slots-scoped" ;;
+    *)      printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/levain/suite-slots" ;;
+  esac
+}
+
+# wf_slot_count [pool] — full: LV_SUITE_SLOTS, else the operator's suite.slots,
+# else 1. scoped: LV_SUITE_SCOPED_SLOTS, else suite.scopedSlots, else
+# max(2, cores / 4).
 wf_slot_count() {
-  local n="${LV_SUITE_SLOTS:-}"
-  [ -n "$n" ] || n=$(wf_operator_cfg suite.slots 1)
-  case "$n" in ''|*[!0-9]*|0) n=1 ;; esac
+  local n d cores
+  if [ "${1:-}" = scoped ]; then
+    cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+    case "$cores" in ''|*[!0-9]*) cores=4 ;; esac
+    d=$(( cores / 4 )); [ "$d" -ge 2 ] || d=2
+    n="${LV_SUITE_SCOPED_SLOTS:-}"
+    [ -n "$n" ] || n=$(wf_operator_cfg suite.scopedSlots "$d")
+    case "$n" in ''|*[!0-9]*|0) n=$d ;; esac
+  else
+    n="${LV_SUITE_SLOTS:-}"
+    [ -n "$n" ] || n=$(wf_operator_cfg suite.slots 1)
+    case "$n" in ''|*[!0-9]*|0) n=1 ;; esac
+  fi
   printf '%s' "$n"
 }
 
@@ -3230,7 +3255,7 @@ _wf_pid_live() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
 # with no info yet is somebody between mkdir and write; give it a minute.
 wf_slot_reap() {
   local d s pid e
-  d=$(wf_slot_dir)
+  d=$(wf_slot_dir "${1:-}")
   for s in "$d"/slot-*; do
     [ -d "$s" ] || continue
     if [ -f "$s/info" ]; then
@@ -3247,13 +3272,13 @@ wf_slot_reap() {
   done
 }
 
-# wf_slot_status — one line per holder, "holder<TAB>project<TAB>stage<TAB>
+# wf_slot_status [pool] — one line per holder, "holder<TAB>project<TAB>stage<TAB>
 # started<TAB>pid", then "queued<TAB><n>". Read-only apart from reaping the dead.
 wf_slot_status() {
   local d s n=0 e
-  d=$(wf_slot_dir)
+  d=$(wf_slot_dir "${1:-}")
   [ -d "$d" ] || { printf 'queued\t0\n'; return 0; }
-  wf_slot_reap
+  wf_slot_reap "${1:-}"
   for s in "$d"/slot-*; do
     [ -f "$s/info" ] || continue
     printf 'holder\t%s\t%s\t%s\t%s\n' \

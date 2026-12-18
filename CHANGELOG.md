@@ -6,6 +6,10 @@ commits.
 
 ## Unreleased
 
+## 16.106.0 — 2026-12-18
+
+- Filtered and smoke suite runs now take a slot from a second machine-wide pool (`suite-slots-scoped`, `max(2, cores/4)` by default; `LV_SUITE_SCOPED_SLOTS` or `suite: scopedSlots:`). They never wait behind a full suite, but they no longer run without limit: one morning, 28 suite processes across six projects ran at once, most of them scoped runs, each doing its own build. A run started by hand waits at most 10 minutes (`LV_SUITE_ATTENDED_MAX_WAIT`), then runs anyway with a warning (a client's LVI-081).
+
 ## 16.105.0 — 2026-12-18
 
 - `deploy-all.sh --publish-only` runs only the library-publish hook. With no flag, when every path changed since the last full deploy is under `tests/`, `.github/` or `docs/`, or is `CHANGELOG.md` or `VERSION`, it says so and publishes without touching any client, so a test-only or CI-only fix no longer writes a harness sync commit into every client. `--force` now means "deploy to every client anyway". The last deploy is recorded in a gitignored `.last-deployed`. Also fixed: a publisher that printed nothing made `deploy-all.sh` exit 1 after a good publish (a client's LVI-080).

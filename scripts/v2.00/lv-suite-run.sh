@@ -62,8 +62,8 @@
 #                    passed when rerun alone, with SUITE_FLAKY=<a;b> before it;
 #                    a pass. Still failing: SUITE_FAILED=<only those> and a fail
 #                    (see "Failed-only rerun" in the body)
-#   SUITE_QUEUED=<seconds>  — before those, on a full-suite run: how long it
-#                    waited for the machine-wide suite slot (SUITE SLOTS below)
+#   SUITE_QUEUED=<seconds>  — before those, on a run that took a slot: how
+#                    long it waited for its machine-wide slot (SUITE SLOTS below)
 #
 # SUITE SLOTS (a client's LVI-070)
 #
@@ -73,7 +73,14 @@
 # slots:` in the operator's ~/.config/levain/config.yml, raises it. Deploy
 # goes first, then release, then the rest, first come first served within a
 # class; a dead holder is reclaimed. Waiting prints "SUITE_QUEUED behind
-# <project> <stage> since <time>" every minute. A filtered run never queues.
+# <project> <stage> since <time>" every minute.
+#
+# A filtered or smoke run takes a slot of its own pool (a client's LVI-081):
+# suite-slots-scoped beside it, max(2, cores/4) slots by default, set by
+# LV_SUITE_SCOPED_SLOTS or `suite: scopedSlots:`. Same priority and reaping.
+# It never waits behind a full suite, and an attended run (no LV_UNATTENDED)
+# waits at most 10 minutes (LV_SUITE_ATTENDED_MAX_WAIT) before running anyway
+# with a warning.
 #
 # RELAXED TEST MODE (the coordinator's LVI-074, phase 2)
 #
@@ -707,24 +714,41 @@ trap 'exit 143' INT TERM
 # (queued=<seconds> in the log), and lv-suite-wait.sh reports a detached run
 # still waiting for its slot as `queued`, not `running`.
 SLOT_HELD=""
+SLOT_POOL=""
 QUEUE_ENTRY=""
 QUEUED_S=0
 slot_release() {
   [ -n "$QUEUE_ENTRY" ] && rm -f "$QUEUE_ENTRY"
   [ -n "$SLOT_HELD" ] && rm -rf "$SLOT_HELD"
   rm -f "$LOG.queued"
-  QUEUE_ENTRY=""; SLOT_HELD=""
+  QUEUE_ENTRY=""; SLOT_HELD=""; SLOT_POOL=""
 }
 slot_project() {
   local p
   p=$(wf_cfg project_slug)
   printf '%s' "${p:-$(basename "$DEVELOP_ROOT")}"
 }
+# slot_acquire [scoped] — the full-suite pool, or the scoped one (LVI-081). A
+# run holding a slot of the other pool gives it back first: a filtered run
+# that falls back to the full suite trades its scoped slot for a full one.
+#
+# An attended run (no LV_UNATTENDED) waits at most LV_SUITE_ATTENDED_MAX_WAIT
+# seconds (600) for a scoped slot, then runs anyway with a warning: a person at
+# a terminal is not queued behind the daemons' work indefinitely.
 slot_acquire() {
-  [ -z "$SLOT_HELD" ] || return 0
-  local dir n stage prio t0 now last=0 rank free i e holder ahead
-  dir=$(wf_slot_dir)
-  n=$(wf_slot_count)
+  local pool="${1:-}"
+  if [ -n "$SLOT_HELD" ]; then
+    [ "$SLOT_POOL" = "$pool" ] && return 0
+    slot_release
+  fi
+  local dir n stage prio t0 now last=0 rank free i e holder ahead label_n
+  local max_wait=""
+  dir=$(wf_slot_dir "$pool")
+  n=$(wf_slot_count "$pool")
+  label_n="$n"; [ -n "$pool" ] && label_n="$n $pool"
+  if [ "$pool" = scoped ] && [ "${LV_UNATTENDED:-}" != 1 ]; then
+    max_wait="${LV_SUITE_ATTENDED_MAX_WAIT:-600}"
+  fi
   stage="${reuse_stage:-$label}"
   prio=$(wf_slot_priority "$stage")
   mkdir -p "$dir/queue" 2>/dev/null || return 0
@@ -733,7 +757,7 @@ slot_acquire() {
   printf 'project=%s\nstage=%s\nsince=%s\n' "$(slot_project)" "$stage" \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$QUEUE_ENTRY"
   while :; do
-    wf_slot_reap
+    wf_slot_reap "$pool"
     rank=0
     for e in $(ls "$dir/queue" 2>/dev/null | sort); do
       [ "$dir/queue/$e" = "$QUEUE_ENTRY" ] && break
@@ -746,15 +770,21 @@ slot_acquire() {
         if mkdir "$dir/slot-$i" 2>/dev/null; then
           printf 'pid=%s\nproject=%s\nstage=%s\nstarted=%s\n' "$$" "$(slot_project)" \
             "$stage" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/slot-$i/info"
-          SLOT_HELD="$dir/slot-$i"
+          SLOT_HELD="$dir/slot-$i"; SLOT_POOL="$pool"
           rm -f "$QUEUE_ENTRY" "$LOG.queued"; QUEUE_ENTRY=""
           QUEUED_S=$(( $(date +%s) - t0 ))
-          echo "  slot:   queued=${QUEUED_S}s (slot $i of $n)" | tee -a "$LOG"
+          echo "  slot:   queued=${QUEUED_S}s (slot $i of $label_n)" | tee -a "$LOG"
           return 0
         fi
       done
     fi
     now=$(date +%s)
+    if [ -n "$max_wait" ] && [ $((now - t0)) -ge "$max_wait" ]; then
+      rm -f "$QUEUE_ENTRY" "$LOG.queued"; QUEUE_ENTRY=""
+      QUEUED_S=$((now - t0))
+      echo "  slot:   WARNING — attended run waited ${QUEUED_S}s for a $pool slot; running without one" | tee -a "$LOG"
+      return 0
+    fi
     if [ $((now - last)) -ge "${LV_SUITE_QUEUE_NOTICE:-60}" ]; then
       last=$now
       holder=$(cat "$dir"/slot-*/info 2>/dev/null | awk -F= '
@@ -841,9 +871,13 @@ if [ -n "$scope_error" ]; then
   exit 1
 fi
 
-# Only the full suite queues for a slot; a scope that falls back to it queues
-# at that point (below).
-[ "$SCOPE" = "full" ] && slot_acquire
+# The full suite queues for a full-suite slot; a filtered or smoke run for a
+# scoped one (LVI-081). A scope that falls back to the full suite trades its
+# slot at that point (below).
+case "$SCOPE" in
+  full)            slot_acquire ;;
+  filtered|smoke)  slot_acquire scoped ;;
+esac
 run_tmp_setup
 
 if [ -n "$BUILD_CMD" ]; then

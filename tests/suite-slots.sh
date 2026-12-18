@@ -5,7 +5,8 @@
 # minutes and failed runs on host-start timeouts. A full suite now waits for a
 # slot under $XDG_CACHE_HOME/levain/suite-slots. These tests run stubbed suites
 # that record when they start and end, and prove: two full suites serialise, a
-# filtered one does not queue, a dead holder is reclaimed, deploy jumps the
+# filtered one does not queue behind it but takes a scoped slot (LVI-081),
+# a dead holder is reclaimed, deploy jumps the
 # queue, and a detached run waiting for its slot reads as `queued`.
 #
 # Usage: ./tests/suite-slots.sh
@@ -35,8 +36,9 @@ export LV_OPERATOR_CONFIG="$TEST_DIR/operator.yml"
 export LV_SUITE_SLOT_POLL=0.2
 export LV_SUITE_QUEUE_NOTICE=1
 export LV_SUITE_WAIT_NO_CAFFEINATE=1
-unset LV_SUITE_SLOTS
+unset LV_SUITE_SLOTS LV_SUITE_SCOPED_SLOTS LV_UNATTENDED LV_SUITE_ATTENDED_MAX_WAIT
 SLOTS="$XDG_CACHE_HOME/levain/suite-slots"
+SSLOTS="$XDG_CACHE_HOME/levain/suite-slots-scoped"
 EV="$TEST_DIR/events"
 : > "$EV"
 
@@ -80,7 +82,7 @@ assert_eq "the receipt's last line is still SUITE_RESULT" "SUITE_RESULT=pass (ex
 assert_eq "both slots and queue entries are given back" "" "$(ls "$SLOTS"/slot-* "$SLOTS"/queue/* 2>/dev/null)"
 
 # ═══════════════════════════════════════════════════════════════════════
-section "A filtered run does not queue"
+section "A filtered run does not queue behind a full one"
 
 : > "$EV"
 TAG=A HOLD=2 "$RUN" --label release --no-reuse > /dev/null 2>&1 &
@@ -89,7 +91,32 @@ wait_slot
 out=$(TAG=F HOLD=0 "$RUN" --label verify-PLN-1 --exclude-e2e --no-reuse 2>&1)
 wait "$pa"
 assert_eq "the filtered run finishes while the full one holds the slot" "startA startF endF endA" "$(order)"
-hasnt "and never says it queued" "$out" "SUITE_QUEUED"
+hasnt "and never says it queued" "$out" "SUITE_QUEUED behind"
+has "it took a scoped slot instead (LVI-081)" "$out" "slot: +queued=[0-9]+s \(slot [0-9]+ of [0-9]+ scoped\)"
+assert_eq "and gave it back" "" "$(ls "$SSLOTS"/slot-* "$SSLOTS"/queue/* 2>/dev/null)"
+
+# ═══════════════════════════════════════════════════════════════════════
+section "Filtered runs are bounded by the scoped pool (LVI-081)"
+
+: > "$EV"
+wait_sslot() { local i; for i in $(seq 1 50); do ls "$SSLOTS"/slot-*/info >/dev/null 2>&1 && return 0; sleep 0.1; done; return 1; }
+LV_UNATTENDED=1 LV_SUITE_SCOPED_SLOTS=1 TAG=F1 HOLD=2 "$RUN" --label implement-PLN-1 --exclude-e2e --no-reuse > /dev/null 2>&1 &
+pf=$!
+wait_sslot || bad "F1 never took a scoped slot"
+out=$(LV_UNATTENDED=1 LV_SUITE_SCOPED_SLOTS=1 TAG=F2 HOLD=0 "$RUN" --label implement-PLN-2 --exclude-e2e --no-reuse 2>&1)
+wait "$pf"
+assert_eq "an unattended filtered run waits for the scoped slot" "startF1 endF1 startF2 endF2" "$(order)"
+has "and says whom it is behind" "$out" "SUITE_QUEUED behind fixture implement-PLN-1"
+
+: > "$EV"
+LV_UNATTENDED=1 LV_SUITE_SCOPED_SLOTS=1 TAG=F1 HOLD=3 "$RUN" --label implement-PLN-1 --exclude-e2e --no-reuse > /dev/null 2>&1 &
+pf=$!
+wait_sslot
+out=$(LV_SUITE_SCOPED_SLOTS=1 LV_SUITE_ATTENDED_MAX_WAIT=1 TAG=H HOLD=0 "$RUN" --label verify-PLN-3 --exclude-e2e --no-reuse 2>&1); rc=$?
+wait "$pf"
+assert_eq "an attended one runs anyway once its wait is up" "0:startF1 startH endH endF1" "$rc:$(order)"
+has "with a warning" "$out" "WARNING — attended run waited [0-9]+s for a scoped slot"
+assert_eq "and leaves no queue entry behind" "" "$(ls "$SSLOTS"/queue/* 2>/dev/null)"
 
 # ═══════════════════════════════════════════════════════════════════════
 section "A slot whose pid is dead is reclaimed"
@@ -145,6 +172,14 @@ section "Slot count: LV_SUITE_SLOTS, then the operator's suite.slots"
   rm -f "$LV_OPERATOR_CONFIG"
   echo "default=$(wf_slot_count)" ) > "$TEST_DIR/count.out"
 assert_eq "operator config, env override, default" "op=3 env=2 default=1" "$(tr '\n' ' ' < "$TEST_DIR/count.out" | sed 's/ $//')"
+
+( cd "$R" && source "$SD/lv-orch-lib.sh"
+  printf 'suite:\n  scopedSlots: 5\n' > "$LV_OPERATOR_CONFIG"
+  echo "op=$(wf_slot_count scoped) env=$(LV_SUITE_SCOPED_SLOTS=3 wf_slot_count scoped)"
+  rm -f "$LV_OPERATOR_CONFIG"
+  c=$(getconf _NPROCESSORS_ONLN); d=$((c / 4)); [ "$d" -ge 2 ] || d=2
+  [ "$(wf_slot_count scoped)" = "$d" ] && echo "default=ok" || echo "default=$(wf_slot_count scoped)/$d" ) > "$TEST_DIR/scount.out"
+assert_eq "scoped: operator config, env override, max(2, cores/4)" "op=5 env=3 default=ok" "$(tr '\n' ' ' < "$TEST_DIR/scount.out" | sed 's/ $//')"
 
 echo ""
 echo "suite-slots: $PASS passed, $FAIL failed"
