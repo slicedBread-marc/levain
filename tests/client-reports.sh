@@ -2829,6 +2829,23 @@ assert_eq "--no-commit leaves the move staged for the caller" "true" \
 "$SCRIPT_DIR/lv-commit.sh" "test: bundle BUG-902" \
   --add bugs/triaged/BUG-902-close bugs/closed/BUG-902-close >/dev/null 2>&1
 
+# From a feature worktree, the close lands on develop (a client's LVI-089). It
+# used to rename the bug in the worktree, let lv-commit.sh skip at the develop
+# root where nothing was staged, and print "→ closed" over a bug still triaged.
+mkdir -p bugs/triaged/BUG-904-wt
+printf '# from a worktree\n\n> **Status:** Triaged\n\n## Notes\n' > bugs/triaged/BUG-904-wt/bug.md
+"$SCRIPT_DIR/lv-commit.sh" "bug: triage BUG-904" --add bugs/triaged/BUG-904-wt >/dev/null 2>&1
+git worktree add -q -b feature/PLN-904-wt "$TEST_DIR/wt-904" "$(git branch --show-current)" 2>/dev/null
+out=$(cd "$TEST_DIR/wt-904" && "$SCRIPT_DIR/lv-bug-close.sh" BUG-904 PLN-904-wt 2>&1); code=$?
+assert_eq "closing from a feature worktree succeeds" "0" "$code"
+assert_eq "…and the close is in develop's HEAD" "true" \
+  "$(git ls-tree -r --name-only HEAD | grep -x 'bugs/closed/BUG-904-wt/bug.md' >/dev/null && echo true || echo false)"
+assert_eq "…the triaged copy gone from develop" "false" \
+  "$(git ls-tree -r --name-only HEAD | grep -x 'bugs/triaged/BUG-904-wt/bug.md' >/dev/null && echo true || echo false)"
+assert_eq "…nothing left staged or moved in the worktree" "" \
+  "$(git -C "$TEST_DIR/wt-904" status --porcelain -- bugs 2>/dev/null)"
+git worktree remove --force "$TEST_DIR/wt-904" 2>/dev/null; git branch -qD feature/PLN-904-wt 2>/dev/null
+
 # A bug that somehow reached both paths reports as closed, not as work to redo.
 mkdir -p bugs/triaged/BUG-903-dup bugs/closed/BUG-903-dup
 printf '# double\n\n> **Status:** Triaged\n' > bugs/triaged/BUG-903-dup/bug.md

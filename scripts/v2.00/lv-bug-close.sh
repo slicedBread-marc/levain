@@ -121,6 +121,22 @@ SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lv-orch-lib.sh
 source "$SELF_DIR/lv-orch-lib.sh"
 
+# ── bugs/ is closed on develop, not in a feature worktree (a client's LVI-089) ──
+#
+# Run from a feature worktree, as every other lv-* call is
+# (../../scripts/lv-exec.sh), this renamed bugs/triaged/BUG-251-* to
+# bugs/closed/ in the WORKTREE. lv-commit.sh then cd'd to the develop root,
+# where nothing was staged, printed "nothing to commit — skipped", and the
+# script printed "BUG-251 → closed" over a bug still triaged on develop.
+# Both halves now stand in the same place: the develop root, unless the caller
+# is on a branch that carries bugs/ in place on purpose — develop itself, or
+# release-branches/release and /main (client-f WFI-012, the same rule
+# lv-commit.sh keeps).
+case "$(git branch --show-current 2>/dev/null || true)" in
+  develop|release|main) ;;
+  *) cd "$(wf_develop_root)" ;;
+esac
+
 bug_id=""
 plan_name=""
 duplicate_of=""
@@ -353,6 +369,14 @@ if $do_commit; then
   fi
 fi
 staged_window=false
+
+# And only if it landed. lv-commit.sh skips, exit 0, when it finds nothing staged
+# where it stands; a close that left its rename behind is not a close.
+if $do_commit && [ -n "$(git status --porcelain -- "bugs/$found_in/$bug_slug" "bugs/closed/$bug_slug" 2>/dev/null)" ]; then
+  echo "Error: $bug_id was moved to bugs/closed/ in $PWD, but the move is not committed there." >&2
+  echo "       The bug is NOT closed. Commit it (lv-commit.sh --add bugs/$found_in/$bug_slug bugs/closed/$bug_slug), then re-run." >&2
+  exit 1
+fi
 
 # Only now. The success line outliving the work is the whole of WFI-192.
 if $do_commit; then

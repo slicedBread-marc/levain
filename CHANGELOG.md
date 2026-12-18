@@ -6,6 +6,10 @@ commits.
 
 ## Unreleased
 
+## 16.107.1 — 2026-12-18
+
+- `lv-bug-close.sh` run from a feature worktree now closes the bug on develop. Before, it moved the bug only inside the worktree; `lv-commit.sh` found nothing to commit on develop, and the script still printed "→ closed". It now also refuses to report a close whose move was not committed (a client's LVI-089).
+
 ## 16.107.0 — 2026-12-18
 
 - When a gate answer abandons or supersedes another plan ("abandon PLN-026", or `--disposes PLN-026`), closing the gate now puts a `disposed` gate on that plan. The dispatcher skips it, and `lv-registry-update.sh` refuses every transition except to `abandoned`. `lv-abandon.sh` withdraws the gate when the decision is carried out, or when the plan that decided is abandoned instead. Before, the decision was written only into the deciding plan's findings, and the other plan's running worker approved it and started building a minute later (a client's LVI-014).
