@@ -142,7 +142,7 @@ P
   mark "$base" "$tip" running
   rc=0; answer=$(ask "$model" "$prompt" 2>>"$ORCH/logs/staging-review.log") || rc=$?
   rm -f "$prompt"
-  verdict=$(printf '%s\n' "$answer" | grep -m1 . | tr -d '*#>` \r' || true)
+  verdict=$(awk 'NF { print; exit }' <<< "$answer" | tr -d '*#>` \r' || true)
   case "$rc:$verdict" in
     0:APPROVE|0:REJECT) ;;
     *)

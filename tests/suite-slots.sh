@@ -99,7 +99,7 @@ assert_eq "and gave it back" "" "$(ls "$SSLOTS"/slot-* "$SSLOTS"/queue/* 2>/dev/
 section "Filtered runs are bounded by the scoped pool (LVI-081)"
 
 : > "$EV"
-wait_sslot() { local i; for i in $(seq 1 50); do ls "$SSLOTS"/slot-*/info >/dev/null 2>&1 && return 0; sleep 0.1; done; return 1; }
+wait_sslot() { local _; for _ in $(seq 1 50); do ls "$SSLOTS"/slot-*/info >/dev/null 2>&1 && return 0; sleep 0.1; done; return 1; }
 LV_UNATTENDED=1 LV_SUITE_SCOPED_SLOTS=1 TAG=F1 HOLD=2 "$RUN" --label implement-PLN-1 --exclude-e2e --no-reuse > /dev/null 2>&1 &
 pf=$!
 wait_sslot || bad "F1 never took a scoped slot"

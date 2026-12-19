@@ -90,7 +90,7 @@ assert_has "and says who goes first" "a deploy for beta is waiting" "$out"
 out=$(wf_worker_slot_take beta verify PLN-009); rc=$?
 assert_eq "the waiting project's own spawns are not held back by its mark" "0" "$rc"
 rm -rf "$D"/slot-*
-y=$(wf_worker_slot_take beta deploy DEPLOY); rc=$?
+wf_worker_slot_take beta deploy DEPLOY >/dev/null; rc=$?
 assert_eq "the deploy takes the slot" "0" "$rc"
 assert_eq "and clears its mark" "false" "$([ -f "$D/waiting/0-beta" ] && echo true || echo false)"
 rm -rf "$D"/slot-*

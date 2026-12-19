@@ -2805,7 +2805,7 @@ wf_contributor_source() {
   root="$(wf_develop_root)"
   num="${id##*-}"
   cands=("$id" "$LV_BUG-$num" "$LV_BRF-$num" "$LV_PLN-$num")
-  plan_md=$(ls "$root"/plans/"$LV_PLN-$num"-*/plan.md 2>/dev/null | head -1 || true)
+  plan_md=$(ls "$root/plans/$LV_PLN-$num"-*/plan.md 2>/dev/null | head -1 || true)
   if [ -n "$plan_md" ]; then
     while IFS= read -r c; do [ -n "$c" ] && cands+=("$c"); done < <(
       awk '/^## / { exit } { print }' "$plan_md" 2>/dev/null \

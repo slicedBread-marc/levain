@@ -291,7 +291,7 @@ PY
     scope=$("$SELF_DIR/lv-lane.sh" scope "$E/scopetext" 2>/dev/null | tr '\n' ' ' || true)
     if [ -n "${flags// /}" ]; then
       result=ESCALATE; why="flagged: $(printf '%s' "$flags" | xargs)"
-    elif printf '%s' "$scope" | grep -qwE 'auth|secrets|migration'; then
+    elif grep -qwE 'auth|secrets|migration' <<< "$scope"; then
       result=ESCALATE; why="touches $(printf '%s' "$scope" | xargs) (lv-lane.sh scope)"
     elif [ "$result" = BUG ]; then
       if [ "$(cat "$E/f/steps")" -gt "$max_steps" ] || [ "$(cat "$E/f/files")" -gt "$max_files" ]; then

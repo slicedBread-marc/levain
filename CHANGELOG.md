@@ -6,6 +6,12 @@ commits.
 
 ## Unreleased
 
+## 16.112.1 — 2026-12-19
+
+- Five shellcheck warnings that failed the public CI after 16.112.0 are fixed: two pipefail races on
+  `grep -q`/`grep -m1` in a pipe (the intake triage, the staging reviewer), a misquoted plan glob,
+  and two unused test variables. No behaviour changes.
+
 ## 16.112.0 — 2026-12-19
 
 - On a project that declares staging, a separate worker now reviews the batch before it reaches
