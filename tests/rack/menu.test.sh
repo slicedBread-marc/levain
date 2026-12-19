@@ -138,6 +138,25 @@ says "daemon menu: 6 starts the regression" "$WF_MENU_CALLS" "wf-regress.sh"
 says "and then shows what is known"         "$WF_MENU_CALLS" "wf-regress.sh --status"
 says "and says what it is doing"            "$FIX/g2.out"    "full regression for alpha"
 
+# ── f: the tester-feedback sweep, only where intake is declared ─────────
+seed off
+run_dmenu 'f 7 b' "$FIX/f1.out"
+if [ -s "$WF_MENU_CALLS" ]; then bad "no intake: f and 7 act on nothing"
+else ok "no intake: f and 7 act on nothing"; fi
+nsays "no intake: no feedback line" "$FIX/f1.out" "feedback sweep"
+
+printf 'intake:\n  audience: testers\n  enabled: true\n' > "$CLIENT/levain.yml"
+seed off
+run_dmenu 'f b' "$FIX/f2.out"
+says "intake: f runs the feedback sweep" "$WF_MENU_CALLS" "wf-intake.sh --run"
+says "and then shows its status"         "$WF_MENU_CALLS" "wf-intake.sh --status"
+says "and lists the line"                "$FIX/f2.out"    "7) run the feedback sweep now (f)"
+says "and says what it is doing"         "$FIX/f2.out"    "feedback sweep for alpha"
+seed off
+run_dmenu '7 b' "$FIX/f3.out"
+says "intake: 7 runs it too" "$WF_MENU_CALLS" "wf-intake.sh --run"
+rm -f "$CLIENT/levain.yml"
+
 seed off
 run_dmenu $'\x1b' "$FIX/d4.out"
 if [ -s "$WF_MENU_CALLS" ]; then bad "daemon menu: esc acts on nothing"

@@ -6,6 +6,12 @@ commits.
 
 ## Unreleased
 
+## 16.113.0 — 2026-12-19
+
+- The rack's daemon menu has a new line, "run the feedback sweep now (f)", in a project that declares
+  `intake:`. It runs one tester-feedback sweep (`lv-intake.sh --run`) at once and shows its status, so a
+  tester's report no longer waits up to `intake.everyMinutes` for the daemon's next tick.
+
 ## 16.112.1 — 2026-12-19
 
 - Five shellcheck warnings that failed the public CI after 16.112.0 are fixed: two pipefail races on

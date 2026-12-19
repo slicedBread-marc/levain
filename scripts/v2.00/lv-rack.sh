@@ -2955,6 +2955,26 @@ regress_now() {
   (cd "${paths[$i]}" && { hx lv-regress.sh; hx lv-regress.sh --status; }) 2>&1 | sed 's/^/  /'
 }
 
+# has_intake <index> — the project declares tester-feedback intake (an
+# `intake:` block in its levain.yml). Only those get the feedback action:
+# everywhere else lv-intake.sh would just refuse.
+has_intake() {
+  grep -q '^intake:' "${paths[$1]}/levain.yml" 2>/dev/null
+}
+
+# feedback_now <index> — one tester-feedback sweep (lv-intake.sh --run) in the
+# foreground, instead of waiting out intake.everyMinutes for the daemon's next
+# tick. It runs whether or not intake.enabled is on, the same as /lv-intake by
+# hand; the script's own lock keeps it from racing a tick already running, and
+# its per-run and per-day caps still hold. Then the status line, so what it
+# filed today is on screen.
+feedback_now() {
+  local i="$1"
+  echo "  feedback sweep for ${names[$i]}..."
+  (cd "${paths[$i]}" && { hx lv-intake.sh --run; hx lv-intake.sh --status; }) 2>&1 | sed 's/^/  /'
+  refresh_one "$i"
+}
+
 # kill_all <index> — daemon down AND every live worker terminated. The one
 # action here that can cut off in-progress work rather than just stop new
 # work from starting, so it asks first.
@@ -3642,6 +3662,8 @@ pm_action() {
     9) skill_session "${paths[$i]}" lv-deploy;  refresh_one "$i" ;;
     # Past the digit row: `g` in both menus, and a line in the daemon's.
     10) regress_now "$i" ;;
+    # The daemon menu's feedback line, for a project that declares intake.
+    11) feedback_now "$i" ;;
   esac
 }
 
@@ -3737,6 +3759,11 @@ daemon_menu() {
   local i="$1" key sub=0 a pick
   local -a acts=(0 1 2 3 daemon-logs 10)
   local -a labels=("" "run one sweep now" "kill daemon + all live workers" "tail recent events" "open its logs" "run the full regression now (g)")
+  # Tester feedback is swept hourly by the daemon; this line runs it now.
+  # Last, so the digits above it keep meaning what they meant.
+  if has_intake "$i"; then
+    acts+=(11); labels+=("run the feedback sweep now (f)")
+  fi
   local n="${#acts[@]}"
   while true; do
     printf '\033[2J\033[H'
@@ -3768,6 +3795,7 @@ daemon_menu() {
       [1-9]) [ "$key" -le "$n" ] && pick=$((key - 1)) ;;
       d|D) pick=0 ;;
       g) pick=5 ;;
+      f|F) [ "$n" -gt 6 ] && pick=6 ;;
       b|B|$'\x1b') return ;;
       m|M) to_main=true; return ;;
     esac
