@@ -43,6 +43,8 @@
 #   0   spawned (background) or worker succeeded (foreground)
 #   1   bad usage / worker failed
 #   2   already running for this artifact+role — not an error, nothing to do
+#   4   no machine worker slot free (LVI-106) — not an error; the next sweep
+#       tries again
 
 set -euo pipefail
 
@@ -528,6 +530,24 @@ if $dry_run; then
   exit 0
 fi
 
+# ── A machine worker slot (the coordinator's LVI-106) ─────────────────────
+# max_concurrent caps this project's workers; the slot caps the machine's,
+# across every project (lv-orch-lib.sh, wf_worker_slot_take). A daemon's spawn
+# never waits for one: exit 4, and the next sweep tries again. A person's
+# foreground run goes ahead without one, with a warning.
+worker_slot=""
+_slot_proj=$(wf_cfg project_slug); _slot_proj="${_slot_proj:-$(basename "$ROOT")}"
+if ! worker_slot=$(wf_worker_slot_take "$_slot_proj" "$role" "$id"); then
+  if $foreground; then
+    echo "lv-spawn: WARNING — $worker_slot; running $role for $id anyway, in the foreground" >&2
+    worker_slot=""
+  else
+    wf_lock_release "spawn-$num"
+    echo "lv-spawn: $worker_slot — not spawning $role for $id; the next sweep tries again" >&2
+    exit 4
+  fi
+fi
+
 ts=$(date +%Y%m%d-%H%M%S)
 case "$role" in
   release|deploy|security-audit) log="$ORCH/logs/${id}-${ts}.log" ;;
@@ -569,6 +589,7 @@ if $foreground; then
   rc=${PIPESTATUS[0]}
   set -e
   rm -f "$pidfile"
+  [ -n "$worker_slot" ] && rm -rf "$worker_slot"
   [ -n "$session_id" ] && "$usage_sh" "$session_id" "$ROOT" --id "$id" --role "$role" --model "$model" >/dev/null 2>&1 || true
   # Release what we claimed, however the worker ended. A claim outliving its
   # worker parks the artifact until the TTL expires or someone notices.
@@ -639,6 +660,7 @@ nohup bash -c "
       rc=\$?
     fi
     rm -f '$pidfile'
+    [ -n '$worker_slot' ] && rm -rf '$worker_slot'
     # What it cost (LVI-081). Never fails the worker; pinned path, then the
     # dispatcher, for the same reason as the refund below.
     for sid in '$resume_sid' '$session_id'; do
@@ -669,6 +691,7 @@ nohup bash -c "
 
 worker_pid=$!
 echo "$worker_pid" > "$pidfile"
+wf_worker_slot_pid "$worker_slot" "$worker_pid"
 # The claim names the worker, so it dies with the worker rather than with the
 # shell that launched it.
 wf_claim_write "$claim_dir" "$worker_pid" "$artifact"
@@ -704,6 +727,7 @@ if [ ! -f "$started_marker" ] \
   launch_err=$(head -3 "$log" 2>/dev/null | tr '\n' ' ' | sed 's/[[:space:]]\{2,\}/ /g; s/[[:space:]]*$//')
   rm -f "$pidfile"
   [ -n "$claimfile" ] && rm -f "$claimfile"
+  [ -n "$worker_slot" ] && rm -rf "$worker_slot"
   wf_event error "$id" "$role launch failed before the worker started: ${launch_err:-no output}"
   echo "lv-spawn: launch failed before the worker started — ${launch_err:-no output}" >&2
   echo "lv-spawn: nothing ran, so this costs no attempt; the fault is in the launching process, not $artifact." >&2

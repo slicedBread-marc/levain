@@ -65,6 +65,7 @@ assert_shape() {
 
 # ── Fixture ─────────────────────────────────────────────────────────────
 TEST_DIR=$(mktemp -d "${TMPDIR:-/tmp}/lv-tray-drill.XXXXXX")
+export XDG_CACHE_HOME="$TEST_DIR/xdg-cache"   # machine worker slots and the usage hold (LVI-106)
 cd "$TEST_DIR" || exit 1
 git init -q .
 git config user.email t@t; git config user.name t

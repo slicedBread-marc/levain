@@ -805,6 +805,25 @@ assert_eq "once it has run out, the sweep dispatches again" "true" \
   "$(printf '%s' "$plan" | grep 'would spawn' >/dev/null && echo true || echo false)"
 rm -f .claude/orchestrator/limit-hold
 
+# The hold is machine-wide too (the coordinator's LVI-106): another project's
+# worker hit the limit, and this daemon shares the login.
+MH="$XDG_CACHE_HOME/levain/limit-hold"; mkdir -p "$(dirname "$MH")"
+printf '%s\tlimit hit by another project\n' "$(( $(date +%s) + 600 ))" > "$MH"
+plan=$(orch --sweep --dry-run 2>/dev/null)
+assert_eq "another project's usage limit holds this daemon too" "0:1" \
+  "$(printf '%s' "$plan" | grep -c 'would spawn' | xargs):$(printf '%s' "$plan" | grep -c 'paused — usage limit' | xargs)"
+assert_eq "a dry run copies nothing" "false" \
+  "$([ -f .claude/orchestrator/limit-hold ] && echo true || echo false)"
+orch --sweep >/dev/null 2>&1 || true
+assert_eq "a real sweep copies it into this project's hold, for the board" "limit hit by another project" \
+  "$(cut -f2 .claude/orchestrator/limit-hold 2>/dev/null)"
+printf '%s\tlimit hit by another project\n' "$(( $(date +%s) - 1 ))" > "$MH"
+printf '%s\tlimit hit by another project\n' "$(( $(date +%s) - 1 ))" > .claude/orchestrator/limit-hold
+plan=$(orch --sweep --dry-run 2>/dev/null)
+assert_eq "once the machine's has run out, the sweep dispatches again" "true" \
+  "$(printf '%s' "$plan" | grep 'would spawn' >/dev/null && echo true || echo false)"
+rm -f "$MH" .claude/orchestrator/limit-hold
+
 # Disabled by default is the safety posture that matters most.
 sed 's/enabled: true/enabled: false/' levain.yml > cfg.tmp && mv cfg.tmp levain.yml
 assert_fails "sweep refuses to run when disabled" orch --sweep
@@ -3577,6 +3596,9 @@ echo 3 > "$ATT/PLN-016.consistency"
 assert_eq "a usage limit gives the attempt back" "2" "$(cat "$ATT/PLN-016.consistency" 2>/dev/null)"
 assert_eq "and holds dispatch for a while, not for good" "true" \
   "$(u=$(cut -f1 "$LH"); n=$(date +%s); [ "$u" -gt "$n" ] && [ "$u" -le $((n + 1200)) ] && echo true || echo false)"
+assert_eq "and the same hold goes machine-wide, for every daemon (LVI-106)" "$(cut -f1 "$LH")" \
+  "$(cut -f1 "$XDG_CACHE_HOME/levain/limit-hold" 2>/dev/null)"
+rm -f "$XDG_CACHE_HOME/levain/limit-hold"
 soon=$(( $(date +%s) + 60 )); printf '%s\tx\n' "$soon" > "$LH"
 "$REFUND" PLN-016 consistency "$RLOG.limit" 1 >/dev/null 2>&1
 assert_eq "a live hold is not extended" "1:$soon" "$(cat "$ATT/PLN-016.consistency"):$(cut -f1 "$LH")"

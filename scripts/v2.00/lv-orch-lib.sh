@@ -3341,16 +3341,25 @@ wf_stop_native() {
 wf_slot_dir() {
   case "${1:-}" in
     scoped) printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/levain/suite-slots-scoped" ;;
+    workers) printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/levain/worker-slots" ;;
     *)      printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/levain/suite-slots" ;;
   esac
 }
 
 # wf_slot_count [pool] — full: LV_SUITE_SLOTS, else the operator's suite.slots,
 # else 1. scoped: LV_SUITE_SCOPED_SLOTS, else suite.scopedSlots, else
-# max(2, cores / 4).
+# max(2, cores / 4). workers: LV_MACHINE_WORKERS, else the operator's
+# orchestrator.machineWorkers, else max(4, cores / 2) (LVI-106, below).
 wf_slot_count() {
   local n d cores
-  if [ "${1:-}" = scoped ]; then
+  if [ "${1:-}" = workers ]; then
+    cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 8)
+    case "$cores" in ''|*[!0-9]*) cores=8 ;; esac
+    d=$(( cores / 2 )); [ "$d" -ge 4 ] || d=4
+    n="${LV_MACHINE_WORKERS:-}"
+    [ -n "$n" ] || n=$(wf_operator_cfg orchestrator.machineWorkers "$d")
+    case "$n" in ''|*[!0-9]*|0) n=$d ;; esac
+  elif [ "${1:-}" = scoped ]; then
     cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
     case "$cores" in ''|*[!0-9]*) cores=4 ;; esac
     d=$(( cores / 4 )); [ "$d" -ge 2 ] || d=2
@@ -3411,6 +3420,72 @@ wf_slot_status() {
   printf 'queued\t%s\n' "$n"
 }
 
+
+# ── Worker slots (the coordinator's LVI-106) ──────────────────────────────
+#
+# orchestrator.max_concurrent caps one project's workers; nothing capped them
+# across projects, so fifteen daemons could hold ~100 Claude sessions at once.
+# Every worker now also holds a MACHINE-WIDE slot, pool `workers`, taken by
+# lv-spawn.sh (the one launch path) and held by the worker's pid, so it is
+# reaped like a suite slot when the worker ends however it ends.
+#
+# Unlike a suite, a spawn never waits: no slot, no spawn, and the daemon's next
+# sweep tries again. So the order deploy, release, then the rest is kept by a
+# waiting mark instead of a queue: a deploy or release refused for want of a
+# slot leaves <dir>/waiting/<priority>-<project>, and while it is fresher than
+# five minutes no other project's lower-priority spawn takes a slot. The
+# waiting project's next sweep takes the first one freed and clears the mark.
+
+# wf_worker_slot_take <project> <role> <id> — takes a slot and prints its
+# directory (the caller sets the worker's pid with wf_worker_slot_pid), or
+# prints why not and returns 1. No cache directory: returns 0 with nothing
+# printed, ungoverned rather than stuck.
+wf_worker_slot_take() {
+  local proj="$1" role="$2" id="${3:-}" d n i prio now w base wprio wproj
+  d=$(wf_slot_dir workers); n=$(wf_slot_count workers)
+  mkdir -p "$d/waiting" 2>/dev/null || return 0
+  wf_slot_reap workers
+  prio=$(wf_slot_priority "$role"); now=$(date +%s)
+  for w in "$d"/waiting/*; do
+    [ -f "$w" ] || continue
+    if [ $(( now - $(wf_file_mtime "$w") )) -gt 300 ]; then rm -f "$w"; continue; fi
+    base=$(basename "$w"); wprio=${base%%-*}; wproj=${base#*-}
+    [ "$wproj" = "$proj" ] && continue
+    case "$wprio" in ''|*[!0-9]*) continue ;; esac
+    if [ "$wprio" -lt "$prio" ]; then
+      printf 'a %s for %s is waiting for a machine worker slot, and goes first' \
+        "$([ "$wprio" = 0 ] && echo deploy || echo release)" "$wproj"
+      return 1
+    fi
+  done
+  for ((i = 0; i < n; i++)); do
+    if mkdir "$d/slot-$i" 2>/dev/null; then
+      printf 'pid=%s\nproject=%s\nstage=%s %s\nstarted=%s\n' "$$" "$proj" "$role" "$id" \
+        "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$d/slot-$i/info"
+      rm -f "$d/waiting/$prio-$proj"
+      printf '%s' "$d/slot-$i"
+      return 0
+    fi
+  done
+  [ "$prio" -lt 2 ] && : > "$d/waiting/$prio-$proj"
+  printf 'all %s machine worker slots are held' "$n"
+  return 1
+}
+
+# wf_worker_slot_pid <slot-dir> <pid> — the worker's pid holds the slot from
+# here on, not the launcher's.
+wf_worker_slot_pid() {
+  [ -n "${1:-}" ] && [ -f "$1/info" ] || return 0
+  sed "s/^pid=.*/pid=$2/" "$1/info" > "$1/info.tmp" 2>/dev/null && mv "$1/info.tmp" "$1/info"
+}
+
+# wf_limit_hold_machine — the machine-wide usage-limit hold (LVI-106). Every
+# daemon on a machine runs under one Claude login, so when a worker ends on
+# the usage limit, lv-attempt-refund.sh writes this beside its project's own
+# $ORCH/limit-hold, and every daemon's limit_available honours it.
+wf_limit_hold_machine() {
+  printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/levain/limit-hold"
+}
 
 # Per-run temp dirs (a client's LVI-077): wf_run_tmp_make, wf_run_in_tmp.
 # Only if present: a coordinator's install carries a slice of the scripts and

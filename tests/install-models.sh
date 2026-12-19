@@ -14,6 +14,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0
 FAIL=0
 TEST_DIR=$(mktemp -d)
+export XDG_CACHE_HOME="$TEST_DIR/xdg-cache"   # machine worker slots and the usage hold (LVI-106)
 trap 'rm -rf "$TEST_DIR"' EXIT
 
 ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }

@@ -61,6 +61,7 @@ assert_eq "no script matches on a label outside wf_state_label" "" "$matches"
 
 # ── fixture ────────────────────────────────────────────────────────────────
 TEST_DIR=$(mktemp -d)
+export XDG_CACHE_HOME="$TEST_DIR/xdg-cache"   # machine worker slots and the usage hold (LVI-106)
 CLIENT="$TEST_DIR/client"
 git init -q -b develop "$CLIENT"
 cd "$CLIENT" || exit 1

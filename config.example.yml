@@ -969,6 +969,15 @@ orchestrator:
   # items not complete or abandoned (a client's LVI-078).
   logRetentionDays: 14
 
+  # Every worker also takes one of the MACHINE's worker slots, shared by
+  # every project on it (the coordinator's LVI-106). That count belongs to the
+  # machine, so it lives in the operator's ~/.config/levain/config.yml:
+  #
+  #   orchestrator:
+  #     machineWorkers: 8     # default max(4, cores / 2)
+  #
+  # LV_MACHINE_WORKERS overrides it for one shell. See docs/orchestrator.md.
+  #
   # Live workers allowed per role. implement > 1 means concurrent worktrees;
   # keep spec at 1 so two specs can't race on the same brief.
   #

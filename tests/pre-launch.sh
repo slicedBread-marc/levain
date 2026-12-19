@@ -41,6 +41,7 @@ assert_has() { if printf '%s' "$3" | grep -F -- "$2" >/dev/null; then ok "$1"; e
 assert_not() { if printf '%s' "$3" | grep -F -- "$2" >/dev/null; then bad "$1" "unexpected [$2]"; else ok "$1"; fi; }
 
 TEST_DIR=$(mktemp -d)
+export XDG_CACHE_HOME="$TEST_DIR/xdg-cache"   # machine worker slots and the usage hold (LVI-106)
 CLIENT="$TEST_DIR/client"
 G=".claude/orchestrator/gates"
 

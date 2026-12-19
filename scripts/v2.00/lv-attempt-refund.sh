@@ -122,6 +122,10 @@ if $limit; then
   # Workers of one sweep die together: the first sets the hold, the rest keep it.
   if [ "$until_s" -le "$now_s" ]; then
     printf '%s\t%s\n' "$((now_s + LIMIT_HOLD_SECS))" "$why" > "$ORCH/limit-hold" 2>/dev/null || true
+    # Machine-wide too (the coordinator's LVI-106): every daemon on the machine
+    # shares the login, and copies this into its own hold on its next sweep.
+    mh=$(wf_limit_hold_machine); mkdir -p "$(dirname "$mh")" 2>/dev/null || true
+    printf '%s\t%s\n' "$((now_s + LIMIT_HOLD_SECS))" "$why" > "$mh" 2>/dev/null || true
     wf_event limit-hold "$id" "usage limit stopped a $role worker — dispatch held $((LIMIT_HOLD_SECS / 60))m, then tried again: $why" 2>/dev/null || true
   fi
 fi

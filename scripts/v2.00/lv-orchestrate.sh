@@ -536,12 +536,34 @@ auth_available() {
 # dispatched until that time; then the hold is dropped and the sweep tries
 # again. Still out: the first worker to end sets it again, at no cost to any
 # artifact. Deleting the file, once there is usage again, resumes at once.
+# The hold is machine-wide too (the coordinator's LVI-106): the same line goes
+# to ~/.cache/levain/limit-hold, which every daemon copies into its own. To
+# resume early, delete that file as well as the project's.
 limit_available() {
-  [ -f "$ORCH/limit-hold" ] || return 0
-  local until_s why
-  IFS=$'\t' read -r until_s why < "$ORCH/limit-hold" || true
-  case "$until_s" in ''|*[!0-9]*) until_s=0 ;; esac
-  if [ "$until_s" -le "$(date +%s)" ]; then
+  # The machine's hold too (the coordinator's LVI-106): a worker of ANY project
+  # on this machine hit the limit, and every daemon runs under the same login.
+  # The later of the two decides. A real sweep copies the machine's into this
+  # project's own file, so everything that reads $ORCH/limit-hold (the stall
+  # check, lv-tray, lv-rack) sees it unchanged; a dry run only reads.
+  local mh until_s why m_until m_why now
+  now=$(date +%s); until_s=0; why=""
+  if [ -f "$ORCH/limit-hold" ]; then
+    IFS=$'\t' read -r until_s why < "$ORCH/limit-hold" || true
+    case "$until_s" in ''|*[!0-9]*) until_s=0 ;; esac
+  fi
+  mh=$(wf_limit_hold_machine)
+  if [ -f "$mh" ]; then
+    m_until=0; m_why=""
+    IFS=$'\t' read -r m_until m_why < "$mh" || true
+    case "$m_until" in ''|*[!0-9]*) m_until=0 ;; esac
+    if [ "$m_until" -le "$now" ]; then
+      $dry_run || rm -f "$mh"
+    elif [ "$m_until" -gt "$until_s" ]; then
+      until_s=$m_until; why="${m_why:-usage limit reached on this machine}"
+      $dry_run || printf '%s\t%s\n' "$until_s" "$why" > "$ORCH/limit-hold"
+    fi
+  fi
+  if [ "$until_s" -le "$now" ]; then
     $dry_run || rm -f "$ORCH/limit-hold"
     skip_clear "orchestrator" "limit"
     return 0
@@ -556,6 +578,7 @@ limit_available() {
 dispatch() {
   local role="$1" artifact="$2"
   local id; id=$(bare_id "$artifact")
+  ${MACHINE_FULL:-false} && return 1
 
   # An escape review runs beside the bug's fix (a client's LVI-082): the bug's
   # gates and holds guard the fix, not the review.
@@ -743,6 +766,7 @@ dispatch() {
     if [ -n "$out" ]; then printf '%s\n' "$out"; fi
     attempts_bump "$id" "$role"; spawn_budget_bump
     launch_fails_reset
+    skip_clear "orchestrator" "machine"
     return 0
   fi
 
@@ -756,6 +780,13 @@ dispatch() {
   # existed (WFI-231). Anything else is a real spawn error.
   if [ "$rc" -eq 2 ]; then
     skip_note "$role" "$id" "$reason"
+  elif [ "$rc" -eq 4 ]; then
+    # No machine worker slot (LVI-106): the machine's condition, not the
+    # artifact's, so no attempt, latched on the orchestrator, not the item.
+    MACHINE_FULL=true
+    reason=${reason#lv-spawn: }; reason=${reason%% — not spawning*}
+    skip_note "orchestrator" "machine" "$reason; dispatching nothing more this sweep" blocked
+    return 1
   elif [ "$rc" -eq 3 ]; then
     launch_fails_bump
     skip_note "$role" "$id" "launch failed before the worker started (no attempt charged): $reason" error
@@ -1263,6 +1294,10 @@ sweep() {
     SWEEP_LIVE=$(workers_live)
     return 0
   fi
+
+  # A machine with no worker slot free (LVI-106) says so once per sweep, and
+  # this sweep dispatches nothing more; the next one tries again.
+  MACHINE_FULL=false
 
   parked_tick
 

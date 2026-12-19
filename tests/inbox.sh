@@ -24,6 +24,7 @@ S="${LV_TEST_SCRIPT_DIR:-$LIB_ROOT/scripts/$SCRIPT_FOLDER}"
 PASS=0
 FAIL=0
 T=$(cd "$(mktemp -d)" && pwd -P)
+export XDG_CACHE_HOME="$T/xdg-cache"   # machine worker slots and the usage hold (LVI-106)
 trap 'rm -rf "$T"' EXIT
 
 ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }

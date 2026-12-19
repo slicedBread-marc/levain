@@ -20,6 +20,7 @@ LIB_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 S="$LIB_ROOT/scripts/v2.00"
 PASS=0; FAIL=0
 T=$(cd "$(mktemp -d)" && pwd -P); SLEEPER=""
+export XDG_CACHE_HOME="$T/xdg-cache"   # machine worker slots and the usage hold (LVI-106)
 trap '[ -n "$SLEEPER" ] && kill "$SLEEPER" 2>/dev/null; rm -rf "$T"' EXIT
 ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad() { echo "  ✗ $1"; [ $# -gt 1 ] && echo "      $2"; FAIL=$((FAIL + 1)); }

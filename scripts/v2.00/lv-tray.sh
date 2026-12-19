@@ -969,6 +969,15 @@ render() {
     mlines=$(printf '%s\n' "$slot_st" | awk -F'\t' '
       $1 == "holder" { printf "  suite slot  %s %s since %s (pid %s)\n", $2, $3, $4, $5; h++ }
       $1 == "queued" && ($2 > 0 || h) { printf "  suite queue %s waiting\n", $2 }')
+    # Machine worker slots (LVI-106): how many of the machine's are held, and
+    # by which projects.
+    local wst wline
+    wst=$(wf_slot_status workers 2>/dev/null)
+    wline=$(printf '%s\n' "$wst" | awk -F'\t' -v n="$(wf_slot_count workers)" '
+      $1 == "holder" { h++; c[$2]++ }
+      END { if (h) { for (p in c) { r = r sep p " " c[p]; sep = ", " }
+                     printf "  workers     %d of %d machine slots held (%s)", h, n, r } }')
+    [ -n "$wline" ] && mlines="${mlines:+$mlines$'\n'}$wline"
     # Docker reclaimable, as lv-docker-cleanup.sh last measured it — never a
     # docker call per frame (LVI-076).
     if [ -f "$ORCH/docker-reclaimable" ]; then
@@ -985,7 +994,7 @@ render() {
       mlines="${mlines:+$mlines$'\n'}  worktrees   $wn of finished plans reclaimable (lv-worktree-reap.sh --dry-run)"
     fi
     if [ -n "$mlines" ]; then
-      printf '%s\n' "${B}MACHINE${R} ${DIM}— suite slots, and disk to give back${R}"
+      printf '%s\n' "${B}MACHINE${R} ${DIM}— suite and worker slots, and disk to give back${R}"
       printf '%s\n' "$mlines"
       printf '\n'
     fi

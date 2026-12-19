@@ -6,6 +6,16 @@ commits.
 
 ## Unreleased
 
+## 16.111.0 — 2026-12-19
+
+- Workers are capped across the whole machine, not only per project. Each worker holds one of the
+  machine's worker slots, set by `orchestrator.machineWorkers` in the operator's
+  `~/.config/levain/config.yml` (default max(4, cores / 2)). With none free, a spawn is skipped
+  without charging an attempt and the next sweep tries again, deploys and releases first.
+- A usage limit now holds every daemon on the machine, not only the one whose worker hit it:
+  they share one login. Before, each daemon kept starting workers until one of its own hit the
+  limit. (The coordinator's LVI-106.)
+
 ## 16.110.2 — 2026-12-18
 
 - `lv-intake.sh` runs Python through `lv_python`, as the rest of the library does, so feedback

@@ -349,8 +349,31 @@ next worker on any artifact would end the same way. An expired login holds
 dispatch until somebody signs in (`auth-hold`). The account's usage limit holds
 it for 20 minutes, then the next sweep tries again (`limit-hold`; a client's
 LVI-048). The reset time claude prints is not used: the limit can be lifted
-sooner. To resume at once, delete `.claude/orchestrator/limit-hold`. The board
-shows `LOGIN` or `LIMIT`.
+sooner. The usage hold is machine-wide too, because every daemon on a machine
+runs under the same login: the same line goes to `~/.cache/levain/limit-hold`,
+and each daemon copies it into its own on its next sweep (the coordinator's
+LVI-106). To resume at once, delete that file and each project's
+`.claude/orchestrator/limit-hold`. The board shows `LOGIN` or `LIMIT`.
+
+## Machine-wide worker slots
+
+`max_concurrent` caps one project's workers. Each worker also holds one of the
+machine's worker slots (the coordinator's LVI-106), shared by every project on
+the machine like the suite slots, so fifteen daemons cannot start a hundred
+sessions between them. `lv-spawn.sh` takes the slot and the worker holds it by
+its pid until it ends.
+
+| Setting | Where | Default |
+|-|-|-|
+| `orchestrator.machineWorkers` | the operator's `~/.config/levain/config.yml` | max(4, cores / 2) |
+| `LV_MACHINE_WORKERS` | one shell | — |
+
+A spawn never waits for a slot. With none free, `lv-spawn.sh` exits 4, the
+sweep logs it once and dispatches nothing more, and the next sweep tries
+again. No attempt is charged. A deploy or release that finds the machine full
+leaves a waiting mark, and for five minutes no other project's lower-priority
+spawn takes a freed slot ahead of it. A person's `--foreground` run goes ahead
+without a slot, with a warning. `/lv-tray` lists the slots held under MACHINE.
 
 ## Gates
 

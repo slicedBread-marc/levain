@@ -38,6 +38,7 @@ assert_eq() {
 }
 
 TEST_DIR=$(mktemp -d)
+export XDG_CACHE_HOME="$TEST_DIR/xdg-cache"   # machine worker slots and the usage hold (LVI-106)
 export LV_HOUSEKEEP=0   # the daemon's daily tick must not prune the real machine (LVI-076)
 CLIENT="$TEST_DIR/client"
 
