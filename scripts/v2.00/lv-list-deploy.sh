@@ -95,11 +95,13 @@ fi
 # A declared staging (the coordinator's LVI-076): the promotion waits on a
 # green regression of the exact release tip, an approved review of the whole
 # main..release diff, and the batch's post-ship items ticked. A deploy worker
-# can do the review itself (/lv-deploy step 2d); anything else it could only
-# read and exit on, so DEPLOY is withheld until that changes.
+# can clear none of them: the review is a separate worker's
+# (lv-staging-review.sh, which the sweep starts; the coordinator's LVI-107),
+# so DEPLOY is withheld until the check passes.
 if wf_staging_declared; then
-  st_why=$("$SELF_DIR/lv-staging-promote.sh" --check --quiet 2>&1 >/dev/null) || true
-  st_block=$(printf '%s\n' "$st_why" | grep '^refused:' | grep -v 'no security review of the whole' || true)
+  st_rc=0; st_why=$("$SELF_DIR/lv-staging-promote.sh" --check --quiet 2>&1 >/dev/null) || st_rc=$?
+  st_block=$(printf '%s\n' "$st_why" | grep '^refused:' || true)
+  [ "$st_rc" -ne 0 ] && [ -z "$st_block" ] && st_block="refused: the promotion check exited $st_rc"
   if [ -n "$st_block" ]; then
     printf 'lv-list-deploy: staging promotion not cleared — %s\n' "$(printf '%s' "$st_block" | head -1 | sed 's/^refused: //')" >&2
     exit 1

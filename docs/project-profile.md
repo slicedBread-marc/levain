@@ -310,11 +310,28 @@ All three keys, or nothing loosens. With them:
 2. a security review of the **whole** `main..release` diff is recorded as
    approved for exactly that range (`--record-review`), not plan by plan;
 3. no plan in the batch has an unticked post-ship checklist item — eyes
-   criteria deferred under the staging posture are checked on staging.
+   criteria deferred under the staging posture are checked on staging. A plan
+   is in the batch when its `plans/REGISTRY.md` row or its `plans/<plan>/`
+   folder changed in the range, its registered branch (or `feature/<plan>`) is
+   in it, or a commit subject names it — not from subjects alone.
 
 `/lv-deploy` asks it at its staging step, and `lv-guard-promote.sh` asks it again
 on the merge of release into main and on the push of main, so a run that skips
-the step is still refused.
+the step is still refused. The guard **fails closed**: anything but a pass,
+a check that crashed or could not be found included, refuses.
+
+**A separate worker reviews the batch.** Once the regression is green on the
+tip, the sweep starts `lv-staging-review.sh`: a fresh headless model on
+`orchestrator.models.securityReview`, with no tools and no session, handed the
+commits, the stat and the whole diff as data. It writes
+`.claude/orchestrator/staging/review-<tip>.md`, files a security bug for each
+finding of a `REJECT`, and records the verdict as `staging-review/<model>`. It
+takes a machine worker slot like any worker. `--record-review` refuses any
+other unattended caller (exit 6), so the deploy worker that wants to ship
+never judges its own batch. A diff over `stagingReview.maxDiffBytes` (default
+400000) and an unreadable answer are not retried for the same range: a person
+reviews the batch and records it attended with `--by <name>`, or runs
+`lv-staging-review.sh --now`. `--status` shows the reviewer's last state.
 
 **What does not loosen on staging:** the permission baseline and the
 never-bypassed list (they protect the machine, not the site); lanes — express

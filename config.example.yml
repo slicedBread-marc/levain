@@ -696,6 +696,11 @@ tunnel_command: "cloudflared tunnel --url http://localhost:$FEATURE_PORT"
 #       deploy_target: my-app-staging
 #       set_by: operator
 #       set_on: 2026-12-18
+# The batch's security review is a separate worker's (lv-staging-review.sh,
+# on orchestrator.models.securityReview), never the deploy worker's. A diff
+# larger than this is left to a person:
+#   stagingReview:
+#     maxDiffBytes: 400000
 #
 # Leave unset until you've deliberately picked one — lv-profile.sh --show
 # refuses rather than assume a tier for you.

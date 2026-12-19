@@ -22,7 +22,10 @@
 #                  together. A later reject for the same range wins.
 #   3. CHECKLIST   no unticked `## Post-ship checklist` item on a plan in the
 #                  batch: an eyes criterion deferred under the staging posture
-#                  is checked on staging before production gets the code.
+#                  is checked on staging before production gets the code. A
+#                  plan is in the batch when its registry row or its folder
+#                  changed in the range, its registered branch is in it, or a
+#                  subject names it.
 #
 # A project with no staging declared is not gated here: --check prints
 # STAGING=not-declared and exits 0, and every other gate stands as it was.
@@ -37,15 +40,17 @@
 #   --quiet          only the refusal lines
 #   --record-review  record a security review of the current range. --report
 #                    names the review's written report (kept by path), whose
-#                    first APPROVE/REJECT line must match the verdict. Never
-#                    run by a worker on a review it did not perform
+#                    first APPROVE/REJECT line must match the verdict.
+#                    Refused (exit 6) to an unattended caller other than
+#                    lv-staging-review.sh, the separate reviewer (LVI-107)
 #   --range          print `<base> <tip>` (base `none` when origin/main does
 #                    not exist yet)
 #
 # State: $(wf_orch_dir)/staging/review — one line per record,
 # <base> TAB <tip> TAB <verdict> TAB <by> TAB <epoch> TAB <report>.
 #
-# Exit 0 pass (or not declared) · 1 refused · 2 usage or no release branch.
+# Exit 0 pass (or not declared) · 1 refused · 2 usage or no release branch ·
+# 6 --record-review refused to an unattended worker.
 
 set -uo pipefail
 
@@ -85,6 +90,14 @@ fi
 
 if [ "$mode" = record ]; then
   case "$verdict" in approve|reject) ;; *) echo "lv-staging-promote: --record-review takes approve or reject" >&2; exit 2 ;; esac
+  # A separate worker reviews the batch (the coordinator's LVI-107): the
+  # unattended deploy worker that wants to ship never records its own review.
+  # lv-staging-review.sh runs the reviewer and records for it; a person
+  # records attended.
+  if [ "${LV_UNATTENDED:-}" = 1 ] && [ "${LV_STAGING_REVIEWER:-}" != 1 ]; then
+    echo "lv-staging-promote: refused — an unattended worker never records the batch's security review; lv-staging-review.sh does, as a separate reviewer" >&2
+    exit 6
+  fi
   [ -n "$tip" ] || { echo "lv-staging-promote: this project has no release branch" >&2; exit 2; }
   [ -n "$report" ] && [ -f "$report" ] || { echo "lv-staging-promote: --report must name the review's written report (a file that exists)" >&2; exit 2; }
   [[ "$by" =~ ^[^[:space:]]+$ ]] || { echo "lv-staging-promote: --by must be one word" >&2; exit 2; }
@@ -131,13 +144,44 @@ case "$review" in
   rejected) refusals+=("the security review of ${base:0:9}..${tip:0:9} rejected it — fix the findings on a feature branch; a new tip needs a new review") ;;
 esac
 
-# 3. Unticked post-ship items on the batch's plans.
+# 3. Unticked post-ship items on the batch's plans. A plan is in the batch
+# when any of these places it there (the coordinator's LVI-107): its row in
+# plans/REGISTRY.md changed in the range, its registered branch (or
+# feature/<plan>) is in the range, its plans/<plan>/ folder changed in the
+# range, or a commit subject names it. Subjects alone missed a
+# plan whose commits did not name it, and its unticked items did not block.
 if [ "$base" = none ]; then range=("$tip"); else range=("$base..$tip"); fi
-ids=$(git -C "$ROOT" log --format=%s "${range[@]}" 2>/dev/null | grep -oE "($LV_PLN_RE)-[0-9]+" | sort -u || true)
+subject_ids=" $(git -C "$ROOT" log --format=%s "${range[@]}" 2>/dev/null | grep -oE "($LV_PLN_RE)-[0-9]+" | sort -u | tr '\n' ' ' || true)"
+if [ "$base" = none ]; then
+  changed_dirs=" $(git -C "$ROOT" ls-tree -d --name-only "$tip" plans/ 2>/dev/null | awk -F/ '{ print $2 }' | tr '\n' ' ') "
+else
+  changed_dirs=" $(git -C "$ROOT" diff --name-only "$base...$tip" -- plans/ 2>/dev/null | awk -F/ 'NF > 2 { print $2 }' | sort -u | tr '\n' ' ') "
+fi
+# Rows of plans/REGISTRY.md the range moved (a plan going testing → complete
+# on its way here); its feature branch is often gone by promotion time.
+if [ "$base" = none ]; then reg_moved=""; else
+  reg_moved=" $(git -C "$ROOT" diff "$base...$tip" -- plans/REGISTRY.md 2>/dev/null | grep '^+|' | grep -oE "($LV_PLN_RE)-[0-9]+" | sort -u | tr '\n' ' ') "
+fi
+reg_branches=$(cd "$ROOT" && wf_registry_rows plans/REGISTRY.md 2>/dev/null | awk -F"$(printf '\037')" '{ print $1 "\t" $5 }' || true)
+in_batch() {   # in_batch <plan-dir name>
+  local name="$1" id br
+  id=$(printf '%s' "$name" | grep -oE "^($LV_PLN_RE)-[0-9]+" || true)
+  [ -n "$id" ] || return 1
+  case "$subject_ids " in *" $id "*) return 0 ;; esac
+  case "$changed_dirs" in *" $name "*) return 0 ;; esac
+  case "$reg_moved" in *" $id "*) return 0 ;; esac
+  br=$(printf '%s\n' "$reg_branches" | awk -F'\t' -v i="$id" '$1 == i { print $2; exit }')
+  case "$br" in ""|"—"|"-") br="feature/$name" ;; esac
+  git -C "$ROOT" rev-parse -q --verify "$br^{commit}" >/dev/null 2>&1 || return 1
+  git -C "$ROOT" merge-base --is-ancestor "$br" "$tip" 2>/dev/null || return 1
+  [ "$base" = none ] && return 0
+  ! git -C "$ROOT" merge-base --is-ancestor "$br" "$base" 2>/dev/null
+}
 open_items=""
-for id in $ids; do
-  o=$("$SELF_DIR/lv-checklist.sh" list "$id" --open 2>/dev/null || true)
-  [ -n "$o" ] && open_items+="$o"$'\n'
+all_open=$("$SELF_DIR/lv-checklist.sh" list --open 2>/dev/null || true)
+for name in $(printf '%s\n' "$all_open" | cut -f1 | grep . | sort -u); do
+  in_batch "$name" || continue
+  open_items+="$(printf '%s\n' "$all_open" | awk -F'\t' -v n="$name" '$1 == n')"$'\n'
 done
 n_open=$(printf '%s' "$open_items" | grep -c . || true)
 if [ "$n_open" -gt 0 ]; then

@@ -388,13 +388,18 @@ esac
 # unticked post-ship item in the batch. /lv-deploy asks lv-staging-promote.sh
 # itself; this refuses the merge and the push when a run did not, whatever
 # gate is or is not open. The back-merge of main into develop (merge-ref:main)
-# promotes nothing and is not checked. The probe failing to run allows, like
-# every other probe here; a refusal it prints blocks.
+# promotes nothing and is not checked. Unlike every other probe here, this one
+# fails CLOSED (the coordinator's LVI-107): anything but a pass blocks, so a
+# crash, a missing script or a usage error cannot wave production through.
 case "$kind:$ref" in
   merge-into:main|merge-ref:release|push:main)
     if wf_staging_declared 2>/dev/null; then
       why=$("$(dirname "$0")/lv-staging-promote.sh" --check --quiet 2>&1 >/dev/null); src=$?
-      if [ "$src" -eq 1 ]; then
+      if [ "$src" -ne 0 ] && [ "$src" -ne 1 ]; then
+        why="${why:+$why
+}refused: the promotion check could not run (lv-staging-promote.sh --check exited $src), so nothing shows the promotion is cleared"
+      fi
+      if [ "$src" -ne 0 ]; then
         cat >&2 <<EOF
 Refusing: this project declares staging (projectProfile.staging), and the
 promotion of release to main is not cleared (lv-staging-promote.sh --check):

@@ -6,6 +6,21 @@ commits.
 
 ## Unreleased
 
+## 16.112.0 — 2026-12-19
+
+- On a project that declares staging, a separate worker now reviews the batch before it reaches
+  production. Once the full regression is green on the release tip, the sweep starts
+  `lv-staging-review.sh`: a fresh model on `orchestrator.models.securityReview`, with no tools,
+  handed the whole `main..release` diff as data. It writes the report, files a security bug for
+  each finding of a REJECT, and records the verdict. The deploy worker no longer reviews its own
+  batch, `--record-review` refuses any other unattended caller, and deploys wait for the review. A
+  diff over `stagingReview.maxDiffBytes` is left to a person (the coordinator's LVI-107).
+- The promote guard now fails closed on a staging project: a promotion check that crashed, is
+  missing or errored refuses the merge into `main` and its push, where before only a refusal did.
+- The staging promotion's post-ship checklist now finds the batch's plans from the registry and the
+  tree as well as from commit subjects, so a plan whose commits do not name it can no longer slip
+  past with unticked items (the coordinator's LVI-107).
+
 ## 16.111.0 — 2026-12-19
 
 - Workers are capped across the whole machine, not only per project. Each worker holds one of the

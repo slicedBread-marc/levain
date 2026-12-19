@@ -1187,6 +1187,33 @@ regress_tick() {
   fi
 }
 
+# staging_review_tick — the security review of a staging batch, by a worker of
+# its own (lv-staging-review.sh, the coordinator's LVI-107). DEPLOY is withheld
+# until the batch's review is recorded, and the deploy worker may not write
+# it, so the sweep starts the reviewer once the regression on the release tip
+# is green. It calls a model, so it waits on the sign-in and usage holds like
+# any dispatch; the reviewer takes a machine worker slot of its own.
+staging_review_tick() {
+  local why st
+  wf_staging_declared || return 0
+  if $dry_run; then
+    why=$("$SELF_DIR/lv-staging-review.sh" --due) && echo "would start the staging review ($why)"
+    return 0
+  fi
+  "$SELF_DIR/lv-staging-review.sh" --tick >/dev/null 2>&1 || true
+  # A review that could not finish is not retried for the same batch: said
+  # once, so the wait for a person is not a silent one.
+  st=$("$SELF_DIR/lv-staging-review.sh" --status 2>/dev/null)
+  if [ "$(printf '%s\n' "$st" | sed -n 's/^STAGING_REVIEW_RANGE=//p')" = "$("$SELF_DIR/lv-staging-promote.sh" --range 2>/dev/null)" ]; then
+    case "$(printf '%s\n' "$st" | sed -n 's/^STAGING_REVIEW_STATE=//p')" in
+      error|too-large)
+        skip_note deploy staging-review "deploys wait: the staging batch's security review did not finish ($(printf '%s\n' "$st" | sed -n 's/^STAGING_REVIEW_STATE=//p')) — a person reviews it (lv-staging-review.sh --now, or lv-staging-promote.sh --record-review … --by <name>)"
+        return 0 ;;
+    esac
+  fi
+  skip_clear deploy staging-review
+}
+
 # intake_tick — the tester-feedback sweep (lv-intake.sh, the coordinator's
 # LVI-077), in a project that opted in with intake.enabled: true. The daemon's
 # job only, like the security scan. It forks: the triage calls a model, and the
@@ -1294,6 +1321,8 @@ sweep() {
     SWEEP_LIVE=$(workers_live)
     return 0
   fi
+
+  staging_review_tick
 
   # A machine with no worker slot free (LVI-106) says so once per sweep, and
   # this sweep dispatches nothing more; the next one tries again.
