@@ -10,6 +10,9 @@
 #   4. .levain/deps-ignore.txt: LVI-071's format, 90-day limit, expiry.
 #   5. Lane: the grouped bug alone takes a standing trusted lane.
 #   6. Wired into the daily scan.
+#   7. Not re-filed (the coordinator's LVI-108): a NuGet major with builds only
+#      for a newer .NET, a major closed as won't-fix, a held runtime — and the
+#      newest usable release is offered instead.
 #
 # Usage: ./tests/deps-outdated.sh   Exit 0 if all pass, 1 on any failure.
 
@@ -46,6 +49,8 @@ echo '{ "left-pad": { "current": "1.1.0", "wanted": "1.1.0", "latest": "1.3.0" }
 STUB
 chmod +x "$BIN"/*
 export PATH="$BIN:$PATH" LV_DEPS_LATEST_DOTNET=10 LV_DEPS_LATEST_NODE=24
+# No network, and never the operator's own machine-wide config.
+export LV_DEPS_NUGET_URL="file://$TEST_DIR/nuget" LV_OPERATOR_CONFIG="$TEST_DIR/operator.yml"
 
 C="$TEST_DIR/client"; git init -q -b develop "$C"; cd "$C" || exit 1
 git config user.email t@t; git config user.name "Op Erator"
@@ -111,6 +116,72 @@ assert_has "an expired runtime ignore stops ignoring" "deps: .NET 8→10 major" 
 printf 'runtime:node 2027-06-01 later\n' > .levain/deps-ignore.txt; rm -rf bugs/open/*
 LV_DEPS_LATEST_DOTNET=8 LV_DEPS_TODAY=2027-05-01 "$D" >/dev/null
 assert_not "current runtime: nothing filed" "deps: .NET" "$(titles)"
+
+echo "7. postponed majors (LVI-108)"
+nuget() {   # nuget <pkg> <version> <group tfm>... — a nuspec, and the version in the index
+  local id v d g; id=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]'); v="$2"; d="$TEST_DIR/nuget/$id"; shift 2
+  mkdir -p "$d/$v"; echo "$v" >> "$d/versions"
+  { echo '<package><metadata><dependencies>'; for g in "$@"; do echo "<group targetFramework=\"$g\" />"; done; echo '</dependencies></metadata></package>'; } > "$d/$v/$id.nuspec"
+  printf '{"versions":[%s]}' "$(sed 's/.*/"&"/' "$d/versions" | paste -sd, -)" > "$d/index.json"
+}
+nuget Ef.Only 10.0.12 net10.0; nuget Ef.Only 10.0.17 net10.0; nuget Ef.Only 11.0.0-rc.1 net10.0; nuget Ef.Only 11.0.1 net11.0
+nuget Bcl.Both 11.0.1 net10.0 net11.0 .NETStandard2.0
+nuget Jump.Two 10.1.0 net8.0; nuget Jump.Two 11.0.1 net11.0
+nuget Std.Old 11.0.1 .NETStandard2.0
+nuget Cbor.Declined 10.0.17 net10.0; nuget Cbor.Declined 11.0.2 net10.0
+cat > "$BIN/dotnet" <<'STUB'
+#!/usr/bin/env bash
+cat <<OUT
+   [net${STUB_NET:-10}.0]:
+   > Ef.Only          10.0.12   10.0.12   11.0.1
+   > Bcl.Both         10.0.16   10.0.16   11.0.1
+   > Jump.Two         9.0.0     9.0.0     11.0.1
+   > Std.Old          10.0.0    10.0.0    11.0.1
+   > Cbor.Declined    10.0.16   10.0.16   11.0.2
+   > Private.Feed     1.0.0     1.0.0     2.0.0
+OUT
+STUB
+tfm() { printf '<Project><PropertyGroup><TargetFramework>net%s.0</TargetFramework></PropertyGroup></Project>\n' "$1" > src/App.csproj; printf 'FROM mcr.microsoft.com/dotnet/aspnet:%s.0\n' "$1" > Dockerfile; git add -A; git commit -qm "net$1"; }
+closed() {   # closed <NNN> <title> <note>
+  mkdir -p "bugs/closed/BUG-$1-x"; printf '# %s\n\n> **Status:** Closed\n\n## Notes\n%s\n' "$2" "$3" > "bugs/closed/BUG-$1-x/bug.md"
+}
+closed 801 "deps: Cbor.Declined 10.0.15→11.0.1 major" "Closed as won't-fix: postponed — closed by decision, not fixed"
+closed 802 "deps: Std.Old 10.0.0→11.0.1 major" "Fixed by plan: PLN-009-std"
+rm -rf bugs/open/* .levain/deps-ignore.txt package.json; tfm 10
+export LV_DEPS_LATEST_DOTNET=11
+out=$(LV_DEPS_TODAY=2027-06-01 "$D"); T=$(titles); E=$(cat .claude/orchestrator/events.log)
+assert_has "the receipt counts what was held" "DEPS_OUTDATED=2 grouped, 4 major, 1 runtime; 6 filed; 3 held" "$out"
+assert_not "a net11.0-only major is not filed on net10.0" "Ef.Only" "$T"
+assert_has "…with an event" "Ef.Only 10.0.12→11.0.1 not filed: no build for .NET 10; 10.0.17 offered instead" "$E"
+g=$(grep -l -xF "# deps: monthly update 2027-06" bugs/open/*/bug.md)
+assert_has "…its own line's newest stable patch is grouped instead" "- Ef.Only 10.0.12 → 10.0.17" "$(cat "$g")"
+assert_has "a major that still ships net10.0 is filed" "deps: Bcl.Both 10.0.16→11.0.1 major" "$T"
+assert_has "a netstandard-only major is filed" "deps: Std.Old 10.0.0→11.0.1 major" "$T"
+assert_has "an older major that fits is filed instead" "deps: Jump.Two 9.0.0→10.1.0 major" "$T"
+assert_has "a package the feed does not know is filed" "deps: Private.Feed 1.0.0→2.0.0 major" "$T"
+assert_not "a major closed as won't-fix is not filed, whatever its patch" "Cbor.Declined" "$T"
+assert_has "…its patches still are" "- Cbor.Declined 10.0.16 → 10.0.17" "$(cat "$g")"
+assert_has "no hold: the runtime is filed" "deps: .NET 10→11 major" "$T"
+
+rm -rf bugs/open/*; closed 803 "deps: .NET 10→11 major" "Closed as won't-fix: postponed — closed by decision, not fixed"
+LV_DEPS_TODAY=2027-07-01 "$D" >/dev/null
+assert_not "a runtime closed as won't-fix is not filed" "deps: .NET" "$(titles)"
+LV_DEPS_LATEST_DOTNET=12 LV_DEPS_TODAY=2027-08-01 "$D" >/dev/null
+assert_has "…the next runtime major is" "deps: .NET 10→12 major" "$(titles)"
+
+rm -rf bugs/open/* bugs/closed/BUG-803-x; printf 'deps:\n  hold_runtime: "dotnet:10"\n' > "$LV_OPERATOR_CONFIG"
+LV_DEPS_LATEST_DOTNET=12 LV_DEPS_TODAY=2027-09-01 "$D" >/dev/null
+assert_not "the operator's hold covers every project on that runtime" "deps: .NET" "$(titles)"
+assert_has "…with an event" ".NET 10→12 not filed: held by deps.hold_runtime" "$(cat .claude/orchestrator/events.log)"
+cp levain.yml "$TEST_DIR/levain.bak"; printf 'deps:\n  hold_runtime: none\n' >> levain.yml
+LV_DEPS_TODAY=2027-10-01 "$D" >/dev/null
+assert_has "a project opts out with none" "deps: .NET 10→11 major" "$(titles)"
+cp "$TEST_DIR/levain.bak" levain.yml
+
+rm -rf bugs/open/*; tfm 11
+STUB_NET=11 LV_DEPS_LATEST_DOTNET=12 LV_DEPS_TODAY=2027-11-01 "$D" >/dev/null; T=$(titles)
+assert_has "a project on 11 is not held by dotnet:10" "deps: .NET 11→12 major" "$T"
+assert_has "…and gets the net11.0-only major" "deps: Ef.Only 10.0.12→11.0.1 major" "$T"
 
 echo "6. wiring"
 assert_has "the daily scan runs it monthly" "lv-deps-outdated.sh" "$(grep -F 'lv-deps-outdated.sh' "$S/lv-security-daily.sh")"

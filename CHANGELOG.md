@@ -6,6 +6,17 @@ commits.
 
 ## Unreleased
 
+## 16.114.0 — 2026-12-22
+
+- The monthly dependency check no longer files upgrades a project cannot take or has already
+  declined (the coordinator's LVI-108). A NuGet major with builds only for a newer .NET than the
+  project targets is skipped, and so is a major closed as won't-fix, until the next major. In both
+  cases the newest usable release is offered instead, so patches on the line you stay on are no
+  longer hidden behind the newer major.
+- New setting `deps.hold_runtime` (for example `dotnet:10`) postpones a runtime upgrade with no
+  expiry, in a project's `levain.yml` or in the operator's `~/.config/levain/config.yml` for every
+  project on that runtime. Vulnerability findings are never held.
+
 ## 16.113.0 — 2026-12-19
 
 - The rack's daemon menu has a new line, "run the feedback sweep now (f)", in a project that declares

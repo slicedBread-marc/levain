@@ -265,8 +265,14 @@ post_deploy_logs_command: ""
 # month; each major, and a runtime a major behind the newest supported, → its own Medium bug.
 # Ignores: .levain/deps-ignore.txt, `<package|package@version|runtime:dotnet|runtime:node>
 # <expires YYYY-MM-DD> <reason>`, at most 90 days out.
+# Not filed: a NuGet major with builds only for a newer .NET than the project targets, and a major
+# already closed as won't-fix (the next major is filed again). hold_runtime postpones a runtime
+# upgrade with no expiry: `dotnet:10 node:24` holds a project while it is on that major. Unset, the
+# operator's ~/.config/levain/config.yml `deps.hold_runtime` applies, to every project on the
+# machine; `none` opts this one out. Vulnerability findings are never held.
 # deps:
 #   outdated_command: ""
+#   hold_runtime: ""
 
 # Docs drift (a client's LVI-085). lv-verify runs lv-docs-drift.sh develop on every plan: paths,
 # scripts, config keys, env vars, routes and public types the plan removed or renamed that tracked

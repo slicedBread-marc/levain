@@ -27,6 +27,23 @@
 #       available release still in support (.NET release metadata, the Node
 #       release schedule; LV_DEPS_LATEST_DOTNET / LV_DEPS_LATEST_NODE override)
 #
+# What is NOT filed (the coordinator's LVI-108), each with an event:
+#   - a NuGet major whose package has builds only for a newer .NET than the
+#     project targets: it cannot be restored there. Read from the package's
+#     nuspec (LV_DEPS_NUGET_URL overrides the feed); one that cannot be read, a
+#     private feed's, is filed as before
+#   - a major, or a runtime, already closed as won't-fix. The decision covers
+#     that target major (0.x: that minor), so the next major is filed again
+#   - a runtime major on a held runtime: deps.hold_runtime in levain.yml, else
+#     in the operator's ~/.config/levain/config.yml for every project on the
+#     machine. `dotnet:10 node:24` holds the projects ON those majors; a project
+#     on another is not held. No expiry: it stands until it is removed. `none`
+#     in levain.yml opts a project out of the operator's
+#   For the first two the newest usable release below that major is offered
+#   instead, because the tool reports only the newest of all and would
+#   otherwise hide every patch of the line the project stays on.
+#   The vulnerability scan (lv-security-scan.sh) reads none of this.
+#
 # .levain/deps-ignore.txt — LVI-071's allowlist format and rule:
 #   `<package | package@version | runtime:dotnet | runtime:node> <expires YYYY-MM-DD> <reason>`
 #   An entry with no expiry or one more than 90 days out is invalid; an
@@ -36,7 +53,7 @@
 #   --due          exit 0 (printing why) when this month's run has not happened,
 #                  1 when it has
 #
-# Output ends DEPS_OUTDATED=<n patch/minor> grouped, <m> major, <r> runtime; <f> filed
+# Output ends DEPS_OUTDATED=<n patch/minor> grouped, <m> major, <r> runtime; <f> filed[; <h> held]
 # Exit 0 · 2 usage.
 
 set -uo pipefail
@@ -87,7 +104,7 @@ ignored() {   # ignored <pkg> <to>
   printf '%s' "$ignores" | grep -ixF -- "$1" >/dev/null || printf '%s' "$ignores" | grep -ixF -- "$1@$2" >/dev/null
 }
 
-# ── Outdated packages → "<pkg>\t<from>\t<to>" ───────────────────────────────
+# ── Outdated packages → "<pkg>\t<from>\t<to>\t<.NET major, NuGet only>" ─────
 parse() {   # stdin: dotnet text, npm JSON or TSV
   lv_strip_cr lv_python -c '
 import json, re, sys
@@ -101,10 +118,15 @@ if s.startswith("{"):
             if frm and to and frm != to: print("%s\t%s\t%s" % (k, frm, to))
     except ValueError: pass
     sys.exit(0)
+tfm = ""
 for line in t.splitlines():
+    m = re.match(r"^\s*\[([^\]]+)\]", line)
+    if m:
+        v = re.match(r"net(\d+)\.\d", m.group(1)); tfm = v.group(1) if v else ""
+        continue
     m = re.match(r"^\s*>\s*(\S+)\s+(\S+)\s+(\S+)\s+(\S+)", line)
     if m:
-        if m.group(3) != m.group(4): print("%s\t%s\t%s" % (m.group(1), m.group(3), m.group(4)))
+        if m.group(3) != m.group(4): print("%s\t%s\t%s\t%s" % (m.group(1), m.group(3), m.group(4), tfm))
         continue
     p = line.split("\t")
     if len(p) == 3 and p[1] != p[2]: print(line)
@@ -131,17 +153,86 @@ outdated=$(printf '%s\n' "$outdated" | grep . | sort -u)
 
 major_of() { printf '%s' "$1" | sed -E 's/^[^0-9]*//; s/[^0-9].*$//'; }
 minor_of() { printf '%s' "$1" | sed -E 's/^[^0-9]*[0-9]+\.?//; s/[^0-9].*$//'; }
-grouped=""; majors=""
-while IFS=$'\t' read -r pkg from to; do
+is_major() {   # is_major <from> <to>
+  local fm tm; fm=$(major_of "$1"); tm=$(major_of "$2")
+  [ -n "$fm" ] && [ -n "$tm" ] && { [ "$tm" -gt "$fm" ] || { [ "$fm" -eq 0 ] && [ "$tm" -eq 0 ] && [ "$(minor_of "$2")" != "$(minor_of "$1")" ]; }; }
+}
+
+# ── Majors already decided, or that cannot be used (LVI-108) ────────────────
+line_of() { local m; m=$(major_of "$1"); if [ "$m" = 0 ]; then printf '0.%s' "$(minor_of "$1")"; else printf '%s' "$m"; fi; }
+# "<package>\t<target line>" of every major closed as won't-fix.
+declined=""
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  t=$(sed -nE '1,5s/^# deps: (.+) [^ ]+→([^ ]+) major$/\1	\2/p' "$f" | head -1)
+  [ -n "$t" ] && declined+="${t%%$'\t'*}"$'\t'"$(line_of "${t#*$'\t'}")"$'\n'
+done < <(grep -lE "^Closed as won't-fix:" "$ROOT"/bugs/closed/*/bug.md 2>/dev/null)
+declined_major() { printf '%s' "$declined" | grep -ixF -- "$1"$'\t'"$(line_of "$2")" >/dev/null; }
+
+NUGET="${LV_DEPS_NUGET_URL:-https://api.nuget.org/v3-flatcontainer}"
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+needs_newer_dotnet() {   # needs_newer_dotnet <pkg> <version> <.NET major> — 0 only when the nuspec says so
+  [ -n "$3" ] || return 1
+  local id v; id=$(lower "$1"); v=$(lower "$2")
+  [ "$(curl -fsS -m 20 "$NUGET/$id/$v/$id.nuspec" 2>/dev/null | LV_HAVE="$3" lv_strip_cr lv_python -c '
+import os, re, sys
+t = re.sub(r"<!--.*?-->", "", sys.stdin.read(), flags=re.S)
+have = int(os.environ["LV_HAVE"])
+groups = re.findall(r"<group\b([^>]*)>", t)
+# A group with no framework, or for anything but .NET 5+, is not a newer .NET.
+need = []
+for g in groups:
+    m = re.search(r"targetFramework\s*=\s*[\"\x27](?:net|\.NETCoreApp)(\d+)\.\d", g)
+    need.append(int(m.group(1)) if m else 0)
+print("yes" if need and min(need) > have else "no")' 2>/dev/null)" = yes ]
+}
+below() {   # below <pkg> <from> <refused version> — newest stable release of each line in between, newest first
+  local id; id=$(lower "$1")
+  curl -fsS -m 20 "$NUGET/$id/index.json" 2>/dev/null | LV_FROM="$2" LV_TO="$3" lv_strip_cr lv_python -c '
+import json, os, re, sys
+def key(v): return tuple((list(map(int, re.findall(r"\d+", v.split("+")[0].split("-")[0]))) + [0] * 4)[:4])
+def line(k): return k[:2] if k[0] == 0 else k[:1]
+try: vs = json.load(sys.stdin)["versions"]
+except Exception: sys.exit(0)
+lo, hi = key(os.environ["LV_FROM"]), key(os.environ["LV_TO"]); best = {}
+for v in vs:
+    k = key(v)
+    if "-" in v or k <= lo or k >= hi or line(k) == line(hi): continue
+    if line(k) not in best or k > best[line(k)][0]: best[line(k)] = (k, v)
+for k, v in sorted(best.values(), reverse=True): print(v)' 2>/dev/null
+}
+
+grouped=""; majors=""; held=0
+while IFS=$'\t' read -r pkg from to net; do
   [ -n "$pkg" ] || continue
   ignored "$pkg" "$to" && continue
-  fm=$(major_of "$from"); tm=$(major_of "$to")
-  if [ -n "$fm" ] && [ -n "$tm" ] && { [ "$tm" -gt "$fm" ] || { [ "$fm" -eq 0 ] && [ "$tm" -eq 0 ] && [ "$(minor_of "$to")" != "$(minor_of "$from")" ]; }; }; then
+  if is_major "$from" "$to"; then
+    why=""
+    if declined_major "$pkg" "$to"; then why="closed as won't-fix"
+    elif needs_newer_dotnet "$pkg" "$to" "$net"; then why="no build for .NET $net"; fi
+    if [ -n "$why" ]; then
+      held=$((held + 1)); alt=""
+      if [ -n "$net" ]; then
+        for v in $(below "$pkg" "$from" "$to"); do
+          is_major "$from" "$v" && declined_major "$pkg" "$v" && continue
+          needs_newer_dotnet "$pkg" "$v" "$net" && continue
+          alt="$v"; break
+        done
+      fi
+      wf_event deps "—" "$pkg ${from}→${to} not filed: $why${alt:+; $alt offered instead}"
+      { [ -n "$alt" ] && ! ignored "$pkg" "$alt"; } || continue
+      to="$alt"
+    fi
+  fi
+  if is_major "$from" "$to"; then
     majors+="$pkg"$'\t'"$from"$'\t'"$to"$'\n'
   else
     grouped+="$pkg"$'\t'"$from"$'\t'"$to"$'\n'
   fi
 done <<< "$outdated"
+# One package in projects on different .NETs reads as several rows.
+grouped=$(printf '%s' "$grouped" | sort -u); grouped+="${grouped:+$'\n'}"
+majors=$(printf '%s' "$majors" | sort -u); majors+="${majors:+$'\n'}"
 
 # ── Runtimes ────────────────────────────────────────────────────────────────
 latest_dotnet() {
@@ -163,6 +254,17 @@ try:
     ok = [int(k.lstrip("v").split(".")[0]) for k, v in d.items() if k.startswith("v") and not k.startswith("v0") and v.get("start", "9") <= t < v.get("end", "0")]
     print(max(ok))
 except Exception: pass' 2>/dev/null
+}
+hold=$(wf_cfg deps.hold_runtime ""); [ -n "$hold" ] || hold=$(wf_operator_cfg deps.hold_runtime "")
+for h in ${hold//,/ }; do
+  [[ "$h" =~ ^((dotnet|node):[0-9]+|none)$ ]] || wf_event deps "—" "deps.hold_runtime '$h' is not dotnet:<major>, node:<major> or none — ignored"
+done
+add_runtime() {   # add_runtime <name> <hold key> <from> <to>
+  local why=""
+  if [[ " ${hold//,/ } " == *" $2:$3 "* ]]; then why="held by deps.hold_runtime"
+  elif declined_major "$1" "$4"; then why="closed as won't-fix"; fi
+  if [ -n "$why" ]; then held=$((held + 1)); wf_event deps "—" "$1 $3→$4 not filed: $why"; return; fi
+  runtimes+="$1"$'\t'"$3"$'\t'"$4"$'\n'
 }
 runtimes=""   # "<name>\t<from>\t<to>"
 dn_have=""; nd_have=""
@@ -187,12 +289,12 @@ fi
 if [ -n "$dn_have" ] && ! printf '%s' "$ignores" | grep -ixF runtime:dotnet >/dev/null; then
   want=$(latest_dotnet)
   if [ -z "$want" ]; then wf_event deps "—" "runtime check skipped: .NET release metadata unreachable"
-  elif [ "$dn_have" -lt "$want" ]; then runtimes+=".NET"$'\t'"$dn_have"$'\t'"$want"$'\n'; fi
+  elif [ "$dn_have" -lt "$want" ]; then add_runtime .NET dotnet "$dn_have" "$want"; fi
 fi
 if [ -n "$nd_have" ] && ! printf '%s' "$ignores" | grep -ixF runtime:node >/dev/null; then
   want=$(latest_node)
   if [ -z "$want" ]; then wf_event deps "—" "runtime check skipped: Node release schedule unreachable"
-  elif [ "$nd_have" -lt "$want" ]; then runtimes+="Node"$'\t'"$nd_have"$'\t'"$want"$'\n'; fi
+  elif [ "$nd_have" -lt "$want" ]; then add_runtime Node node "$nd_have" "$want"; fi
 fi
 
 # ── Filing ──────────────────────────────────────────────────────────────────
@@ -232,6 +334,7 @@ while IFS=$'\t' read -r rt from to; do
 done <<< "$runtimes"
 
 result="$n_g grouped, $n_m major, $n_r runtime; $filed filed"
+[ "$held" -gt 0 ] && result+="; $held held"
 printf '%s\t%s\t%s\n' "$month" "$(wf_now)" "$result" > "$STATE"
 wf_event deps "—" "monthly check: $result"
 echo "DEPS_OUTDATED=$result"
