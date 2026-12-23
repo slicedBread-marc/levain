@@ -258,6 +258,11 @@ release-branches/release → release's own permanent worktree — staging enviro
 
    **`SUITE_RESULT=pass (flaky: N)` is a pass.** The script already reran the few tests a full run failed, alone, once, and they passed; it filed a Low `flaky:` bug for each (a client's LVI-072). Quote the line and the `SUITE_FLAKY=` beside it, and go on. A fail after that rerun lists only what still fails in `SUITE_FAILED=`; do **not** rerun the whole suite to second-guess it.
 
+   **`SUITE_RESULT=fail (never ran — …)` is not a failed suite**: the process died while queued
+   for a suite slot and no test ran (a client's LVI-003, a reboot). Run the same command once more
+   and act on that verdict; if it never ran again, treat it as a failure below, reported as
+   the environment.
+
    If tests fail, **first ask whether the suite was even in a position to judge**: re-run
    `scripts/lv-exec.sh lv-preflight.sh`. A prerequisite that went down mid-run implicates the
    environment, not the commits (WFI-028) — report it that way. Either way, do **not** push, and

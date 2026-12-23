@@ -401,6 +401,9 @@ and must be discarded, not reported.
     with `SUITE_CMD=` / `SUITE_LOG=` / `SUITE_RESULT=`. **Exit 0 pass, 1 build or
     suite failed, 2 no `test_command` configured** — 2 is a gap to note in
     `progress.md`, never a pass. The full output is in `SUITE_LOG`.
+    **`SUITE_RESULT=fail (never ran — …)` is not a failure of your code**: the
+    process died while queued for a suite slot and no test ran (a client's
+    LVI-003, a reboot). Run the same command again and act on that verdict.
 
     **If it prints `testMode: relaxed`, it ran only this plan's test scope**
     (or only the build, when nothing is in scope). That is the whole of this

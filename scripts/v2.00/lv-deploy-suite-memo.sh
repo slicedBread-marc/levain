@@ -90,8 +90,8 @@ case "$action" in
     # deploy memoized one and parked a one-commit batch for three days, then a
     # manual re-run passed. lv-suite-run.sh marks that shape in the status file.
     if [ -n "$log" ] && grep -qx 'SUITE_INCONCLUSIVE=1' "$log.status" 2>/dev/null; then
-      echo "lv-deploy-suite-memo: not recorded — that run was inconclusive (no result after the" >&2
-      echo "  test banner), which says nothing about this batch. Run the suite again instead." >&2
+      echo "lv-deploy-suite-memo: not recorded — that run was inconclusive (it never ran, or printed no" >&2
+      echo "  result after the test banner), which says nothing about this batch. Run the suite again instead." >&2
       exit 3
     fi
     printf 'tip=%s\nat=%s\nsummary=%s\nlog=%s\n' \

@@ -167,6 +167,8 @@ Agent(model: haiku, prompt: "In feature-branches/PLN-NNN-<slug>/, build and then
   foreground suite call is killed at the 600-second Bash ceiling, and a full suite under load
   outlasts it (a client's LVI-035). Once it exits 0 or 1, `cp <SUITE_HANDLE> /tmp/wf-tests-PLN-NNN.log`
   — the handle IS the full output — and read the counts from it.
+  If SUITE_RESULT says 'never ran', the process died in the slot queue and no test ran: start it
+  once more the same way and report that run (a client's LVI-003).
   Quote the SUITE_CMD=, SUITE_LOG= and SUITE_RESULT= lines verbatim. If SUITE_RESULT says
   'reused', the suite was not run now: read the counts and any failure lines from the log named
   in SUITE_REUSED_FROM=, and say 'reused from <that log>' in your report.

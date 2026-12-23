@@ -55,6 +55,9 @@
 #                    then nothing; exit 1 like any non-pass, and <log>.status
 #                    carries SUITE_INCONCLUSIVE=1 (LVI-010). Retry it; never
 #                    record it as a red suite
+#   SUITE_RESULT=fail (never ran — …)  — the process died while still queued for
+#                    a suite slot, so no test ran (a client's LVI-003). The
+#                    status carries SUITE_INCONCLUSIVE=1: run it again
 #   SUITE_RESULT=pass (reused <log>, <tip>, <ended>)   — on a reuse hit, with
 #   SUITE_REUSED_FROM=<the original log>, which holds the real output
 #
@@ -657,8 +660,15 @@ printf 'SUITE_PID=%s\n' "$$" >> "$LOG.meta"
 # a dead pid until somebody reaped it.
 finished=false
 RUN_RESULT=""
+QUEUE_ENTRY=""
+#
+# A run that dies still queued for its slot ran no test, and says so (a
+# client's LVI-003): a reboot ended about twenty queued suites at once, and
+# each one read as a red suite.
 on_exit() {
-  if [ -n "$child" ] && ! $finished; then
+  if [ -n "$child" ] && ! $finished && [ -n "$QUEUE_ENTRY" ]; then
+    wf_suite_never_ran "$LOG"
+  elif [ -n "$child" ] && ! $finished; then
     printf "SUITE_LOG=%s\nSUITE_RESULT=fail (the suite process died before it finished — see the log)\n" "$LOG" > "$LOG.status"
   fi
   slot_release

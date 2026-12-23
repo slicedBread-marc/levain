@@ -31,6 +31,11 @@
 # treats it as either is the bug this script exists to make impossible.
 # 4 (--park only) SUITE_PARKED: end the turn now and exit cleanly.
 #
+# A suite whose process is gone without leaving a verdict (kill -9, a power
+# cut) is given one here, from the SUITE_PID its .meta records: exit 1, and
+# "never ran" when it was still queued for a slot (a client's LVI-003).
+# Otherwise it would read as queued or running for ever.
+#
 # PARKING (a client's LVI-073)
 #
 # A 30-60 minute suite waited for in 9-minute slices keeps a model session
@@ -102,10 +107,36 @@ if ! $park && command -v caffeinate >/dev/null 2>&1 && [ -z "${LV_SUITE_WAIT_NO_
   caffeinate -i -w $$ >/dev/null 2>&1 &
 fi
 
+# suite_gone — the recorded process is not running any more. The command name is
+# checked too: after a reboot the pid may belong to something else. No recorded
+# pid (a child not yet scheduled) says nothing, so it is not gone.
+suite_gone() {
+  local pid
+  pid=$(sed -n 's/^SUITE_PID=//p' "$handle.meta" 2>/dev/null | tail -1)
+  [ -n "$pid" ] || return 1
+  kill -0 "$pid" 2>/dev/null || return 0
+  command -v ps >/dev/null 2>&1 || return 1
+  case "$(ps -ww -o command= -p "$pid" 2>/dev/null)" in *lv-suite-run.sh*|"") return 1 ;; esac
+  return 0
+}
+
 started=$(date +%s)
 deadline=$((started + timeout))
 waited=0
 while [ ! -f "$status" ]; do
+  # The status is looked for again after the process is found gone: a suite
+  # writes its verdict and then exits.
+  if suite_gone && [ ! -f "$status" ]; then
+    if [ -f "$handle.queued" ]; then
+      # shellcheck source=lv-orch-lib.sh
+      source "$(cd "$(dirname "$0")" && pwd)/lv-orch-lib.sh"
+      wf_suite_never_ran "$handle"
+      rm -f "$handle.queued"
+    else
+      printf 'SUITE_LOG=%s\nSUITE_RESULT=fail (the suite process died before it finished — see the log)\n' "$handle" > "$status"
+    fi
+    break
+  fi
   now=$(date +%s)
   waited=$((now - started))
   [ "$now" -ge "$deadline" ] && break

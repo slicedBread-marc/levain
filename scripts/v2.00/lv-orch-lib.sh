@@ -3380,6 +3380,16 @@ wf_slot_priority() {
   case "$1" in deploy*) echo 0 ;; release*) echo 1 ;; *) echo 2 ;; esac
 }
 
+# wf_suite_never_ran <log> — the verdict of a detached suite whose process died
+# while still queued for a slot: no test ran, so it is no result about the code
+# (a client's LVI-003). SUITE_INCONCLUSIVE keeps it out of the deploy memo and
+# the nightly regression's red. No SUITE_TIP: it measured no tree.
+wf_suite_never_ran() {
+  printf 'SUITE_LOG=%s\nSUITE_RESULT=%s\nSUITE_INCONCLUSIVE=1\n' "$1" \
+    "fail (never ran — the process died while queued for a suite slot; no test ran, so this says nothing about the code: run it again)" \
+    > "$1.status"
+}
+
 _wf_pid_live() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
 
 # wf_slot_reap — drop every slot and queue entry whose process is gone. A slot

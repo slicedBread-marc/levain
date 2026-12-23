@@ -6,6 +6,15 @@ commits.
 
 ## Unreleased
 
+## 16.114.1 — 2026-12-23
+
+- A suite that dies while still waiting for a suite slot now says it never ran, instead of reading as
+  a failed suite (a client's LVI-003). A reboot had ended about twenty queued suites at once, and each
+  was reported as red. The verdict is `SUITE_RESULT=fail (never ran — …)`, marked inconclusive so no
+  deploy or regression records it as a failure, and the skills run it again. A suite killed without
+  leaving any verdict no longer reads as queued or running for ever: `lv-suite-wait.sh` sees that its
+  process is gone and reports it.
+
 ## 16.114.0 — 2026-12-22
 
 - The monthly dependency check no longer files upgrades a project cannot take or has already

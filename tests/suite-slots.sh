@@ -163,6 +163,44 @@ assert_eq "then it runs and passes" "0" "$rc"
 has "its status records the queue time" "$out" "^SUITE_QUEUED=[0-9]+$"
 
 # ═══════════════════════════════════════════════════════════════════════
+section "A suite that dies in the queue never ran, and says so (a client's LVI-003)"
+
+# A reboot ended about twenty queued suites; each was reported as a red suite.
+queued_run() {   # sets $h and $qpid: a detached run waiting behind A
+  h=$(TAG=Q HOLD=0 "$RUN" --label implement-PLN-3 --no-reuse --detach 2>&1 | sed -n 's/^SUITE_HANDLE=//p' | head -1)
+  for _ in $(seq 1 50); do [ -f "$h.queued" ] && break; sleep 0.1; done
+  qpid=$(sed -n 's/^SUITE_PID=//p' "$h.meta" | tail -1)
+}
+: > "$EV"
+TAG=A HOLD=6 "$RUN" --label release --no-reuse > /dev/null 2>&1 &
+pa=$!
+wait_slot
+queued_run
+kill -TERM "$qpid"
+for _ in $(seq 1 30); do [ -f "$h.status" ] && break; sleep 0.1; done
+out=$("$WAIT" "$h" --timeout 0 2>&1); rc=$?
+assert_eq "TERM while queued: exit 1, never a pass" "1" "$rc"
+has "…it says it never ran" "$out" "^SUITE_RESULT=fail \(never ran"
+has "…and is inconclusive, so no deploy memo records it" "$out" "^SUITE_INCONCLUSIVE=1$"
+queued_run
+kill -KILL "$qpid"; sleep 0.3
+out=$("$WAIT" "$h" --timeout 0 2>&1); rc=$?
+assert_eq "KILL while queued leaves no verdict; the wait gives one, exit 1" "1" "$rc"
+has "…never ran, not queued for ever" "$out" "^SUITE_RESULT=fail \(never ran"
+hasnt "…and neither run started a test" "$(cat "$EV")" "Q"
+wait "$pa"
+
+h=$(TAG=K HOLD=5 "$RUN" --label release --no-reuse --detach 2>&1 | sed -n 's/^SUITE_HANDLE=//p' | head -1)
+for _ in $(seq 1 50); do grep -q "start K" "$EV" && break; sleep 0.1; done
+out=$("$WAIT" "$h" --timeout 0 2>&1); rc=$?
+assert_eq "a live run is still running" "3" "$rc"
+kill -KILL "$(sed -n 's/^SUITE_PID=//p' "$h.meta" | tail -1)"; sleep 0.3
+out=$("$WAIT" "$h" --timeout 0 2>&1); rc=$?
+assert_eq "KILL mid-run: exit 1" "1" "$rc"
+has "…died before it finished" "$out" "^SUITE_RESULT=fail \(the suite process died"
+hasnt "…which is not 'never ran'" "$out" "never ran"
+
+# ═══════════════════════════════════════════════════════════════════════
 section "Slot count: LV_SUITE_SLOTS, then the operator's suite.slots"
 
 # shellcheck source=/dev/null

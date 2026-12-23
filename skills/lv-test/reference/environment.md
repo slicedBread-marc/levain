@@ -63,7 +63,7 @@ Read from [../SKILL.md](../SKILL.md) Testing step 3 (sign-in, container, devices
    | What you see | What it is |
    |-|-|
    | assertion failures, named tests, expected-vs-actual | a **test result** — classify it as normal |
-   | the runner could not start, could not restore, could not write its results file, `DirectoryNotFoundException`, `No such file or directory`, a path that does not exist | an **infrastructure error** — there is no test result here at all |
+   | the runner could not start, could not restore, could not write its results file, `DirectoryNotFoundException`, `No such file or directory`, a path that does not exist, `SUITE_RESULT=fail (never ran — …)` (the process died while queued, LVI-003) | an **infrastructure error** — there is no test result here at all |
 
    An infrastructure error is **never** a finding and **never** a state transition. Fix the environment and re-run, or file it with `lv-issue.sh` and stop. client-a's PLN-111 (WFI-172): the plan was already `complete`, its worktree removed, so the runner resolved its relative `TestResults/` directory against a deleted working directory and could not write the TOOL. That single writer failure was reported as "29 errors", written up as a finding, and used to move the plan `complete → active`. Re-running the suite on develop gave 871 total, 0 failed. **A count of "errors" with no named test behind it is the signature** — read the message before you believe the number.
 
