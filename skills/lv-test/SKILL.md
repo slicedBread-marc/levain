@@ -313,7 +313,7 @@ It prints a `TREE … @ feature/… <sha> (<time>)` stamp. **Record that stamp i
    ../../scripts/lv-exec.sh lv-a11y-check.sh PLN-NNN "http://localhost:$FEATURE_PORT" /signup /account   # A11Y=pass | fail | baseline-written | disabled | error
    ```
    It runs axe-core (WCAG 2.1 A and AA) on each path at every `accessibility.viewports` size and compares with `.levain/a11y-baseline.json`. **No manual criterion and no gate — never ask a person about it.**
-   - `A11Y=pass`, `baseline-written` (first run: report only), `disabled` — quote the line in the report and carry on. A report-only line about violations below `failOn` is quoted, nothing more.
+   - `A11Y=pass`, `baseline-written` (first run: report only), `disabled` — quote the line in the report and carry on. A report-only line (violations below `failOn`, or in the shared layout and already in the baseline on another page, LVI-090) is quoted, nothing more.
    - `A11Y=error` (exit 2) — no page could be checked; quote it and carry on. It is never a finding.
    - `A11Y=fail` (exit 1) — it has appended `- [ ] **A11y**: <path> <rule> (<impact>) <target> ← PLAN-SCOPED` lines to findings.md. After the suite is joined (step 4), route the plan back to the builder — this is the one acceptance finding that goes **`testing → active`**, not to draft, by the operator's decision for LVI-084: `../../scripts/lv-exec.sh lv-registry-update.sh PLN-NNN testing active --commit "test(PLN-NNN-<slug>): accessibility violations — back to builder" --add plans/PLN-NNN-<slug>/findings.md`, unclaim, exit 0.
 4. **Join the suite section — but not here.** Step 3a started it, detached; this step collects it, and *when* is the point of the split (LVI-034). Step 3c's headless runs overlap the suite instead of following it:

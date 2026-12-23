@@ -81,6 +81,28 @@ HTML
   assert_has "…as a PLAN-SCOPED line" "**A11y**: /page.html label (critical) #email ← PLAN-SCOPED" "$out"
   assert_has "…appended unchecked to findings.md" "- [ ] **A11y**: /page.html button-name (critical) #go ← PLAN-SCOPED" "$(cat plans/PLN-008-form/findings.md)"
   assert_has "…routing the plan back to active" "active" "$("$S/lv-findings-route.sh" plans/PLN-008-form 2>/dev/null)"
+
+  # A client's LVI-090: a header button baselined on one page was charged to a
+  # plan that only visited another page of the same layout.
+  hdr='<header><button id="lang"></button></header>'
+  page() { printf '<!doctype html><html lang="en"><head><title>P</title></head><body>%s<main><h1>P</h1>%s</main></body></html>\n' "$1" "$2"; }
+  page "$hdr" "" > "$W/round.html"; page "$hdr" "<p>x</p>" > "$W/pass.html"
+  page "$hdr" '<button id="own"></button>' > "$W/own.html"
+  page '<header><button id="fresh"></button></header>' "" > "$W/fresh.html"
+  page "" '<header><button id="lang"></button></header>' > "$W/inmain.html"
+  cp .levain/a11y-baseline.json "$TEST_DIR/bl.json"
+  printf '{"/round.html|button-name|#lang": {"impact": "critical"}, "__paths__": ["/round.html"]}\n' > .levain/a11y-baseline.json
+  one() { "$S/lv-a11y-check.sh" PLN-008 "file://$W" "$1" 2>&1; echo "rc=$?"; }
+  one /pass.html > "$TEST_DIR/o1"; one /own.html > "$TEST_DIR/o2"; one /fresh.html > "$TEST_DIR/o3"; one /inmain.html > "$TEST_DIR/o4"
+  assert_eq "a layout violation baselined on another page: pass" "rc=0" "$(tail -1 "$TEST_DIR/o1")"
+  assert_has "…said in one report-only line" "1 violation(s) in the shared layout" "$(cat "$TEST_DIR/o1")"
+  assert_eq "the page's own new violation still fails" "rc=1" "$(tail -1 "$TEST_DIR/o2")"
+  assert_has "…naming it" "/own.html button-name (critical) #own ← PLAN-SCOPED" "$(cat "$TEST_DIR/o2")"
+  assert_not "…and not the header's" "#lang ←" "$(cat "$TEST_DIR/o2")"
+  assert_eq "a layout violation in no baseline fails" "rc=1" "$(tail -1 "$TEST_DIR/o3")"
+  assert_eq "the same selector inside main is the page's own: fails" "rc=1" "$(tail -1 "$TEST_DIR/o4")"
+  cp "$TEST_DIR/bl.json" .levain/a11y-baseline.json
+
   printf 'project_slug: "ay"\naccessibility:\n  failOn: critical\n  viewports:\n    - 390x844\n    - 1024x768\n' > levain.yml
   cat > "$W/low.html" <<'HTML'
 <!doctype html><html lang="en"><head><title>Low</title></head><body><main><h1>Low</h1>

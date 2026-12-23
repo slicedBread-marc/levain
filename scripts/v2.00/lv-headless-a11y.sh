@@ -10,7 +10,10 @@
 # Output (stdout), one JSON array, one entry per violating element:
 #   [{"rule":"label","impact":"critical","target":"#email","count":1}, …]
 # count is how many times that rule hit that target. Sorted by impact, worst
-# first.
+# first. An element in the page's frame — inside header, nav or footer (or
+# their roles) and outside main — also carries "shared":true, so
+# lv-a11y-check.sh can tell a layout's violation from the page's own (a
+# client's LVI-090).
 #
 # Exit 0 no violations · 1 violations (the JSON says which) · 2 no result:
 # stdout "ERROR <reason>" (no node, install failed, navigation or an action
@@ -52,14 +55,18 @@ try {
   await page.addScriptTag({ path: axeJs });
   const result = await page.evaluate(async () => {
     // eslint-disable-next-line no-undef
-    const r = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } });
-    return r.violations.map(v => ({ rule: v.id, impact: v.impact || 'minor', targets: v.nodes.map(n => n.target.join(' ')) }));
+    const r = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, elementRef: true });
+    const FRAME = 'header,nav,footer,[role=banner],[role=navigation],[role=contentinfo]';
+    // No element for a node inside an iframe: not shared.
+    const shared = el => !!(el && el.closest(FRAME) && !el.closest('main,[role=main]'));
+    return r.violations.map(v => ({ rule: v.id, impact: v.impact || 'minor', targets: v.nodes.map(n => ({ target: n.target.join(' '), shared: shared(n.element) })) }));
   });
   await browser.close();
   const rows = new Map();
-  for (const v of result) for (const t of v.targets) {
+  for (const v of result) for (const { target: t, shared } of v.targets) {
     const k = v.rule + '\u0000' + t;
     const row = rows.get(k) || { rule: v.rule, impact: v.impact, target: t, count: 0 };
+    if (shared) row.shared = true;
     row.count++; rows.set(k, row);
   }
   const out = [...rows.values()].sort((a, b) => (ORDER[a.impact] ?? 9) - (ORDER[b.impact] ?? 9) || a.rule.localeCompare(b.rule) || a.target.localeCompare(b.target));

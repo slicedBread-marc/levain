@@ -13,6 +13,13 @@
 #       unchecked to the plan's findings.md under `## Accessibility — <date>`;
 #       exit 1, and the plan goes back to active
 #   Below failOn → one report-only summary line
+#   In the shared layout (header, nav, footer, outside main), and the same
+#     rule + target is in the baseline for another path → one report-only
+#     line. The baseline knows only the paths some plan has visited, so a
+#     header button baselined on /round read as new on every other page and
+#     sent back a plan that never touched it (a client's LVI-090). A page's
+#     own content is never excused this way: `#email` on two pages is two
+#     elements.
 #   No baseline yet → report-only: the baseline is written (on develop,
 #     committed) from what this run found, and nothing is sent back
 #
@@ -103,14 +110,16 @@ import json, os, sys
 bl_path, fail_on, had, refresh = sys.argv[1], sys.argv[2], sys.argv[3] == "true", sys.argv[4] == "true"
 RANK = {"critical": 4, "serious": 3, "moderate": 2, "minor": 1}
 floor = RANK.get(fail_on, 3)
-found = {}
+found, shared = {}, set()
 for line in os.environ["LV_RESULTS"].splitlines():
     if "\t" not in line: continue
     path, js = line.split("\t", 1)
     try: rows = json.loads(js or "[]")
     except ValueError: continue
     for r in rows:
-        found["%s|%s|%s" % (path, r["rule"], r["target"])] = r.get("impact") or "minor"
+        k = "%s|%s|%s" % (path, r["rule"], r["target"])
+        found[k] = r.get("impact") or "minor"
+        if r.get("shared"): shared.add(k)
 base = {}
 if had:
     try: base = json.load(open(bl_path))
@@ -122,15 +131,20 @@ if not had or refresh:
     json.dump(out, open(bl_path, "w"), indent=1)
     print("WROTE\t%d" % len(found))
     sys.exit(0)
-below = 0
+below = layout = 0
+known = {k.split("|", 1)[1] for k in base if "|" in k}
 for k, imp in sorted(found.items(), key=lambda kv: (-RANK.get(kv[1], 0), kv[0])):
     if k in base and k != "__paths__": continue
+    if k in shared and k.split("|", 1)[1] in known:
+        layout += 1
+        continue
     if RANK.get(imp, 0) >= floor:
         path, rule, target = k.split("|", 2)
         print("NEW\t%s\t%s\t%s\t%s" % (path, rule, imp, target))
     else:
         below += 1
 print("BELOW\t%d" % below)
+print("LAYOUT\t%d" % layout)
 PY
 )
 
@@ -148,6 +162,8 @@ fi
 new=$(printf '%s\n' "$verdict" | grep '^NEW' || true)
 below=$(printf '%s\n' "$verdict" | sed -n 's/^BELOW\t//p'); below=${below:-0}
 [ "$below" -gt 0 ] && echo "A11y (report only): $below new violation(s) below $fail_on"
+layout=$(printf '%s\n' "$verdict" | sed -n 's/^LAYOUT\t//p'); layout=${layout:-0}
+[ "$layout" -gt 0 ] && echo "A11y (report only): $layout violation(s) in the shared layout, already in the baseline on another page"
 if [ -z "$new" ]; then echo "A11Y=pass"; exit 0; fi
 
 lines=$(printf '%s\n' "$new" | awk -F'\t' '{ printf "- [ ] **A11y**: %s %s (%s) %s ← PLAN-SCOPED\n", $2, $3, $4, $5 }')

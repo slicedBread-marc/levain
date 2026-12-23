@@ -6,6 +6,14 @@ commits.
 
 ## Unreleased
 
+## 16.114.2 — 2026-12-23
+
+- The accessibility check no longer charges a plan for a violation in the shared layout that is already
+  known on another page (a client's LVI-090). The baseline knew a header button only on the one page a
+  plan had visited, so the same button on every other page read as new and sent plans back to the
+  builder. An element in the header, nav or footer whose rule and target are in the baseline for any
+  page is now one report-only line. A page's own content is judged per page, as before.
+
 ## 16.114.1 — 2026-12-23
 
 - A suite that dies while still waiting for a suite slot now says it never ran, instead of reading as
