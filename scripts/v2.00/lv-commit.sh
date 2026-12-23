@@ -358,6 +358,70 @@ if [ "${#changed[@]}" -gt 0 ] && [ -x "$(dirname "$0")/lv-security-scan.sh" ]; t
   fi
 fi
 
+# stash_holding — "<marker> <path>" for each requested path a live lv-stash.sh
+# entry holds. Files this commit already carries are left out. When it carries
+# something, a bare top-level name (`plans`, `bugs`) is not asked about: too
+# much of what a stash holds under one is somebody else's.
+stash_holding() {
+  local gd m sha p f files held=""
+  gd=$(git rev-parse --git-dir 2>/dev/null) || return 0
+  for m in "$gd"/wf-stash-*; do
+    [ -f "$m" ] || continue
+    sha=$(tr -d '[:space:]' < "$m" 2>/dev/null || true)
+    [ -n "$sha" ] || continue
+    git cat-file -e "$sha^{commit}" 2>/dev/null || continue
+    for p in "${paths[@]+"${paths[@]}"}"; do
+      if [ "${#changed[@]}" -gt 0 ] && [ -d "$p" ]; then
+        case "$p" in */*) ;; *) continue ;; esac
+      fi
+      # Tracked changes: the stash commit against its base. Untracked files:
+      # the third parent, present only when --include-untracked saved some.
+      files=$(git diff --name-only --no-renames "$sha^1" "$sha" -- "$p" 2>/dev/null || true)
+      if git rev-parse -q --verify "$sha^3" >/dev/null 2>&1; then
+        files="$files"$'\n'"$(git ls-tree -r --name-only "$sha^3" -- "$p" 2>/dev/null || true)"
+      fi
+      while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        case $'\n'"$(printf '%s\n' "${changed[@]+"${changed[@]}"}")"$'\n' in *$'\n'"$f"$'\n'*) continue ;; esac
+        held="$held$m $p"$'\n'
+        break
+      done <<< "$files"
+    done
+  done
+  printf '%s' "$held"
+}
+
+# wait_for_pop — $held's stashes, waited for up to LV_COMMIT_STASH_WAIT seconds;
+# then this commit is run again, once. Returns only when that did not help.
+wait_for_pop() {
+  local wait_max="${LV_COMMIT_STASH_WAIT:-90}" waited=0 again=() a
+  [ -z "${LV_COMMIT_STASH_RETRIED:-}" ] || return 0
+  # Not while holding the commit lock: the stash's owner commits its own
+  # restored work through this script right after its pop.
+  wf_lock_release commit
+  echo "lv-commit: a concurrent lv-stash.sh push holds these paths — waiting up to ${wait_max}s for its pop:" >&2
+  printf '%s' "$held" | sed 's|^.*/wf-stash-|           stash |' >&2
+  while [ -n "$held" ] && [ "$waited" -lt "$wait_max" ]; do
+    sleep 1
+    waited=$((waited + 1))
+    held=$(stash_holding)
+  done
+  [ -z "$held" ] || return 0
+  # The first pass already made its commit: no empty marker on top of it.
+  for a in "${orig_args[@]}"; do
+    [ "$a" = "--allow-empty" ] && [ "${#changed[@]}" -gt 0 ] && continue
+    again+=("$a")
+  done
+  cd "$orig_pwd"
+  LV_COMMIT_STASH_RETRIED=1 exec "$0" "${again[@]}"
+}
+
+# Taken now, not after the commit: the stash can be popped while the commit
+# runs, and the path would then be back, uncommitted, with nothing to show it
+# had ever been missing.
+held=""
+if [ "${#changed[@]}" -gt 0 ]; then held=$(stash_holding); fi
+
 if [ "${#changed[@]}" -gt 0 ]; then
   git commit -q -m "$message" -- "${changed[@]}"
   echo "committed ${#changed[@]} path(s): $message"
@@ -380,6 +444,20 @@ if [ "${#changed[@]}" -gt 0 ]; then
     echo "  $p"
     shown=$((shown + 1))
   done
+  # Some of what was asked for is in a concurrent run's stash (a client's
+  # LVI-004). A verify worker's transition committed REGISTRY.md alone, exit
+  # 0, because another worker's `lv-stash.sh push merge` held its findings.md
+  # for those two seconds. The check further down asks only when nothing was
+  # staged. What was here is committed first, so no staged row sits in the
+  # index while the other run merges; the rest follows in a second commit.
+  if [ -n "$held" ]; then
+    wait_for_pop
+    echo "lv-commit: the commit above is INCOMPLETE — these requested paths are held in an unrestored lv-stash entry:" >&2
+    printf '%s' "$held" | sed 's|^\(.*\)/wf-stash-\([^ ]*\) |           \2 (\1/wf-stash-\2): |' >&2
+    echo "           They return when that run pops it (lv-stash.sh pop <label>); commit them then" >&2
+    echo "           with this script. Do not recreate the files: the pop would conflict." >&2
+    exit 1
+  fi
   exit 0
 fi
 
@@ -428,47 +506,9 @@ fi
 # (the marker goes when it lands), then run this commit again, once. A stash
 # that never comes back — an lv-test that died between push and pop — fails
 # loudly, naming it, which is the state the work is really in.
-stash_holding() {
-  local gd m sha p held=""
-  gd=$(git rev-parse --git-dir 2>/dev/null) || return 0
-  for m in "$gd"/wf-stash-*; do
-    [ -f "$m" ] || continue
-    sha=$(tr -d '[:space:]' < "$m" 2>/dev/null || true)
-    [ -n "$sha" ] || continue
-    git cat-file -e "$sha^{commit}" 2>/dev/null || continue
-    for p in "${paths[@]+"${paths[@]}"}"; do
-      # Tracked changes: the stash commit against its base. Untracked files:
-      # the third parent, present only when --include-untracked saved some.
-      if [ -n "$(git diff --name-only --no-renames "$sha^1" "$sha" -- "$p" 2>/dev/null)" ] \
-         || { git rev-parse -q --verify "$sha^3" >/dev/null 2>&1 \
-              && [ -n "$(git ls-tree -r --name-only "$sha^3" -- "$p" 2>/dev/null)" ]; }; then
-        held="$held$m $p"$'\n'
-      fi
-    done
-  done
-  printf '%s' "$held"
-}
-
 held=$(stash_holding)
 if [ -n "$held" ]; then
-  wait_max="${LV_COMMIT_STASH_WAIT:-90}"
-  if [ -z "${LV_COMMIT_STASH_RETRIED:-}" ]; then
-    # Not while holding the commit lock: the stash's owner commits its own
-    # restored work through this script right after its pop.
-    wf_lock_release commit
-    echo "lv-commit: a concurrent lv-stash.sh push holds these paths — waiting up to ${wait_max}s for its pop:" >&2
-    printf '%s' "$held" | sed 's|^.*/wf-stash-|           stash |' >&2
-    waited=0
-    while [ -n "$held" ] && [ "$waited" -lt "$wait_max" ]; do
-      sleep 1
-      waited=$((waited + 1))
-      held=$(stash_holding)
-    done
-    if [ -z "$held" ]; then
-      cd "$orig_pwd"
-      LV_COMMIT_STASH_RETRIED=1 exec "$0" "${orig_args[@]}"
-    fi
-  fi
+  wait_for_pop
   echo "lv-commit: nothing is staged, and these paths are held in an unrestored lv-stash entry:" >&2
   printf '%s' "$held" | sed 's|^\(.*\)/wf-stash-\([^ ]*\) |           \2 (\1/wf-stash-\2): |' >&2
   echo "           Your write was swept into another run's stash, not lost — and NOT committed." >&2

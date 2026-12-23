@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.114.3 — 2026-12-23
+
+- A registry update no longer leaves a plan's findings behind when another worker's merge has the
+  working tree stashed (a client's LVI-004). `lv-commit.sh` committed `REGISTRY.md` alone and exited
+  0 while `findings.md` sat in the other worker's stash. It now waits for the stash to be restored and
+  commits the rest, or exits 1 naming what is missing.
+
 ## 16.114.2 — 2026-12-23
 
 - The accessibility check no longer charges a plan for a violation in the shared layout that is already
