@@ -85,6 +85,14 @@
 # waits at most 10 minutes (LV_SUITE_ATTENDED_MAX_WAIT) before running anyway
 # with a warning.
 #
+# A filter that names every test project is a full suite in all but name, and
+# takes a full slot (the coordinator's LVI-111; covers_whole_suite below).
+#
+# `suite: cores:` in the same operator config (or LV_SUITE_CORES) caps the cores
+# one run's build and tests spread over. Unset, a run uses them all. It reaches
+# .NET as DOTNET_PROCESSOR_COUNT, which sets MSBuild's and xUnit's parallelism;
+# any other runner can read LV_SUITE_CORES in its own command.
+#
 # RELAXED TEST MODE (the coordinator's LVI-074, phase 2)
 #
 # While wf_test_mode answers `relaxed` (pre-launch only), a run asked for with
@@ -881,12 +889,63 @@ if [ -n "$scope_error" ]; then
   exit 1
 fi
 
+# covers_whole_suite — does this filtered run select every test anyway? Six
+# clients declared `testScopes: unit: <Project>.Tests`, the name of their only
+# test assembly, so each verify ran the whole suite from the scoped pool: up to
+# four whole suites at once on 12 cores, load 60-120 (the coordinator's LVI-111).
+#
+# Answered for `dotnet test` only, where a scope is a name: yes when every test
+# project's name contains one of the filter's values. An exclusion or an "and"
+# narrows in ways this does not work out, so those stay scoped.
+covers_whole_suite() {
+  local projects p name values v hit
+  case "$TEST_CMD" in *"dotnet test"*) ;; *) return 1 ;; esac
+  case "$EXTRAS" in *'!'*|*'&'*|*--filter-not-*) return 1 ;; esac
+  values=$(printf '%s\n' "$EXTRAS" \
+    | grep -oE "FullyQualifiedName~[A-Za-z0-9_.]+|--filter-(class|namespace)[ =]+[\"']?\*?[A-Za-z0-9_.]+" \
+    | sed -E "s/^FullyQualifiedName~//; s/^--filter-(class|namespace)[ =]+[\"']?\*?//" | sort -u)
+  [ -n "$values" ] || return 1
+  projects=$(git ls-files -z -- '*.csproj' 2>/dev/null \
+    | xargs -0 grep -lE 'Microsoft\.NET\.Test\.Sdk|<IsTestProject>true|Include="(xunit|TUnit|MSTest|NUnit)' 2>/dev/null) || true
+  [ -n "$projects" ] || return 1
+  while IFS= read -r p; do
+    name=$(basename "$p" .csproj)
+    hit=false
+    while IFS= read -r v; do
+      case "$name." in *"$v"*) hit=true; break ;; esac
+    done <<< "$values"
+    $hit || return 1
+  done <<< "$projects"
+  return 0
+}
+
+# The core cap. A lower DOTNET_PROCESSOR_COUNT already in the environment wins.
+suite_cores="${LV_SUITE_CORES:-$(wf_operator_cfg suite.cores)}"
+case "$suite_cores" in
+  ''|0|*[!0-9]*) ;;
+  *)
+    export LV_SUITE_CORES="$suite_cores"
+    case "${DOTNET_PROCESSOR_COUNT:-}" in
+      ''|*[!0-9]*) export DOTNET_PROCESSOR_COUNT="$suite_cores" ;;
+      *) [ "$DOTNET_PROCESSOR_COUNT" -le "$suite_cores" ] || export DOTNET_PROCESSOR_COUNT="$suite_cores" ;;
+    esac
+    echo "  cores:  at most $suite_cores" | tee -a "$LOG"
+    ;;
+esac
+
 # The full suite queues for a full-suite slot; a filtered or smoke run for a
 # scoped one (LVI-081). A scope that falls back to the full suite trades its
 # slot at that point (below).
 case "$SCOPE" in
   full)            slot_acquire ;;
-  filtered|smoke)  slot_acquire scoped ;;
+  filtered)
+    if covers_whole_suite; then
+      echo "  slot:   the filter names every test project, so this queues as a full suite" | tee -a "$LOG"
+      slot_acquire
+    else
+      slot_acquire scoped
+    fi ;;
+  smoke)           slot_acquire scoped ;;
 esac
 run_tmp_setup
 

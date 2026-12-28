@@ -2077,6 +2077,17 @@ assert_eq "a stale pidfile is cleared, not left behind" "false" \
 # ═══════════════════════════════════════════════════════════════════════
 section "Stall is announced once, not every minute (client-a P-008b)"
 
+# A loaded machine can take longer than any fixed sleep to reach the daemon's
+# first sweep (the coordinator's LVI-111), so wait for the event, up to 60s.
+wait_stalls() {   # <n> — until events.log holds n stall lines
+  local _
+  for _ in $(seq 1 300); do
+    [ "$(grep -c 'stalled' "$ORCH/events.log" 2>/dev/null || true)" -ge "$1" ] && return 0
+    sleep 0.2
+  done
+  return 0   # the assertion that follows reports it
+}
+
 # A daemon that sweeps, spawns nothing and has no workers live is not idle —
 # every candidate is behind a gate or an unmet dep and nothing will change
 # until a human acts. The old code wrote one `sweep — spawned 0` per interval
@@ -2110,7 +2121,7 @@ rm -rf "$ORCH/skips"
 
 "$SCRIPT_DIR/lv-orchestrate.sh" --daemon --interval 1 >stall.log 2>&1 &
 stall_wrapper=$!
-sleep 5
+wait_stalls 1; sleep 4   # then several more sweeps
 "$SCRIPT_DIR/lv-orchestrate.sh" --stop >/dev/null 2>&1
 wait "$stall_wrapper" 2>/dev/null || true
 
@@ -2189,7 +2200,7 @@ printf '# PLN-052\n\n## Goal\nnothing left to do\n' > plans/PLN-052-allover/plan
 
 "$SCRIPT_DIR/lv-orchestrate.sh" --daemon --interval 1 >>stall.log 2>&1 &
 stall_wrapper=$!
-sleep 3
+wait_stalls 1; sleep 2
 "$SCRIPT_DIR/lv-orchestrate.sh" --stop >/dev/null 2>&1
 wait "$stall_wrapper" 2>/dev/null || true
 
@@ -2217,7 +2228,7 @@ rm -f "$ORCH/stalled"; rm -rf "$ORCH/skips"; : > "$ORCH/events.log"
 
 "$BROKEN_DIR/lv-orchestrate.sh" --daemon --interval 1 >>stall.log 2>&1 &
 stall_wrapper=$!
-sleep 3
+wait_stalls 1; sleep 2
 "$BROKEN_DIR/lv-orchestrate.sh" --stop >/dev/null 2>&1
 wait "$stall_wrapper" 2>/dev/null || true
 

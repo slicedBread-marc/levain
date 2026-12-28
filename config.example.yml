@@ -100,8 +100,11 @@ suiteReuse: deploy
 #
 #   suite:
 #     slots: 1
+#     scopedSlots: 3   # filtered runs at once; default max(2, cores / 4)
+#     cores: 8         # the most cores one run spreads over; default all of them
 #
-# LV_SUITE_SLOTS overrides it for one shell.
+# A filter that names every test project counts as a full suite. LV_SUITE_SLOTS,
+# LV_SUITE_SCOPED_SLOTS and LV_SUITE_CORES override these for one shell.
 #
 # What "the toolchain" means. Default: `<tool> --version` for each of dotnet,
 # node, npm, python3, go, rustc and java found on PATH, plus DOTNET_ROOT and

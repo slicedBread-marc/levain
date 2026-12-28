@@ -6,6 +6,18 @@ commits.
 
 ## Unreleased
 
+## 16.114.4 — 2026-12-28
+
+- A filtered test run that selects every test now queues as a full suite (the coordinator's LVI-111).
+  With `testScopes: unit: <Project>.Tests` and one test project, each verify ran the whole suite from
+  the filtered pool, so up to four whole suites ran at once on a 12-core machine. Under `dotnet test`,
+  a filter naming every test project now takes the full-suite slot. Which tests run does not change.
+- `suite: cores:` in `~/.config/levain/config.yml` (or `LV_SUITE_CORES`) caps the cores one suite run
+  spreads over. .NET reads it as `DOTNET_PROCESSOR_COUNT`; other runners can use `LV_SUITE_CORES` in
+  their own command. Unset, nothing changes.
+- Filings no longer start a surge on an overloaded machine: when the 5-minute load is past twice the
+  cores, the filer is told and `lv-surge.sh` still starts one by hand.
+
 ## 16.114.3 — 2026-12-23
 
 - A registry update no longer leaves a plan's findings behind when another worker's merge has the

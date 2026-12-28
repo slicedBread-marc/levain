@@ -26,7 +26,8 @@
 #   --filed <key>  record one filing that arrived as part of batch <key> (an
 #                  intake group's slug, else its --source). The fifth from the
 #                  same batch within an hour starts a 12h surge, unless a
-#                  longer one is already in force. Called by lv-bug-new.sh,
+#                  longer one is already in force, or the machine's 5-minute
+#                  load is past twice its cores. Called by lv-bug-new.sh,
 #                  which is the one path every filing takes (lv-dep-notify,
 #                  /lv-bug, a sweep). Prints nothing on stdout.
 #
@@ -65,6 +66,17 @@ done
 now="${LV_SURGE_NOW:-$(date +%s)}"
 file=$(wf_surge_file)
 one_line() { printf '%s' "$1" | tr '\t\n' '  '; }
+
+# machine_overloaded — is the 5-minute load past twice the cores? Doubling the
+# workers then only slows the ones already running (the coordinator's LVI-111:
+# six filings started a surge on a 12-core Mac at load 44). Unknown is no.
+# LV_SURGE_LOAD5 stands in for the reading in tests.
+machine_overloaded() {
+  local load cores
+  load="${LV_SURGE_LOAD5:-$(LC_ALL=C uptime 2>/dev/null | sed -E 's/.*load averages?: *//' | tr -d ',' | awk '{print $2}')}"
+  cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 0)
+  awk -v l="${load:-0}" -v c="$cores" 'BEGIN { exit !(c > 0 && l + 0 > 2 * c) }'
+}
 
 # write_surge <until> <by> <reason> — temp-and-rename: the daemon reads this
 # file every sweep and must never see half of it.
@@ -145,8 +157,13 @@ case "$mode" in
     n=$(awk -F'\t' -v k="$key" '$2 == k' "$ledger" | wc -l | tr -d ' ')
     cur=$(wf_surge_until) || cur=0
     if [ "$n" -ge "$LV_SURGE_AUTO_FILINGS" ] && [ "$cur" -lt $((now + LV_SURGE_AUTO_HOURS * 3600)) ]; then
-      start_surge $((LV_SURGE_AUTO_HOURS * 3600)) "auto" \
-        "$n filings from batch '$key' within an hour" || true
+      if machine_overloaded; then
+        wf_event surge-skip "-" "$n filings from batch '$key', but the machine is overloaded" || true
+        echo "lv-surge: no automatic surge — the machine's load is past twice its cores; lv-surge.sh starts one by hand" >&2
+      else
+        start_surge $((LV_SURGE_AUTO_HOURS * 3600)) "auto" \
+          "$n filings from batch '$key' within an hour" || true
+      fi
     fi
     exit 0
     ;;

@@ -146,6 +146,7 @@ assert_has "…and the fifth still parks: raised, never lifted" "self-answered 4
 echo ""
 echo "4. Five filings from one batch within an hour start a 12h surge"
 new_client
+export LV_SURGE_LOAD5=0   # not this machine's own load (LVI-111)
 file() { "$S/lv-bug-new.sh" "report $1" --source "$2" --description d --steps s --expected e --actual a >/dev/null 2>"$TEST_DIR/err"; }
 for i in 1 2 3 4; do file "$i" "cross-project:coord"; done
 "$S/lv-surge.sh" --show >/dev/null 2>&1; assert_eq "four filings: no surge" 1 "$?"
@@ -167,6 +168,16 @@ rm -f "$ORCH/surge"
 printf '%s\tcross-project:old\n' $(( $(date +%s) - 7200 )) $(( $(date +%s) - 7100 )) $(( $(date +%s) - 7000 )) $(( $(date +%s) - 6900 )) >> "$ORCH/surge-filings"
 file 8 "cross-project:old"
 "$S/lv-surge.sh" --show >/dev/null 2>&1; assert_eq "filings older than an hour do not count" 1 "$?"
+rm -f "$ORCH/surge" "$ORCH/surge-filings"
+export LV_SURGE_LOAD5=9999
+for i in 11 12 13 14 15; do file "$i" "cross-project:busy"; done
+"$S/lv-surge.sh" --show >/dev/null 2>&1; assert_eq "no automatic surge on an overloaded machine (LVI-111)" 1 "$?"
+assert_has "…and the filer is told why" "no automatic surge" "$(cat "$TEST_DIR/err")"
+assert_has "…and the event log has it" "surge-skip" "$(cat "$ORCH/events.log")"
+"$S/lv-surge.sh" >/dev/null 2>&1
+"$S/lv-surge.sh" --show >/dev/null 2>&1; assert_eq "one started by hand still starts" 0 "$?"
+"$S/lv-surge.sh" --off >/dev/null 2>&1
+export LV_SURGE_LOAD5=0
 
 # ── 5. /lv-tray ────────────────────────────────────────────────────────────
 echo ""

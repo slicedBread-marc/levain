@@ -260,7 +260,8 @@ held=$(tr -d '[:space:]' < "$CLIENT/scripts/current")
 # A process whose ARGV carries the build path, which is the shape of both real
 # holders: the daemon's own command line, and the `bash -c` wrapper lv-spawn.sh
 # detaches with the build's lv-event.sh inside it.
-printf '#!/usr/bin/env bash\nsleep 30\n' > "$CLIENT/scripts/gen/$held/v2.00/wf-holder-test.sh"
+# It must outlive two installs, which take over 30s on a loaded machine; it is killed below.
+printf '#!/usr/bin/env bash\nfor i in $(seq 600); do sleep 1; done\n' > "$CLIENT/scripts/gen/$held/v2.00/wf-holder-test.sh"
 chmod +x "$CLIENT/scripts/gen/$held/v2.00/wf-holder-test.sh"
 bash "$CLIENT/scripts/gen/$held/v2.00/wf-holder-test.sh" &
 holder_pid=$!

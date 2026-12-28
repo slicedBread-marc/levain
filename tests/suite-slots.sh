@@ -219,6 +219,47 @@ assert_eq "operator config, env override, default" "op=3 env=2 default=1" "$(tr 
   [ "$(wf_slot_count scoped)" = "$d" ] && echo "default=ok" || echo "default=$(wf_slot_count scoped)/$d" ) > "$TEST_DIR/scount.out"
 assert_eq "scoped: operator config, env override, max(2, cores/4)" "op=5 env=3 default=ok" "$(tr '\n' ' ' < "$TEST_DIR/scount.out" | sed 's/ $//')"
 
+# ═══════════════════════════════════════════════════════════════════════
+section "A filter naming every test project takes a full slot (LVI-111)"
+
+D="$TEST_DIR/dn"
+git init -q "$D"; cd "$D" || exit 1
+git config user.email t@t.com; git config user.name T
+printf '.claude/\n' > .gitignore
+mkdir -p .claude src/App tests/App.Tests bin; echo "16.0.0" > .claude/workflow-version
+echo '<Project Sdk="Microsoft.NET.Sdk.Web"/>' > src/App/App.csproj
+echo '<Project><PackageReference Include="xunit" /></Project>' > tests/App.Tests/App.Tests.csproj
+printf '#!/bin/sh\necho "cores=$DOTNET_PROCESSOR_COUNT"\necho "Passed: 5"\n' > bin/dotnet; chmod +x bin/dotnet
+printf 'project_slug: dn\ntest_command: "dotnet test App.slnx"\nsuiteToolchain:\n  - "echo tc"\n' > levain.yml
+git add -A && git commit -q -m base
+dn() { PATH="$D/bin:$PATH" "$RUN" --label verify-PLN-9 --no-reuse --extra-args "$1" 2>&1; }
+
+out=$(dn "--filter 'FullyQualifiedName~App.Tests'")
+has "the only test project named: a full slot" "$out" "slot 0 of 1\)"
+has "…and the log says why" "$out" "names every test project"
+hasnt "a class in it stays scoped" "$(dn "--filter 'FullyQualifiedName~App.Tests.HomeTests'")" "slot 0 of 1\)"
+has "…in the scoped pool" "$(dn "--filter 'FullyQualifiedName~HomeTests'")" "scoped\)"
+has "an exclusion stays scoped" "$(dn "--filter 'FullyQualifiedName~App.Tests&FullyQualifiedName!~E2E'")" "scoped\)"
+has "the MTP form counts too" "$(dn '--filter-class "*App.Tests*" --ignore-exit-code 8')" "slot 0 of 1\)"
+mkdir -p tests/Core.Specs; echo '<Project><PackageReference Include="Microsoft.NET.Test.Sdk" /></Project>' > tests/Core.Specs/Core.Specs.csproj
+git add -A && git commit -q -m second
+has "one of two test projects stays scoped" "$(dn "--filter 'FullyQualifiedName~App.Tests'")" "scoped\)"
+has "both named: a full slot" "$(dn "--filter 'FullyQualifiedName~App.Tests|FullyQualifiedName~Core.Specs'")" "slot 0 of 1\)"
+
+# ═══════════════════════════════════════════════════════════════════════
+section "suite.cores caps one run (LVI-111)"
+
+unset DOTNET_PROCESSOR_COUNT LV_SUITE_CORES
+F="--filter 'FullyQualifiedName~HomeTests'"
+has "unset: no cap" "$(dn "$F")" "^cores=$"
+printf 'suite:\n  cores: 3\n' > "$LV_OPERATOR_CONFIG"
+has "the operator's cap reaches dotnet" "$(dn "$F")" "^cores=3$"
+has "LV_SUITE_CORES overrides it" "$(LV_SUITE_CORES=2 dn "$F")" "^cores=2$"
+has "a lower count already set wins" "$(DOTNET_PROCESSOR_COUNT=1 dn "$F")" "^cores=1$"
+printf 'suite:\n  cores: lots\n' > "$LV_OPERATOR_CONFIG"
+has "a value that is not a number is ignored" "$(dn "$F")" "^cores=$"
+rm -f "$LV_OPERATOR_CONFIG"
+
 echo ""
 echo "suite-slots: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
