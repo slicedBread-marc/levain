@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.114.5 — 2026-12-28
+
+- `orchestrator: maxLoad:` in `~/.config/levain/config.yml` (or `LV_MACHINE_MAX_LOAD`) holds new work
+  on a busy machine (the coordinator's LVI-112). Past that 1-minute load, no worker, and no test suite,
+  starts beside another in any project. The first of each always starts, and nothing running is
+  stopped. Unset, nothing changes.
+
 ## 16.114.4 — 2026-12-28
 
 - A filtered test run that selects every test now queues as a full suite (the coordinator's LVI-111).

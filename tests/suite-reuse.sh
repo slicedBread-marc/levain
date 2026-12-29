@@ -10,6 +10,7 @@
 # Usage: ./tests/suite-reuse.sh
 
 set -uo pipefail
+export LV_OPERATOR_CONFIG=/dev/null   # this machine's own suite: settings add lines to the logs read here
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0

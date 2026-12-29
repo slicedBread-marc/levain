@@ -366,6 +366,7 @@ its pid until it ends.
 | Setting | Where | Default |
 |-|-|-|
 | `orchestrator.machineWorkers` | the operator's `~/.config/levain/config.yml` | max(4, cores / 2) |
+| `orchestrator.maxLoad` | the operator's `~/.config/levain/config.yml` | none: past this 1-minute load, no worker or suite starts beside another |
 | `LV_MACHINE_WORKERS` | one shell | — |
 
 A spawn never waits for a slot. With none free, `lv-spawn.sh` exits 4, the

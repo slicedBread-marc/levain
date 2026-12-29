@@ -24,6 +24,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 "$BASH_BIN" -c 'echo "bash $BASH_VERSION"'
+export LV_MACHINE_MAX_LOAD=0   # the operator's own load limit must not hold a stub back (LVI-112)
 failed=0; n=0
 limit="${LV_CI_TEST_TIMEOUT:-1200}"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT

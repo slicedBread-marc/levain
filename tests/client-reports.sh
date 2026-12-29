@@ -10,6 +10,7 @@
 # Exit 0 if all pass, 1 otherwise.
 
 set -uo pipefail
+export LV_MACHINE_MAX_LOAD=0   # the operator's own load limit must not hold a stub back (LVI-112)
 # No real pack: a hook here must never reach the operator's publisher.
 export LV_PACKS=
 

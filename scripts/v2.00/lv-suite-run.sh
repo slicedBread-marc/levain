@@ -760,7 +760,7 @@ slot_acquire() {
     slot_release
   fi
   local dir n stage prio t0 now last=0 rank free i e holder ahead label_n
-  local max_wait=""
+  local max_wait="" why
   dir=$(wf_slot_dir "$pool")
   n=$(wf_slot_count "$pool")
   label_n="$n"; [ -n "$pool" ] && label_n="$n $pool"
@@ -783,7 +783,14 @@ slot_acquire() {
     done
     free=0
     for ((i = 0; i < n; i++)); do [ -d "$dir/slot-$i" ] || free=$((free + 1)); done
-    if [ "$rank" -lt "$free" ]; then
+    # The load gate: no suite starts beside another, in either pool, while the
+    # machine is past its load limit (LVI-112).
+    why=""
+    wf_slot_reap; wf_slot_reap scoped
+    if ls -d "$(wf_slot_dir)"/slot-* >/dev/null 2>&1 || ls -d "$(wf_slot_dir scoped)"/slot-* >/dev/null 2>&1; then
+      why=$(wf_load_held) || why=""
+    fi
+    if [ -z "$why" ] && [ "$rank" -lt "$free" ]; then
       for ((i = 0; i < n; i++)); do
         if mkdir "$dir/slot-$i" 2>/dev/null; then
           printf 'pid=%s\nproject=%s\nstage=%s\nstarted=%s\n' "$$" "$(slot_project)" \
@@ -813,7 +820,7 @@ slot_acquire() {
         ahead=$(ls "$dir/queue" 2>/dev/null | sort | head -1)
         [ -n "$ahead" ] && holder=$(awk -F= '$1=="project"{p=$2} $1=="stage"{s=$2} $1=="since"{t=$2} END{print p " " s " since " t}' "$dir/queue/$ahead" 2>/dev/null)
       fi
-      echo "SUITE_QUEUED behind ${holder:-another suite}" | tee -a "$LOG"
+      echo "SUITE_QUEUED behind ${holder:-another suite}${why:+ ($why)}" | tee -a "$LOG"
       printf 'SUITE_QUEUED=behind %s\nQUEUED_SINCE=%s\n' "${holder:-another suite}" "$t0" > "$LOG.queued"
     fi
     sleep "${LV_SUITE_SLOT_POLL:-2}"

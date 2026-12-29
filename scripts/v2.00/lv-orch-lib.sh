@@ -3374,6 +3374,32 @@ wf_slot_count() {
   printf '%s' "$n"
 }
 
+# ── The load gate (the coordinator's LVI-112) ─────────────────────────────
+#
+# Slots count jobs, not what each one costs: eight workers may each be building
+# or driving browsers beside the suites. With orchestrator.maxLoad set, no
+# worker, and no suite, starts beside another while the machine's 1-minute load
+# is past it. The first of each kind always starts, so load from something else
+# slows the pipelines and never stops them. Nothing running is touched.
+
+# wf_machine_load — the 1-minute load average. LV_MACHINE_LOAD is a test seam.
+wf_machine_load() {
+  printf '%s' "${LV_MACHINE_LOAD:-$(LC_ALL=C uptime 2>/dev/null | sed -E 's/.*load averages?: *//' | tr -d ',' | awk '{print $1}')}"
+}
+
+# wf_load_held — 0 and the reason when the load is past the limit; 1 otherwise,
+# and when there is no limit. LV_MACHINE_MAX_LOAD, else orchestrator.maxLoad;
+# unset, 0 or not a whole number means no limit.
+wf_load_held() {
+  local max load
+  max="${LV_MACHINE_MAX_LOAD:-$(wf_operator_cfg orchestrator.maxLoad)}"
+  case "$max" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$max" -gt 0 ] || return 1
+  load=$(wf_machine_load)
+  awk -v l="${load:-0}" -v m="$max" 'BEGIN { exit !(l + 0 > m) }' || return 1
+  printf 'the machine load is %s, past the limit of %s' "$load" "$max"
+}
+
 # wf_slot_priority <stage> — 0 deploy, 1 release, 2 everything else. Sorts
 # before the request time in a queue entry's name, so `sort` is the schedule.
 wf_slot_priority() {
@@ -3451,7 +3477,7 @@ wf_slot_status() {
 # prints why not and returns 1. No cache directory: returns 0 with nothing
 # printed, ungoverned rather than stuck.
 wf_worker_slot_take() {
-  local proj="$1" role="$2" id="${3:-}" d n i prio now w base wprio wproj
+  local proj="$1" role="$2" id="${3:-}" d n i prio now w base wprio wproj why
   d=$(wf_slot_dir workers); n=$(wf_slot_count workers)
   mkdir -p "$d/waiting" 2>/dev/null || return 0
   wf_slot_reap workers
@@ -3468,6 +3494,11 @@ wf_worker_slot_take() {
       return 1
     fi
   done
+  if ls -d "$d"/slot-* >/dev/null 2>&1 && why=$(wf_load_held); then
+    [ "$prio" -lt 2 ] && : > "$d/waiting/$prio-$proj"
+    printf '%s' "$why"
+    return 1
+  fi
   for ((i = 0; i < n; i++)); do
     if mkdir "$d/slot-$i" 2>/dev/null; then
       printf 'pid=%s\nproject=%s\nstage=%s %s\nstarted=%s\n' "$$" "$proj" "$role" "$id" \

@@ -9,6 +9,7 @@
 # Exit 0 if all pass, 1 otherwise.
 
 set -uo pipefail
+export LV_MACHINE_MAX_LOAD=0   # the operator's own load limit must not hold a stub back (LVI-112)
 
 # ── Paths ──────────────────────────────────────────────────────────────
 LIB_ROOT="$(cd "$(dirname "$0")/.." && pwd)"

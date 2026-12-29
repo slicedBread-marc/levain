@@ -989,6 +989,8 @@ orchestrator:
   #
   #   orchestrator:
   #     machineWorkers: 8     # default max(4, cores / 2)
+  #     maxLoad: 18           # default none; past this 1-minute load, no worker
+  #                           # or suite starts beside another
   #
   # LV_MACHINE_WORKERS overrides it for one shell. See docs/orchestrator.md.
   #

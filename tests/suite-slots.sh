@@ -36,7 +36,7 @@ export LV_OPERATOR_CONFIG="$TEST_DIR/operator.yml"
 export LV_SUITE_SLOT_POLL=0.2
 export LV_SUITE_QUEUE_NOTICE=1
 export LV_SUITE_WAIT_NO_CAFFEINATE=1
-unset LV_SUITE_SLOTS LV_SUITE_SCOPED_SLOTS LV_UNATTENDED LV_SUITE_ATTENDED_MAX_WAIT
+unset LV_SUITE_SLOTS LV_SUITE_SCOPED_SLOTS LV_UNATTENDED LV_SUITE_ATTENDED_MAX_WAIT LV_MACHINE_MAX_LOAD LV_MACHINE_LOAD
 SLOTS="$XDG_CACHE_HOME/levain/suite-slots"
 SSLOTS="$XDG_CACHE_HOME/levain/suite-slots-scoped"
 EV="$TEST_DIR/events"
@@ -259,6 +259,28 @@ has "a lower count already set wins" "$(DOTNET_PROCESSOR_COUNT=1 dn "$F")" "^cor
 printf 'suite:\n  cores: lots\n' > "$LV_OPERATOR_CONFIG"
 has "a value that is not a number is ignored" "$(dn "$F")" "^cores=$"
 rm -f "$LV_OPERATOR_CONFIG"
+
+# ═══════════════════════════════════════════════════════════════════════
+section "Past the load limit no suite starts beside another (LVI-112)"
+
+cd "$R" || exit 1
+export LV_SUITE_SLOTS=2 LV_MACHINE_MAX_LOAD=18
+: > "$EV"
+has "alone, a suite starts whatever the load" "$(LV_MACHINE_LOAD=40 TAG=A HOLD=0 "$RUN" --label release --no-reuse 2>&1)" "slot 0 of 2"
+pair() {   # pair <load> — B starts while A holds a slot
+  : > "$EV"
+  TAG=A HOLD=3 LV_MACHINE_LOAD=1 "$RUN" --label release --no-reuse > "$TEST_DIR/a.out" 2>&1 &
+  pa=$!
+  for _ in $(seq 1 100); do grep -q 'start A' "$EV" && break; sleep 0.1; done
+  out=$(LV_MACHINE_LOAD="$1" TAG=B HOLD=0 "$RUN" --label implement-PLN-1 --no-reuse 2>&1)
+  wait "$pa"
+}
+pair 40
+assert_eq "overloaded: the second waits though a slot is free" "startA endA startB endB" "$(order)"
+has "…and says why" "$out" "SUITE_QUEUED behind .*machine load is 40, past the limit of 18"
+pair 5
+assert_eq "not overloaded: the two overlap" "startA startB endB endA" "$(order)"
+unset LV_SUITE_SLOTS LV_MACHINE_MAX_LOAD
 
 echo ""
 echo "suite-slots: $PASS passed, $FAIL failed"

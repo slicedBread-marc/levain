@@ -32,7 +32,7 @@ ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad() { echo "  ✗ $1"; [ $# -gt 1 ] && echo "      $2"; FAIL=$((FAIL + 1)); }
 assert_eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "want [$2], got [$3]"; fi; }
 assert_has() { case "$3" in *"$2"*) ok "$1" ;; *) bad "$1" "no [$2] in: $(printf '%s' "$3" | head -c 400)" ;; esac; }
-unset LV_UNATTENDED LV_ROLE LV_ARTIFACT LV_MACHINE_WORKERS
+unset LV_UNATTENDED LV_ROLE LV_ARTIFACT LV_MACHINE_WORKERS LV_MACHINE_MAX_LOAD LV_MACHINE_LOAD
 
 C="$TEST_DIR/client"; git init -q -b develop "$C"; cd "$C" || exit 1
 git config user.email t@t; git config user.name t
@@ -76,6 +76,22 @@ c=$(wf_worker_slot_take gamma implement PLN-004); rc=$?
 assert_eq "a dead holder's slot is reaped and taken" "0:$D/slot-1" "$rc:$c"
 assert_has "the status lists the holders" "holder	alpha	implement PLN-001" "$(wf_slot_status workers)"
 rm -rf "$D"/slot-*
+
+echo "2b. The load gate (LVI-112)"
+rm -f "$LV_OPERATOR_CONFIG"
+assert_eq "no limit set: never held" "1:" "$(o=$(LV_MACHINE_LOAD=99 wf_load_held); echo "$?:$o")"
+printf 'orchestrator:\n  maxLoad: 18\n' > "$LV_OPERATOR_CONFIG"
+assert_eq "under the limit: not held" "1" "$(LV_MACHINE_LOAD=17.90 wf_load_held >/dev/null; echo $?)"
+assert_eq "the real load parses as a number" "yes" "$([[ "$(wf_machine_load)" =~ ^[0-9]+[.,][0-9]+$ ]] && echo yes)"
+x=$(LV_MACHINE_LOAD=40.5 wf_worker_slot_take alpha implement PLN-001); rc=$?
+assert_eq "past it, the first worker still starts" "0:$D/slot-0" "$rc:$x"
+sleeper; wf_worker_slot_pid "$x" "$LAST_SLEEPER"
+out=$(LV_MACHINE_LOAD=40.5 wf_worker_slot_take beta deploy DEPLOY); rc=$?
+assert_eq "a second does not, and says why" "1:the machine load is 40.5, past the limit of 18" "$rc:$out"
+assert_eq "a held deploy keeps its place" "true" "$([ -f "$D/waiting/0-beta" ] && echo true || echo false)"
+rm -f "$D"/waiting/*
+assert_eq "once the load drops it starts" "0" "$(LV_MACHINE_LOAD=5 wf_worker_slot_take beta verify PLN-007 >/dev/null; echo $?)"
+rm -rf "$D"/slot-*; rm -f "$LV_OPERATOR_CONFIG"
 
 echo "3. Deploy, then release, then the rest"
 export LV_MACHINE_WORKERS=1
