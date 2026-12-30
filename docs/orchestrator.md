@@ -401,6 +401,28 @@ the rack, or `lv-order.sh`.
 - **Queued** clears by itself; **held** (`lv-direct.sh`) waits for somebody to release it. The rack shows them
   as separate rows.
 
+## Follow-ups
+
+"When this finishes, do that", queued at the coordinator (the coordinator's LVI-120): `f` on the rack, or
+`lv-followup.sh`.
+
+```bash
+lv-followup.sh add "next project" --when group:shop:checkout --do "start-daemon billing"
+lv-followup.sh add "why so slow"  --when deploy:shop --tell "Find out why the shop suite takes 20 minutes, and file what you find."
+```
+
+- **Events** are checked by script: `done:` plans or bugs, `group:`, `issue:`, `deploy:`, `after:` another
+  follow-up, `at:` a time. Several `--when` must all hold.
+- **Steps** (`--do`) are the overseer's own commands, run by script with no model: start or stop a daemon,
+  release a hold, seal an intake group, boost a plan.
+- **An instruction** (`--tell`) costs one unattended worker at the coordinator, under the permission baseline
+  and a machine worker slot. It may look, start or stop a daemon and file tickets. Anything needing the owner's
+  yes stops as "needs you" on the rack. `orchestrator.models.followup` picks its model (default opus).
+- Only a person queues one; an unattended worker is refused.
+- Each fires once. A failure is shown and waits for `run`. An event that can no longer happen asks.
+- Its watcher needs no board open and ends when nothing is waiting. After a reboot, opening the rack restarts it.
+- `deploy:` means the project's main branch moved, which comes just before the new version is serving.
+
 ## Gates
 
 A gate is how an unattended worker says *"a human has to decide this"* without

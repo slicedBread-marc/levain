@@ -12,6 +12,7 @@
 #   lv-rack.sh --wake <name>     put a dormant project back on the board
 #   lv-rack.sh --surge <name|all> [--for 24h|--off]   double a project's caps for a while (`u` live, LVI-080)
 #   lv-rack.sh --order           which project's tests go first, the queue, what is held (`o` live, LVI-117)
+#   lv-rack.sh --followups       what runs by itself when something finishes (`f` live, LVI-120)
 #   lv-rack.sh --services        every project's services: state, checkout, how long up
 #   lv-rack.sh --hosts           the hosts the owner runs things on, from the hosts hook (`h` live)
 #   lv-rack.sh --deps            who depends on whom, and edges only one side declares (`g` live)
@@ -397,7 +398,7 @@ include_dormant=false
 # portfolio and a resize is picked up on the next refresh.
 MAX_COLS=4
 
-usage() { sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
+usage() { sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -415,6 +416,7 @@ while [ $# -gt 0 ]; do
     --hosts) mode="hosts"; shift ;;
     --deps) mode="deps"; shift ;;
     --order) mode="order"; shift ;;
+    --followups) mode="followups"; shift ;;
     --decide) mode="decide"; shift ;;
     --collect) mode="collect"; shift ;;
     --sleep|--wake)
@@ -1230,7 +1232,7 @@ collector_job_finish() {
   snapshot_save
   c_seq=$((c_seq + 1))
   collector_serve "$c_job_tokens"
-  [ "$c_job_kind" = all ] && collector_redeploy
+  [ "$c_job_kind" = all ] && { collector_redeploy; followup_ensure; }
   c_job_pid=""; c_job_file=""; c_job_kind=""; c_job_tokens=""
 }
 
@@ -2254,6 +2256,8 @@ render_text() {
     [ -n "$sel_row" ] && [ "$sel_row" = "$LIB_ROW" ] && lsel="$REV"
     printf '%-11s%slibrary %s%s%s\n' "" "$DIM" "$lib_v" "$(library_sweep_line "$lsel")" "$R"
   fi
+  local fl; fl=$(followup_line)
+  [ -n "$fl" ] && printf '%-11s%s%s\n' "" "$fl" "$R"
 
   # ── Legend for anything not "ok" ─────────────────────────────────────
   local any_bad=false
@@ -2877,7 +2881,7 @@ render_frame() {
     # The legend is the three shades themselves, drawn in the shades they
     # name: "fresh → aging → stale" spelled out in white, grey and dark grey
     # explains the tint in less space than a sentence about it would.
-    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, g deps, u surge, o order, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
+    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, g deps, u surge, o order, f follow-ups, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
       "$DIM" "$watch_secs" \
       "$AGE0" "$R" "$AGE1" "$R" "$AGE2" "$R" "$DIM" \
       "$([ "${f_daemon[$sel_idx]}" = "running" ] && echo "stops" || echo "starts")" \
@@ -4952,6 +4956,83 @@ order_screen() {
   order_next=0
 }
 
+# ── Follow-ups (LVI-120) ─────────────────────────────────────────────────
+# lv-followup.sh owns them and its own watcher runs them; the board shows them
+# and passes on what a person decides.
+FOLLOWUP_DIR="${LV_FOLLOWUP_DIR:-$COORD_DIR/.claude/orchestrator/followups}"
+
+followup_run() {
+  local seam="${LV_DEPLOYMENTS:-${WF_DEPLOYMENTS:-}}"
+  LV_COORD_DIR="$COORD_DIR" LV_FOLLOWUP_DIR="$FOLLOWUP_DIR" \
+    LV_ORDER_REGISTRY="${LV_ORDER_REGISTRY:-${seam:+$(cat "$DEPLOYMENTS" 2>/dev/null)}}" "$HERE/lv-followup.sh" "$@"
+}
+
+# followup_ensure — the watcher starts itself with each follow-up; after a
+# reboot nothing else would. Cheap: a file read unless one is due.
+followup_ensure() {
+  local w="" r=""
+  [ -f "$FOLLOWUP_DIR/summary" ] && read -r w r _ < "$FOLLOWUP_DIR/summary"
+  [ "$(( ${w:-0} + ${r:-0} ))" -gt 0 ] || return 0
+  followup_run ensure </dev/null >/dev/null 2>&1 &
+}
+
+# followup_line — "follow-ups: 2 waiting · 1 needs you (f)", or nothing. From
+# the summary file only: every frame draws it.
+followup_line() {
+  local w=0 r=0 q=0 f=0 out=""
+  [ -f "$FOLLOWUP_DIR/summary" ] && read -r w r q f < "$FOLLOWUP_DIR/summary"
+  [ "${q:-0}" -gt 0 ] && out="$out · ${YEL}$q needs you${R}${DIM}"
+  [ "${f:-0}" -gt 0 ] && out="$out · ${RED}$f failed${R}${DIM}"
+  [ "${r:-0}" -gt 0 ] && out="$out · $r running"
+  [ "${w:-0}" -gt 0 ] && out="$out · $w waiting"
+  [ -z "$out" ] || printf '%sfollow-ups: %s (f)' "$DIM" "${out# · }"
+}
+
+# followup_ask <var> <question> — one typed line; empty cancels.
+followup_ask() {
+  local _a=""
+  printf '\n  %s: ' "$2"
+  IFS= read -r _a || true
+  printf -v "$1" '%s' "$_a"
+}
+
+followup_screen() {
+  local key n text title when note="" all="" log
+  while true; do
+    printf '\033[2J\033[H%sFOLLOW-UPS%s  %swhat runs by itself when something finishes%s\n\n' "$B" "$R" "$DIM" "$R"
+    followup_run list $all 2>&1
+    [ -n "$note" ] && printf '\n  %s\n' "$note"
+    printf '\n  %sn new · enter open one · w answer · r run now · e edit · x cancel · h finished too · esc back · m main%s\n' "$DIM" "$R"
+    read_key key 10
+    $key_eof && break
+    [ "$key_rc" -eq 0 ] || continue
+    note=""; n=""
+    case "$key" in
+      h|H) if [ -n "$all" ]; then all=""; else all=--all; fi; continue ;;
+      m|M) to_main=true; break ;;
+      q|Q|$'\x1b') break ;;
+      n|N)
+        printf '\n  %swhen: done:<project>:<PLN or BUG> · group:<project>:<name> · deploy:<project> · issue:<LVI> · after:<number> · at:2027-01-05T09:00%s\n' "$DIM" "$R"
+        followup_ask when "when"; [ -n "$when" ] || continue
+        followup_ask text "then (in your own words)"; [ -n "$text" ] || continue
+        title=$(printf '%s' "$text" | cut -c1-60)
+        note=$(followup_run add "$title" --when "$when" --tell "$text" 2>&1 | tail -1) ;;
+      ''|$'\n'|w|W|r|R|e|E|x|X)
+        followup_ask n "which number"; [ -n "$n" ] || continue
+        case "$key" in
+          w|W) followup_ask text "your answer"; [ -n "$text" ] && note=$(followup_run answer "$n" "$text" 2>&1 | tail -1) ;;
+          e|E) followup_ask text "the new instruction"; [ -n "$text" ] && note=$(followup_run edit "$n" "$text" 2>&1 | tail -1) ;;
+          r|R) note=$(followup_run run "$n" 2>&1 | tail -1) ;;
+          x|X) note=$(followup_run cancel "$n" 2>&1 | tail -1) ;;
+          *) printf '\033[2J\033[H'; followup_run show "$n" 2>&1
+             log="$FOLLOWUP_DIR/$n/log"
+             [[ "$n" =~ ^[0-9]+$ ]] && [ -f "$log" ] && { printf '\n%slast lines%s\n' "$DIM" "$R"; tail -15 "$log"; }
+             printf '\n  (press any key) '; read_key key ;;
+        esac ;;
+    esac
+  done
+}
+
 # daemon_alive <project_path> — is that client's orchestrator daemon live?
 # Reads the pidfile rather than asking lv-tray.sh --fields, because this has
 # to stay truthful for a client whose harness is broken, half-deployed, or too
@@ -5113,6 +5194,7 @@ case "$mode" in
   hosts)        hs_collect; hs_table; exit 0 ;;
   deps)         dp_collect; dp_table; exit $? ;;
   order)        order_run --show; exit $? ;;
+  followups)    followup_run list; exit $? ;;
   collect)      collector_main; exit $? ;;
   decide)       refresh_library_count; decide_list; exit 0 ;;
   surge)
@@ -5233,7 +5315,7 @@ if $watch_mode; then
       # deploy landing or the count moving repaints it once.
       maybe_auto_heal
       sweep_running && heart_i=$(( (heart_i + 1) % ${#HEART_FRAMES[@]} ))
-      new_lsig=$(library_sweep_line)
+      new_lsig="$(library_sweep_line)$(followup_line)"
       if [ "$new_lsig" != "${lib_sig:-}" ]; then lib_sig="$new_lsig"; repaint_tick=true; fi
       $repaint_tick && render_frame
       continue
@@ -5355,6 +5437,12 @@ if $watch_mode; then
       o|O)                              # which project goes first, and what is waiting (LVI-117)
         printf '\033[?25h'
         order_screen "${names[$sel_idx]:-}"
+        resume_board
+        age_sig=$(age_signature)
+        ;;
+      f|F)                              # what runs by itself when something finishes (LVI-120)
+        printf '\033[?25h'
+        followup_screen
         resume_board
         age_sig=$(age_signature)
         ;;

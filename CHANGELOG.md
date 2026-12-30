@@ -6,6 +6,15 @@ commits.
 
 ## Unreleased
 
+## 16.116.0 — 2026-12-30
+
+- **Follow-ups: "when this finishes, do that"** (the coordinator's LVI-120). Press `f` on the rack, or use
+  `lv-followup.sh`, to queue what should happen once a plan, an intake group, a deploy, a harness issue or
+  another follow-up is done, or at a set time. Routine steps (start or stop a daemon, release a hold, seal a
+  group, boost a plan) run as plain script. An instruction in your own words costs one unattended worker under
+  the permission baseline, and anything that needs your yes waits on the rack as "needs you". It works with no
+  rack open.
+
 ## 16.115.0 — 2026-12-30
 
 - **One project order for the whole machine** (the coordinator's LVI-117). Press `o` on the rack, pick a
