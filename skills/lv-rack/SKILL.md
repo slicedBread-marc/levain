@@ -75,6 +75,12 @@ List each; a project missing from a `dependents:` list never receives that proje
 `/lv-dep-notify` notices. The fix is a one-line edit to that project's `levain.yml`, made in its
 own repo. `g` on the live board opens the same view.
 
+**`order`:** run `scripts/lv-exec.sh lv-rack.sh --order` and show it: which project's test suites go
+first on this machine, boosted plans, the queue with how many are ahead of each run, and held plans
+with who holds them. Change it only when the operator names the project or plan:
+`scripts/lv-exec.sh lv-order.sh --top <project>`, `--boost <project> <ID>` or `--reset`. `o` on the
+live board is the same thing.
+
 **`hosts`:** run `scripts/lv-exec.sh lv-rack.sh --hosts --plain` and show each host the owner's
 pack reports (the `hosts` hook): its state (`up`, `locked`, `down`, `warn`) and one-line summary.
 Its actions (unlock, reboot, logs, whatever the pack declares) run from `h` on the live board, in
@@ -98,6 +104,7 @@ they share one collector, so point the owner at
 /lv-rack daemons     which orchestrator daemons are live
 /lv-rack hosts       the machines the owner runs things on, and their state
 /lv-rack deps        who depends on whom, and edges only one side declares
+/lv-rack order       which project's tests go first, the queue, and what is held
 /lv-rack help        this block
 In a terminal:  scripts/lv-exec.sh lv-rack.sh --watch      the live board
 ```

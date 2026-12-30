@@ -3326,6 +3326,9 @@ wf_stop_native() {
 #   <dir>/slot-<n>/info       pid, project, stage, started — one per holder
 #   <dir>/queue/<p>-<t>-<pid> a waiter: priority class, request time, pid
 #
+# Who goes next is wf_slot_schedule (lv-order-lib.sh): the class and the time
+# above, under the machine's project order when there is one (LVI-117).
+#
 # mkdir is the lock: atomic on every filesystem this runs on. A slot or a queue
 # entry whose pid is dead is reclaimed by whoever looks next, so a killed suite
 # never holds the machine.
@@ -3527,6 +3530,13 @@ wf_worker_slot_pid() {
 wf_limit_hold_machine() {
   printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/levain/limit-hold"
 }
+
+# The machine-wide project order and the suite schedule (the coordinator's LVI-117).
+# Only if present: a partial copy of the scripts that runs no suite needs none of it.
+if [ -f "$(dirname "${BASH_SOURCE[0]}")/lv-order-lib.sh" ]; then
+  # shellcheck source=lv-order-lib.sh
+  source "$(dirname "${BASH_SOURCE[0]}")/lv-order-lib.sh"
+fi
 
 # Per-run temp dirs (a client's LVI-077): wf_run_tmp_make, wf_run_in_tmp.
 # Only if present: a coordinator's install carries a slice of the scripts and

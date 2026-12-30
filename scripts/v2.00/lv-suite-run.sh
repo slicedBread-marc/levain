@@ -727,7 +727,8 @@ trap 'exit 143' INT TERM
 # contention it avoids.
 #
 # The queue is FIFO by request time within a class: deploy first, then
-# release, then everything else. Waiting prints SUITE_QUEUED every minute, and
+# release, then everything else — under the machine's project order and plan
+# boosts when a person has set them (wf_slot_schedule, LVI-117). Waiting prints SUITE_QUEUED every minute, and
 # is not part of the run: the receipt records it as SUITE_QUEUED=<seconds>
 # (queued=<seconds> in the log), and lv-suite-wait.sh reports a detached run
 # still waiting for its slot as `queued`, not `running`.
@@ -759,7 +760,7 @@ slot_acquire() {
     [ "$SLOT_POOL" = "$pool" ] && return 0
     slot_release
   fi
-  local dir n stage prio t0 now last=0 rank free i e holder ahead label_n
+  local dir n stage prio t0 now last=0 turn i holder ahead label_n live=1
   local max_wait="" why
   dir=$(wf_slot_dir "$pool")
   n=$(wf_slot_count "$pool")
@@ -772,17 +773,13 @@ slot_acquire() {
   mkdir -p "$dir/queue" 2>/dev/null || return 0
   t0=$(date +%s)
   QUEUE_ENTRY=$(printf '%s/queue/%s-%010d-%s' "$dir" "$prio" "$t0" "$$")
-  printf 'project=%s\nstage=%s\nsince=%s\n' "$(slot_project)" "$stage" \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$QUEUE_ENTRY"
+  # Only a live project's deploy or release goes ahead of the project order.
+  wf_prelaunch && live=0
+  printf 'project=%s\nstage=%s\nsince=%s\nlive=%s\n' "$(slot_project)" "$stage" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$live" > "$QUEUE_ENTRY"
   while :; do
     wf_slot_reap "$pool"
-    rank=0
-    for e in $(ls "$dir/queue" 2>/dev/null | sort); do
-      [ "$dir/queue/$e" = "$QUEUE_ENTRY" ] && break
-      rank=$((rank + 1))
-    done
-    free=0
-    for ((i = 0; i < n; i++)); do [ -d "$dir/slot-$i" ] || free=$((free + 1)); done
+    turn=$(wf_slot_schedule "$pool" | awk -F'\t' -v e="${QUEUE_ENTRY##*/}" '$3 == e { print $1 "\t" $2 "\t" $7 }') || turn=""
     # The load gate: no suite starts beside another, in either pool, while the
     # machine is past its load limit (LVI-112).
     why=""
@@ -790,7 +787,8 @@ slot_acquire() {
     if ls -d "$(wf_slot_dir)"/slot-* >/dev/null 2>&1 || ls -d "$(wf_slot_dir scoped)"/slot-* >/dev/null 2>&1; then
       why=$(wf_load_held) || why=""
     fi
-    if [ -z "$why" ] && [ "$rank" -lt "$free" ]; then
+    case "$turn" in *kept*) [ -n "$why" ] || why="${turn##*$'\t'}" ;; esac
+    if [ -z "$why" ] && [ "$(cut -f2 <<< "$turn")" = start ]; then
       for ((i = 0; i < n; i++)); do
         if mkdir "$dir/slot-$i" 2>/dev/null; then
           printf 'pid=%s\nproject=%s\nstage=%s\nstarted=%s\n' "$$" "$(slot_project)" \
@@ -821,7 +819,7 @@ slot_acquire() {
         [ -n "$ahead" ] && holder=$(awk -F= '$1=="project"{p=$2} $1=="stage"{s=$2} $1=="since"{t=$2} END{print p " " s " since " t}' "$dir/queue/$ahead" 2>/dev/null)
       fi
       echo "SUITE_QUEUED behind ${holder:-another suite}${why:+ ($why)}" | tee -a "$LOG"
-      printf 'SUITE_QUEUED=behind %s\nQUEUED_SINCE=%s\n' "${holder:-another suite}" "$t0" > "$LOG.queued"
+      printf 'SUITE_QUEUED=behind %s\nQUEUED_SINCE=%s\nQUEUED_AHEAD=%s\n' "${holder:-another suite}" "$t0" "${turn%%$'\t'*}" > "$LOG.queued"
     fi
     sleep "${LV_SUITE_SLOT_POLL:-2}"
   done

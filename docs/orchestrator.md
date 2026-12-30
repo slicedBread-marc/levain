@@ -376,6 +376,31 @@ leaves a waiting mark, and for five minutes no other project's lower-priority
 spawn takes a freed slot ahead of it. A person's `--foreground` run goes ahead
 without a slot, with a warning. `/lv-tray` lists the slots held under MACHINE.
 
+## The project order
+
+Every project on a machine shares its full-suite slots. By default they are served deploy first, then
+release, then in the order asked. A person can rank the projects instead (the coordinator's LVI-117): `o` on
+the rack, or `lv-order.sh`.
+
+| | |
+|-|-|
+| `lv-order.sh --top <project>` | that project becomes number 1; every project that was above it moves down one |
+| `lv-order.sh --reset` | back to the owner's ranking (the `project-ranking` hook), else the registry's order |
+| `lv-order.sh --boost <project> <ID>` | one plan or bug, with the unfinished work it depends on, ahead of every project until it is complete or abandoned; `--unboost` ends it early |
+| `lv-order.sh --show`, `--queue` | the order, the boosts, what is waiting and what is held |
+| `lv-order.sh --off` | no order: the default above |
+
+- The order lives in `~/.config/levain/project-order` and boosts in `boosts` beside it. Only a person changes
+  them; an unattended worker is refused. Until somebody picks, the order follows the owner's ranking.
+- Runs already waiting follow a new order at once. A running suite is never stopped.
+- Only a live project's deploy or release goes ahead of the order. A pre-launch project's follows it.
+- While higher-ranked work is under way, everything ranked below it holds at most one full-suite slot between
+  it. With one slot (`suite.slots: 1`) nothing is kept back.
+- A run that has waited `suite.maxWaitHours` (4) goes to the front once.
+- Specs and coding are not ranked. `max_concurrent`, the machine worker slots and `maxLoad` bound those.
+- **Queued** clears by itself; **held** (`lv-direct.sh`) waits for somebody to release it. The rack shows them
+  as separate rows.
+
 ## Gates
 
 A gate is how an unattended worker says *"a human has to decide this"* without

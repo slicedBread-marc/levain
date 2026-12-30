@@ -6,6 +6,21 @@ commits.
 
 ## Unreleased
 
+## 16.115.0 — 2026-12-30
+
+- **One project order for the whole machine** (the coordinator's LVI-117). Press `o` on the rack, pick a
+  project, and its full test suites go first; every project that was above it moves down one. A run
+  already waiting follows the new order at once, and a running suite is never stopped. While a
+  higher-ranked project has work under way, everything below it shares one suite slot. A run that has
+  waited four hours (`suite: maxWaitHours:`) goes to the front once. With no order set, nothing changes.
+- **Boost one plan or bug** ahead of every project (`b` on the same screen, or `lv-order.sh --boost`). The
+  unfinished work it depends on comes with it, and the boost ends by itself when the plan is complete.
+- With an order set, only a live project's deploys and releases still go ahead of it.
+- The rack shows each project's rank, its queued suites (`3 ahead 40m`) and its held plans (the
+  coordinator's LVI-113). `lv-order.sh` and `lv-rack.sh --order` print the same.
+- New hook `project-ranking`: the owner's own ranking, which the order starts from and follows until a
+  person picks.
+
 ## 16.114.5 — 2026-12-28
 
 - `orchestrator: maxLoad:` in `~/.config/levain/config.yml` (or `LV_MACHINE_MAX_LOAD`) holds new work

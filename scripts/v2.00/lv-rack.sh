@@ -11,6 +11,7 @@
 #   lv-rack.sh --sleep <name>    make a project dormant: no column, no scan
 #   lv-rack.sh --wake <name>     put a dormant project back on the board
 #   lv-rack.sh --surge <name|all> [--for 24h|--off]   double a project's caps for a while (`u` live, LVI-080)
+#   lv-rack.sh --order           which project's tests go first, the queue, what is held (`o` live, LVI-117)
 #   lv-rack.sh --services        every project's services: state, checkout, how long up
 #   lv-rack.sh --hosts           the hosts the owner runs things on, from the hosts hook (`h` live)
 #   lv-rack.sh --deps            who depends on whom, and edges only one side declares (`g` live)
@@ -396,7 +397,7 @@ include_dormant=false
 # portfolio and a resize is picked up on the next refresh.
 MAX_COLS=4
 
-usage() { sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
+usage() { sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -413,6 +414,7 @@ while [ $# -gt 0 ]; do
     --services) mode="services"; shift ;;
     --hosts) mode="hosts"; shift ;;
     --deps) mode="deps"; shift ;;
+    --order) mode="order"; shift ;;
     --decide) mode="decide"; shift ;;
     --collect) mode="collect"; shift ;;
     --sleep|--wake)
@@ -1990,6 +1992,19 @@ render_text() {
     fi
     [ "${#f_intake_disp[$i]}" -gt "$cw" ] && cw="${#f_intake_disp[$i]}"
   done
+  # RANK, QUEUED and HELD (LVI-117), from lv-order.sh's last answer. Each row
+  # is drawn only when some column has something in it.
+  local -a f_rank_disp=() f_queued_disp=() f_held_disp=()
+  local any_rank=false any_queued=false any_held=false ov
+  for ((i = win_start; i < win_end; i++)); do
+    IFS='|' read -r f_rank_disp[$i] f_queued_disp[$i] f_held_disp[$i] <<< "$(order_cells "${names[$i]}")"
+    [ "${f_rank_disp[$i]}" = - ] || any_rank=true
+    [ "${f_queued_disp[$i]}" = - ] || any_queued=true
+    [ "${f_held_disp[$i]}" = - ] || any_held=true
+    for ov in "${f_rank_disp[$i]}" "${f_queued_disp[$i]}" "${f_held_disp[$i]}"; do
+      [ "${#ov}" -gt "$cw" ] && cw="${#ov}"
+    done
+  done
   cw=$((cw + 1))
 
   # ── Header row ────────────────────────────────────────────────────────
@@ -2030,6 +2045,11 @@ render_text() {
     done
     printf '\n'
   }
+
+  # Not in ROW_LABELS: nothing drills into them; `o` opens all three at once.
+  $any_rank && row "rank" f_rank_disp
+  $any_queued && row "queued" f_queued_disp
+  $any_held && row "held" f_held_disp
 
   # The daemon's state reads as what it is doing, not as "running" — that
   # word sat right beside the `running` row label and read as a count of it.
@@ -2827,6 +2847,7 @@ run_library_suite() {
 render() {
   snapshot_from_collector || collect_all
   compute_shown
+  order_refresh now
   render_text
 }
 
@@ -2846,6 +2867,7 @@ render() {
 # leftover tail blanked.
 prev_lines=()
 render_frame() {
+  order_refresh
   local content; content=$(render_text)
   local -a new_lines=()
   local line
@@ -2855,7 +2877,7 @@ render_frame() {
     # The legend is the three shades themselves, drawn in the shades they
     # name: "fresh → aging → stale" spelled out in white, grey and dark grey
     # explains the tint in less space than a sentence about it would.
-    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, g deps, u surge, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
+    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, g deps, u surge, o order, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
       "$DIM" "$watch_secs" \
       "$AGE0" "$R" "$AGE1" "$R" "$AGE2" "$R" "$DIM" \
       "$([ "${f_daemon[$sel_idx]}" = "running" ] && echo "stops" || echo "starts")" \
@@ -4827,6 +4849,109 @@ deps_screen() {
   done
 }
 
+# ── The project order (LVI-117) ─────────────────────────────────────────
+# lv-order.sh owns the order, the boosts and the queue; the board only asks it.
+# A frame never waits for the answer: a background run writes ORDER_CACHE every
+# ORDER_SECS, and frames read the last one.
+ORDER_CACHE="$CACHE_DIR/order.tsv"
+ORDER_SECS="${LV_RACK_ORDER_SECS:-10}"
+order_next=0
+order_pid=""
+
+order_run() {
+  # A board on a registry of its own (the test seam) has an order of its own.
+  local seam="${LV_DEPLOYMENTS:-${WF_DEPLOYMENTS:-}}"
+  LV_DEPLOYMENTS="$seam" LV_ORDER_REGISTRY="$(cat "$DEPLOYMENTS" 2>/dev/null)" "$HERE/lv-order.sh" "$@"
+}
+
+order_fetch() {
+  local tmp="$ORDER_CACHE.tmp.$$.$RANDOM"
+  mkdir -p "$CACHE_DIR" 2>/dev/null
+  if order_run --fields > "$tmp" 2>/dev/null; then mv -f "$tmp" "$ORDER_CACHE"; else rm -f "$tmp"; fi
+}
+
+# order_refresh [now] — ask again when due. `now` waits for the answer.
+order_refresh() {
+  local t; t=$(date +%s)
+  if [ "${1:-}" = now ]; then order_fetch; order_next=$((t + ORDER_SECS)); return 0; fi
+  [ "$t" -ge "$order_next" ] || return 0
+  [ -n "$order_pid" ] && kill -0 "$order_pid" 2>/dev/null && return 0
+  order_next=$((t + ORDER_SECS))
+  order_fetch </dev/null >/dev/null 2>&1 &
+  order_pid=$!
+}
+
+# order_cells <name> — "rank|queued|held" for one column, `-` for nothing:
+# "#4 PLN-012^" (^ boosted), "2: 3 ahead 40m", "2 by you".
+order_cells() {
+  [ -f "$ORDER_CACHE" ] || { printf -- '-|-|-'; return 0; }
+  awk -F'\t' -v n="$1" -v now="$(date +%s)" '
+    $1 == "rank" && $3 == n { r = "#" $2 }
+    $1 == "boost" && $2 == n && b == "" { b = $3 "^" }
+    $1 == "queue" && $2 == n { if (!q++) { a = $3; t = now - $6 } }
+    $1 == "held" && $2 == n { h++ }
+    END {
+      if (b != "") r = r (r == "" ? "" : " ") b
+      w = t >= 5400 ? int((t + 1800) / 3600) "h" : int(t / 60) "m"
+      printf "%s|%s|%s", (r == "" ? "-" : r), (q ? (q > 1 ? q ": " : "") a " ahead " w : "-"), (h ? h : "-")
+    }' "$ORDER_CACHE"
+}
+
+# order_screen [name] — pick a project and it rises to number 1. Starts on the
+# board's highlighted column.
+order_screen() {
+  local key at="${1:-}" cur=0 n i id note="" mark
+  local -a on=()
+  order_fetch
+  while true; do
+    on=(); while IFS= read -r id; do [ -n "$id" ] && on+=("$id"); done <<< "$(awk -F'\t' '$1 == "rank" { print $3 }' "$ORDER_CACHE" 2>/dev/null)"
+    # No order yet: the board's own columns, so that a first pick can make one.
+    [ "${#on[@]}" -gt 0 ] || on=(${names[@]+"${names[@]}"})
+    n=${#on[@]}
+    [ "$n" -gt 0 ] || return 0
+    if [ -n "$at" ]; then for ((i = 0; i < n; i++)); do [ "${on[$i]}" = "$at" ] && cur=$i; done; at=""; fi
+    [ "$cur" -lt "$n" ] || cur=$((n - 1))
+    printf '\033[2J\033[H%sPROJECT ORDER%s  %swhose tests go first, on this machine%s\n' "$B" "$R" "$DIM" "$R"
+    awk -F'\t' -v d="$DIM" -v r="$R" '$1 == "source" {
+      if ($2 == "") s = "none set: deploy, release, then first come, first served"
+      else if ($2 == "operator") s = "picked by you" ($3 == "differs" ? ", differs from your ranking (r goes back to it)" : "")
+      else s = "from your ranking"
+      printf "%s%s%s\n\n", d, s, r }' "$ORDER_CACHE" 2>/dev/null
+    for ((i = 0; i < n; i++)); do
+      mark="  "; [ "$i" -eq "$cur" ] && mark="> "
+      printf '%s%s%2d  %-18s%s %s\n' "$([ "$i" -eq "$cur" ] && printf '%s' "$REV")" "$mark" "$((i + 1))" "${on[$i]}" "$R" \
+        "$(awk -F'\t' -v n="${on[$i]}" '$1 == "boost" && $2 == n { printf "%s%s boosted", s, $3; s = ", " }' "$ORDER_CACHE" 2>/dev/null)"
+    done
+    awk -F'\t' -v now="$(date +%s)" -v B="$B" -v R="$R" '
+      $1 == "queue" { q = q sprintf("  %-18s %-22s %s ahead, waited %dm%s\n", $2, $5, $3, (now - $6) / 60, ($7 == "" ? "" : " — " $7)) }
+      $1 == "held"  { h = h sprintf("  %-18s %-10s by %s — %s\n", $2, $3, $4, substr($5, 1, 80)) }
+      END { if (q != "") printf "\n%sQUEUED%s  clears by itself\n%s", B, R, q
+            if (h != "") printf "\n%sHELD%s  until somebody releases it\n%s", B, R, h }' "$ORDER_CACHE" 2>/dev/null
+    [ -n "$note" ] && printf '\n  %s\n' "$note"
+    printf '\n  %sarrows pick · enter/t to the top · b boost a plan · x end a boost · r back to your ranking · esc back · m main%s\n' "$DIM" "$R"
+    read_key key 10
+    $key_eof && break
+    [ "$key_rc" -eq 0 ] || { order_fetch; continue; }
+    note=""
+    case "$key" in
+      $'\x1b[A') cur=$(( (cur - 1 + n) % n )) ;;
+      $'\x1b[B') cur=$(( (cur + 1) % n )) ;;
+      ''|$'\n'|t|T) at="${on[$cur]}"; note=$(order_run --top "$at" 2>&1 | tail -1); order_fetch ;;
+      b|B|x|X)
+        printf '\n  %s: which plan or bug (PLN-012), or enter to cancel: ' "${on[$cur]}"
+        IFS= read -r id || break
+        id=$(printf '%s' "$id" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
+        [ -n "$id" ] || continue
+        case "$key" in b|B) i=--boost ;; *) i=--unboost ;; esac
+        note=$(order_run "$i" "${on[$cur]}" "$id" 2>&1 | tail -1); order_fetch ;;
+      r|R) note=$(order_run --reset 2>&1 | tail -1); order_fetch ;;
+      m|M) to_main=true; break ;;
+      q|Q|$'\x1b') break ;;
+    esac
+  done
+  order_next=0
+}
+
 # daemon_alive <project_path> — is that client's orchestrator daemon live?
 # Reads the pidfile rather than asking lv-tray.sh --fields, because this has
 # to stay truthful for a client whose harness is broken, half-deployed, or too
@@ -4987,6 +5112,7 @@ case "$mode" in
   services)     sv_collect; sv_table; exit 0 ;;
   hosts)        hs_collect; hs_table; exit 0 ;;
   deps)         dp_collect; dp_table; exit $? ;;
+  order)        order_run --show; exit $? ;;
   collect)      collector_main; exit $? ;;
   decide)       refresh_library_count; decide_list; exit 0 ;;
   surge)
@@ -5223,6 +5349,12 @@ if $watch_mode; then
       g|G)                              # who depends on whom, and edges only one side declares
         printf '\033[?25h'
         deps_screen
+        resume_board
+        age_sig=$(age_signature)
+        ;;
+      o|O)                              # which project goes first, and what is waiting (LVI-117)
+        printf '\033[?25h'
+        order_screen "${names[$sel_idx]:-}"
         resume_board
         age_sig=$(age_signature)
         ;;

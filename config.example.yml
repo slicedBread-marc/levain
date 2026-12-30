@@ -101,6 +101,7 @@ suiteReuse: deploy
 #   suite:
 #     slots: 1
 #     scopedSlots: 3   # filtered runs at once; default max(2, cores / 4)
+#     maxWaitHours: 4  # with a project order set: after this long a waiting suite goes first, once
 #     cores: 8         # the most cores one run spreads over; default all of them
 #
 # A filter that names every test project counts as a full suite. LV_SUITE_SLOTS,

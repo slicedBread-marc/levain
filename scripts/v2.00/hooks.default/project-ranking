@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# kind: decide
+#
+# project-ranking — the owner's own ranking of their projects, which the
+# machine-wide project order starts from (lv-order.sh, the coordinator's
+# LVI-117).
+#
+# Args: none. Stdin: none. Stdout: one project directory name per line, the
+# most important first. A line `last<TAB><name>` puts that project after every
+# project the ranking does not mention: work that gives way to all other work.
+# A name the project registry does not know is ignored. Exit 3 when there is no
+# ranking: then the order starts as the registry's own.
+#
+# This default knows none.
+exit 3
