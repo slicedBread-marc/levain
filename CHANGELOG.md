@@ -6,6 +6,13 @@ commits.
 
 ## Unreleased
 
+## 16.118.0 — 2026-12-30
+
+- **Work waiting for you gives up its place in line.** A follow-up can wait with `clear:<project>:<IDs>`: a plan
+  that has sat at a gate for five minutes, is held, or needs one that is, no longer holds up what comes after it.
+  `done:` still means done.
+- The rack no longer prints `wf_file_mtime: command not found` over the board (broken in 16.117.0).
+
 ## 16.117.0 — 2026-12-30
 
 - **See what the machine is doing, and what test runs cost** (the coordinator's LVI-119, first stage). The rack

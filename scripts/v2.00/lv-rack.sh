@@ -4973,7 +4973,8 @@ collector_resources() {   # <now> — every 15 seconds, in the background
 }
 
 machine_line() {   # nothing when no collector has measured for two minutes
-  [ -s "$RESOURCES_FILE" ] && [ $(( $(date +%s) - $(wf_file_mtime "$RESOURCES_FILE") )) -lt 120 ] || return 0
+  local mt
+  [ -s "$RESOURCES_FILE" ] && mt=$(file_mtime "$RESOURCES_FILE") && [ $(( $(date +%s) - ${mt:-0} )) -lt 120 ] || return 0
   printf '%smachine: %s (p)' "$DIM" "$(head -1 "$RESOURCES_FILE")"
 }
 
@@ -5047,7 +5048,7 @@ followup_screen() {
       m|M) to_main=true; break ;;
       q|Q|$'\x1b') break ;;
       n|N)
-        printf '\n  %swhen: done:<project>:<PLN or BUG> · group:<project>:<name> · deploy:<project> · issue:<LVI> · after:<number> · at:2027-01-05T09:00%s\n' "$DIM" "$R"
+        printf '\n  %swhen: done:<project>:<PLN or BUG> · clear:<project>:<PLN or BUG> (passes over what waits for you) · group:<project>:<name> · deploy:<project> · issue:<LVI> · after:<number> · at:2027-01-05T09:00%s\n' "$DIM" "$R"
         followup_ask when "when"; [ -n "$when" ] || continue
         followup_ask text "then (in your own words)"; [ -n "$text" ] || continue
         title=$(printf '%s' "$text" | cut -c1-60)

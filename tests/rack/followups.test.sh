@@ -57,5 +57,18 @@ has "x cancels it" "$(printf '1\n' | run x)" "follow-up 1 cancelled"
 ck "and the line goes" "$(line)" ""
 has "--followups prints the list" "$(bash "$BOARD" --followups </dev/null 2>&1)" "no follow-ups"
 
+
+# The machine line (LVI-119) shipped calling a helper the board does not load,
+# and nothing drew it with a reading there: every frame printed the error.
+mach() { ( LV_RACK_LIB=1 source "$BOARD"; B=""; DIM=""; R=""; machine_line ) 2>&1; }
+ck "no reading, no machine line" "$(mach)" ""
+mkdir -p "$XDG_CACHE_HOME/levain"; echo "CPU 5% · load 1.0" > "$XDG_CACHE_HOME/levain/resources"
+ck "a fresh reading is drawn, and nothing else" "$(mach)" "machine: CPU 5% · load 1.0 (p)"
+touch -t 202001010000 "$XDG_CACHE_HOME/levain/resources"; ck "an old one is not" "$(mach)" ""
+rm -f "$XDG_CACHE_HOME/levain/resources"
+( LV_RACK_LIB=1 source "$BOARD"; resources_at=0; collector_resources "$(date +%s)"; wait ) >/dev/null 2>&1
+has "the collector's reading is one the board can draw" "$(mach)" "machine: CPU "
+has "p shows the whole of it" "$( ( LV_RACK_LIB=1 source "$BOARD"; read_key() { key_eof=true; }; machine_screen ) 2>&1)" "Past test runs"
+
 echo ""
 if [ "$fails" -eq 0 ]; then echo "followups.test: all passed"; else echo "followups.test: $fails FAILED"; exit 1; fi

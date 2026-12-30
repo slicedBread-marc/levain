@@ -411,7 +411,8 @@ lv-followup.sh add "next project" --when group:shop:checkout --do "start-daemon 
 lv-followup.sh add "why so slow"  --when deploy:shop --tell "Find out why the shop suite takes 20 minutes, and file what you find."
 ```
 
-- **Events** are checked by script: `done:` plans or bugs, `group:`, `issue:`, `deploy:`, `after:` another
+- **Events** are checked by script: `done:` plans or bugs, `clear:` the same but passing over any that wait for a
+  person (at a gate, held, or behind one that is), so the next in line gets the spot, `group:`, `issue:`, `deploy:`, `after:` another
   follow-up, `at:` a time. Several `--when` must all hold.
 - **Steps** (`--do`) are the overseer's own commands, run by script with no model: start or stop a daemon,
   release a hold, seal an intake group, boost a plan.

@@ -75,6 +75,6 @@ Going back at any step is switching the dispatcher off and the daemons on. No pr
 ## For the owner to decide
 
 1. **Strict order, or a guaranteed share?** Proposed: strict, with waits shown.
-2. **May a lower project use a worker slot the top one cannot use right now?** Proposed: yes, for work that needs no
-   test slot. Otherwise the machine sits idle whenever the top project waits for you.
+2. **May a lower project use a slot the top one cannot use right now?** Decided (owner, 2026-12-30): yes. An item
+   waiting at a gate gives up its place, and the ones behind it get the spot. Answered, it returns to its rank.
 3. **Does a live site's deploy go ahead of the order?** Proposed: yes, as in the test queue today.

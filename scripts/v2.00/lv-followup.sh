@@ -12,6 +12,9 @@
 #
 # EVENTS — checked by script, never by a model. Every --when must hold.
 #   done:<project>:<ID>[,<ID>…]   those plans or bugs are complete
+#   clear:<project>:<ID>[,<ID>…]  the same, but one waiting for a person gives up
+#                                 its place: at a gate for five minutes, held, or
+#                                 needing something that is. For "whose turn is next"
 #   group:<project>:<slug>        every member of that intake group is complete
 #   issue:[<project>:]<LVI-n>     that harness issue is resolved (default: here)
 #   deploy:<project>              its main branch moves past where it is now
@@ -70,7 +73,7 @@ D="${LV_FOLLOWUP_DIR:-$COORD/.claude/orchestrator/followups}"
 SECS="${LV_FOLLOWUP_SECS:-60}"
 MAX_MIN="${LV_FOLLOWUP_MAX_MIN:-60}"
 
-usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$SELF" | sed -n '1,30p' >&2; exit 1; }
+usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$SELF" | sed -n '1,33p' >&2; exit 1; }
 die() { echo "lv-followup: $1" >&2; exit "${2:-1}"; }
 person_only() { [ "${LV_UNATTENDED:-}" != 1 ] || die "refused — a person queues follow-ups, never an unattended worker" 3; }
 
@@ -127,6 +130,15 @@ project_path() {
   return 1
 }
 
+# bug_plan <path> <BUG-n> — the plan it became: its own Plan field, else the plan
+# that names it. Called with the library already pointed at that project.
+bug_plan() {
+  local loc plan
+  loc=$(wf_bug_md "$2")
+  plan=$(wf_bug_field "${loc#*$'\t'}" Plan | grep -oE "^($LV_PLN_RE)-[0-9]+" || true)
+  printf '%s' "${plan:-$(_wf_bug_plan "$1" "$2")}"
+}
+
 # id_state <path> <ID> — met | waiting | never, TAB, why. A subshell, because
 # the library remembers one project per process.
 id_state() {
@@ -139,8 +151,7 @@ id_state() {
         '') printf 'never\t%s does not exist' "$id"; exit 0 ;;
         closed) printf 'met\t'; exit 0 ;;
       esac
-      plan=$(wf_bug_field "${loc#*$'\t'}" Plan | grep -oE "^($LV_PLN_RE)-[0-9]+" || true)
-      [ -n "$plan" ] || plan=$(_wf_bug_plan "$1" "$id")
+      plan=$(bug_plan "$1" "$id")
       [ -n "$plan" ] || { printf 'waiting\t%s has no plan yet' "$id"; exit 0; }
       id="$plan"
     fi
@@ -162,18 +173,55 @@ ids_state() {   # <path> <ID> [<ID>…] — all of them
   if [ -n "$left" ]; then printf 'waiting\t%s' "$left"; else printf 'met\t'; fi
 }
 
+# aside <path> <ID> [seen] — 0, and why, when it cannot move until a person acts:
+# a gate open on it for LV_FOLLOWUP_GATE_SECS (300; a daemon answers some itself
+# at once), a hold, or unfinished work it needs that is in that position.
+aside() {
+  ( cd "$1" 2>/dev/null || exit 1
+    _WF_DEVELOP_ROOT="$1"; _WF_STATE_MAP_REG=""
+    id="$2"; plan=""
+    [ "$(lv_id_kind "$id")" != bug ] || plan=$(bug_plan "$1" "$id")
+    for i in $id $plan; do
+      g="$1/.claude/orchestrator/gates/$i.gate"
+      if [ -f "$g" ] && [ $(( $(date +%s) - $(wf_file_mtime "$g") )) -ge "${LV_FOLLOWUP_GATE_SECS:-300}" ]; then
+        printf '%s waits for you' "$i"; exit 0; fi
+    done
+    id="${plan:-$id}"
+    ! wf_plan_held "$id" >/dev/null 2>&1 || { printf '%s is held' "$id"; exit 0; }
+    deps=$(_wf_reg_row "$1" "$id"); deps=${deps#*$'\t'}
+    for i in $(printf '%s' "$deps" | tr ',;' '  '); do
+      [[ "$i" =~ ^[A-Z]+-[0-9]+$ ]] || continue
+      case " ${3:-} " in *" $i "*) continue ;; esac
+      case "$(id_state "$1" "$i")" in met*) continue ;; esac
+      ! why=$(aside "$1" "$i" "${3:-} $id") || { printf '%s needs %s' "$id" "$why"; exit 0; }
+    done
+    exit 1 )
+}
+
+clear_state() {   # <path> <ID>… — ids_state, passing over what waits for a person
+  local path="$1" i s w left="" over=""; shift
+  for i in "$@"; do
+    s=$(id_state "$path" "$i")
+    case "${s%%$'\t'*}" in met) continue ;; never) printf '%s' "$s"; return 0 ;; esac
+    if w=$(aside "$path" "$i"); then over="$over${over:+, }$w"; else left="$left${left:+, }${s#*$'\t'}"; fi
+  done
+  if [ -n "$left" ]; then printf 'waiting\t%s' "$left"; else printf 'met\t%s' "$over"; fi
+}
+
 main_tip() { git -C "$1" rev-parse -q --verify refs/heads/main 2>/dev/null; }
 
 ev_state() {   # <event> → met|waiting|never TAB why
   local kind="${1%%:*}" rest="${1#*:}" name="" path="" s m
   case "$kind" in
-    done|group|deploy)
+    done|clear|group|deploy)
       name="${rest%%:*}"; rest="${rest#*:}"
       path=$(project_path "$name") || { printf 'never\t%s is not in the project registry' "$name"; return 0; } ;;
   esac
   case "$kind" in
     done) # shellcheck disable=SC2086
       ids_state "$path" ${rest//,/ } ;;
+    clear) # shellcheck disable=SC2086
+      clear_state "$path" ${rest//,/ } ;;
     group)
       m=$( cd "$path" && _WF_DEVELOP_ROOT="$path" && wf_group_members "$rest" )
       [ -n "$m" ] || { printf 'never\tgroup %s has no members in %s' "$rest" "$name"; return 0; }
@@ -197,13 +245,13 @@ ev_state() {   # <event> → met|waiting|never TAB why
 }
 
 item_state() {   # <n> — over all its events
-  local e s left=""
+  local e s left="" over=""
   while IFS= read -r e; do
     [ -n "$e" ] || continue
     s=$(ev_state "$e")
-    case "${s%%$'\t'*}" in met) ;; never) printf '%s' "$s"; return 0 ;; *) left="$left${left:+; }${s#*$'\t'}" ;; esac
+    case "${s%%$'\t'*}" in met) over="$over${s#*$'\t'}" ;; never) printf '%s' "$s"; return 0 ;; *) left="$left${left:+; }${s#*$'\t'}" ;; esac
   done <<< "$(all "$1" when)"
-  if [ -n "$left" ]; then printf 'waiting\t%s' "$left"; else printf 'met\t'; fi
+  if [ -n "$left" ]; then printf 'waiting\t%s' "$left"; else printf 'met\t%s' "$over"; fi
 }
 
 # ── Steps ─────────────────────────────────────────────────────────────────
@@ -408,6 +456,7 @@ tick() {
         k=$(get "$n" nevers); k=$(( ${k:-0} + 1 )); put "$n" nevers "$k"
         [ "$k" -lt 3 ] || finish "$n" needs "What it waits for can no longer happen: $why. Run it now, change it, or cancel it?" ;;
       met)
+        [ -z "$why" ] || [ -n "$(get "$n" steps_done)" ] || printf 'went ahead without waiting: %s\n' "$why" > "$D/$n/steps"
         if $busy; then put "$n" note "ready; another follow-up is running"
         elif start_item "$n"; then busy=true; fi ;;
     esac
@@ -480,7 +529,8 @@ add() {
     [ "${#dos[@]}" -eq 0 ] || printf 'do=%s\n' "${dos[@]}"
     printf 'status=waiting\n'; } > "$D/$n/item"
   summarise
-  echo "follow-up $n waits: $(item_state "$n" | cut -f2 | sed 's/^$/nothing left, it runs at the next look/')"
+  e=$(item_state "$n"); case "$e" in met*) e="nothing left, it runs at the next look" ;; *) e="${e#*$'\t'}" ;; esac
+  echo "follow-up $n waits: $e"
 }
 
 ev_words() {   # an event, for reading
@@ -490,6 +540,7 @@ ev_words() {   # an event, for reading
     after:*) printf 'after follow-up %s' "${1#after:}" ;;
     group:*) local r="${1#group:}"; printf 'all of %s in %s is built' "${r#*:}" "${r%%:*}" ;;
     done:*) local r="${1#done:}"; printf '%s %s done' "${r%%:*}" "${r#*:}" ;;
+    clear:*) local r="${1#clear:}"; printf '%s %s done or waiting for you' "${r%%:*}" "${r#*:}" ;;
     issue:*) printf '%s resolved' "${1#issue:}" ;;
   esac
 }

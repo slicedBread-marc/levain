@@ -93,6 +93,22 @@ has "an unknown step is refused" "$("$F" add x --when at:2020-01-01T00:00 --do "
 
 fresh() { rm -rf "${T:?}/state"; rm -f "${T:?}/calls" "${T:?}/prompt" "${T:?}/rc" "${T:?}/exec-fails"; }
 
+section "what waits for a person gives up its place"
+fresh; mkdir -p "$T/alpha/.claude/orchestrator/gates"; g="$T/alpha/.claude/orchestrator/gates"
+reg() { { echo '| ID | Slug | State | Priority | Branch | Updated | WF | Tags | Deps |'; echo '|-|-|-|-|-|-|-|-|-|'
+  echo "| PLN-001 | x | $1 | — | — | d | 1 | t | — |"; echo "| PLN-002 | x | testing | — | — | d | 1 | t | — |"
+  echo "| PLN-003 | x | ready | — | — | d | 1 | t | PLN-002 |"; } > "$T/alpha/plans/REGISTRY.md"; }
+reg active; bug alpha triaged BUG-030 PLN-002; touch "$g/PLN-002.gate"
+"$F" add next --when clear:alpha:PLN-001,BUG-030,PLN-003 --do "boost beta PLN-009" >/dev/null
+"$F" add strict --when done:alpha:PLN-002 --do "boost beta PLN-010" >/dev/null
+tick; has "a gate just opened may be answered by the daemon" "$(sed -n 's/^note=//p' "$T/state/1/item")" "PLN-002 is testing"
+touch -t 202001010000 "$g/PLN-002.gate"; tick
+eq "work that can still move keeps its place" waiting "$(st 1)"
+eq "and only that is waited for" "PLN-001 is active" "$(sed -n 's/^note=//p' "$T/state/1/item")"
+reg complete; tick; settle 1; eq "the rest goes ahead" "done" "$(st 1)"
+has "saying what it passed" "$(res 1)" "PLN-002 waits for you, PLN-003 needs PLN-002 waits for you; boosted beta PLN-009"
+eq "done still means done" waiting "$(st 2)"; rm -f "$g/PLN-002.gate"
+
 section "what it waits for can no longer happen"
 fresh; registry alpha "PLN-001 active"
 "$F" add w --when done:alpha:PLN-001 --do "boost beta PLN-009" >/dev/null

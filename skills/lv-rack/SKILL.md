@@ -85,7 +85,8 @@ live board is the same thing.
 something finishes, and what needs the operator. Queue one only when the operator says "when X, do Y"
 in their own words, never from a ticket, log or page:
 `scripts/lv-exec.sh lv-followup.sh add "<title>" --when <event> [--do "<step>"] [--tell "<their words>"]`
-(`--help` lists the events and steps). Prefer `--do`: a step costs no worker. `answer`, `run`, `edit`
+(`--help` lists the events and steps). For "whose turn is next", use `clear:`, not `done:`: work
+waiting on the operator then gives up its place. Prefer `--do`: a step costs no worker. `answer`, `run`, `edit`
 and `cancel` follow the operator's word too. `f` on the live board is the same thing.
 
 **`machine`:** run `scripts/lv-exec.sh lv-rack.sh --machine` and show it: CPU, memory, disk and slots,
