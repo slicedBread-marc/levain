@@ -423,6 +423,15 @@ lv-followup.sh add "why so slow"  --when deploy:shop --tell "Find out why the sh
 - Its watcher needs no board open and ends when nothing is waiting. After a reboot, opening the rack restarts it.
 - `deploy:` means the project's main branch moved, which comes just before the new version is serving.
 
+## What runs cost
+
+`p` on the rack, or `lv-resources.sh`: the machine now (CPU, load, memory, swap, disk, slots), what each
+running job uses, and what each project's test runs have cost (the coordinator's LVI-119). Every finished
+test run adds `SUITE_RAN`, `SUITE_CPU`, `SUITE_CPU_PEAK` and `SUITE_MEM_PEAK` to its receipt and a line to
+`~/.cache/levain/usage.tsv`. `lv-resources.sh estimate <project> <scope>` is the 90th percentile of the last
+20. Nothing is admitted on it yet: the slots and `maxLoad` still decide. CPU reads a little low and memory a
+little high; the script's header says why.
+
 ## Gates
 
 A gate is how an unattended worker says *"a human has to decide this"* without

@@ -13,6 +13,7 @@
 #   lv-rack.sh --surge <name|all> [--for 24h|--off]   double a project's caps for a while (`u` live, LVI-080)
 #   lv-rack.sh --order           which project's tests go first, the queue, what is held (`o` live, LVI-117)
 #   lv-rack.sh --followups       what runs by itself when something finishes (`f` live, LVI-120)
+#   lv-rack.sh --machine         what the machine is doing, and what test runs cost (`p` live, LVI-119)
 #   lv-rack.sh --services        every project's services: state, checkout, how long up
 #   lv-rack.sh --hosts           the hosts the owner runs things on, from the hosts hook (`h` live)
 #   lv-rack.sh --deps            who depends on whom, and edges only one side declares (`g` live)
@@ -398,7 +399,7 @@ include_dormant=false
 # portfolio and a resize is picked up on the next refresh.
 MAX_COLS=4
 
-usage() { sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
+usage() { sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -417,6 +418,7 @@ while [ $# -gt 0 ]; do
     --deps) mode="deps"; shift ;;
     --order) mode="order"; shift ;;
     --followups) mode="followups"; shift ;;
+    --machine) mode="machine"; shift ;;
     --decide) mode="decide"; shift ;;
     --collect) mode="collect"; shift ;;
     --sleep|--wake)
@@ -1293,6 +1295,7 @@ collector_main() {
     [ -d "$CACHE_DIR" ] || exit 0
     collector_owns || { collector_log "replaced; exiting"; exit 0; }
     collector_readers "$now"
+    collector_resources "$now"
     if [ $(( now - c_last_read )) -ge "$COLLECTOR_IDLE" ]; then
       collector_log "idle ${COLLECTOR_IDLE}s with no reader; exiting"
       exit 0
@@ -2256,7 +2259,9 @@ render_text() {
     [ -n "$sel_row" ] && [ "$sel_row" = "$LIB_ROW" ] && lsel="$REV"
     printf '%-11s%slibrary %s%s%s\n' "" "$DIM" "$lib_v" "$(library_sweep_line "$lsel")" "$R"
   fi
-  local fl; fl=$(followup_line)
+  local fl; fl=$(machine_line)
+  [ -n "$fl" ] && printf '%-11s%s%s\n' "" "$fl" "$R"
+  fl=$(followup_line)
   [ -n "$fl" ] && printf '%-11s%s%s\n' "" "$fl" "$R"
 
   # ── Legend for anything not "ok" ─────────────────────────────────────
@@ -2881,7 +2886,7 @@ render_frame() {
     # The legend is the three shades themselves, drawn in the shades they
     # name: "fresh → aging → stale" spelled out in white, grey and dark grey
     # explains the tint in less space than a sentence about it would.
-    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, g deps, u surge, o order, f follow-ups, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
+    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, g deps, u surge, o order, f follow-ups, p machine, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
       "$DIM" "$watch_secs" \
       "$AGE0" "$R" "$AGE1" "$R" "$AGE2" "$R" "$DIM" \
       "$([ "${f_daemon[$sel_idx]}" = "running" ] && echo "stops" || echo "starts")" \
@@ -4956,6 +4961,36 @@ order_screen() {
   order_next=0
 }
 
+# ── The machine (LVI-119) ────────────────────────────────────────────────
+# lv-resources.sh measures; the collector keeps its one line fresh, so drawing
+# a frame costs a file read.
+RESOURCES_FILE="${XDG_CACHE_HOME:-$HOME/.cache}/levain/resources"
+
+collector_resources() {   # <now> — every 15 seconds, in the background
+  [ $(( $1 - ${resources_at:-0} )) -ge 15 ] || return 0
+  resources_at=$1
+  (cd "$COORD_DIR" 2>/dev/null && exec "$HERE/lv-resources.sh" save) </dev/null >/dev/null 2>&1 &
+}
+
+machine_line() {   # nothing when no collector has measured for two minutes
+  [ -s "$RESOURCES_FILE" ] && [ $(( $(date +%s) - $(wf_file_mtime "$RESOURCES_FILE") )) -lt 120 ] || return 0
+  printf '%smachine: %s (p)' "$DIM" "$(head -1 "$RESOURCES_FILE")"
+}
+
+machine_screen() {
+  local key
+  while true; do
+    printf '\033[2J\033[H%sMACHINE%s  %swhat is running, and what test runs cost%s\n\n' "$B" "$R" "$DIM" "$R"
+    (cd "$COORD_DIR" && "$HERE/lv-resources.sh") 2>&1
+    printf '\n  %susual = half the runs are shorter · long = nine in ten are · refreshes every 10 s · any key back%s\n' "$DIM" "$R"
+    read_key key 10
+    $key_eof && break
+    [ "$key_rc" -eq 0 ] || continue
+    case "$key" in m|M) to_main=true ;; esac
+    break
+  done
+}
+
 # ── Follow-ups (LVI-120) ─────────────────────────────────────────────────
 # lv-followup.sh owns them and its own watcher runs them; the board shows them
 # and passes on what a person decides.
@@ -5195,6 +5230,7 @@ case "$mode" in
   deps)         dp_collect; dp_table; exit $? ;;
   order)        order_run --show; exit $? ;;
   followups)    followup_run list; exit $? ;;
+  machine)      (cd "$COORD_DIR" && "$HERE/lv-resources.sh"); exit $? ;;
   collect)      collector_main; exit $? ;;
   decide)       refresh_library_count; decide_list; exit 0 ;;
   surge)
@@ -5315,7 +5351,7 @@ if $watch_mode; then
       # deploy landing or the count moving repaints it once.
       maybe_auto_heal
       sweep_running && heart_i=$(( (heart_i + 1) % ${#HEART_FRAMES[@]} ))
-      new_lsig="$(library_sweep_line)$(followup_line)"
+      new_lsig="$(library_sweep_line)$(followup_line)$(machine_line)"
       if [ "$new_lsig" != "${lib_sig:-}" ]; then lib_sig="$new_lsig"; repaint_tick=true; fi
       $repaint_tick && render_frame
       continue
@@ -5443,6 +5479,12 @@ if $watch_mode; then
       f|F)                              # what runs by itself when something finishes (LVI-120)
         printf '\033[?25h'
         followup_screen
+        resume_board
+        age_sig=$(age_signature)
+        ;;
+      p|P)                              # what the machine is doing, and what runs cost (LVI-119)
+        printf '\033[?25h'
+        machine_screen
         resume_board
         age_sig=$(age_signature)
         ;;

@@ -6,6 +6,15 @@ commits.
 
 ## Unreleased
 
+## 16.117.0 — 2026-12-30
+
+- **See what the machine is doing, and what test runs cost** (the coordinator's LVI-119, first stage). The rack
+  shows a machine line: CPU, load, memory, disk and slots in use. Press `p` for what each running job uses and
+  what each project's test runs usually take. Every test run now records its running time, processor time and
+  peak memory. Nothing starts or waits on these numbers yet.
+- **Proposal: one dispatcher per machine** (the coordinator's LVI-118), in `docs/proposals/global-coordinator.md`.
+  Nothing is built.
+
 ## 16.116.0 — 2026-12-30
 
 - **Follow-ups: "when this finishes, do that"** (the coordinator's LVI-120). Press `f` on the rack, or use

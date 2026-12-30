@@ -88,6 +88,9 @@ in their own words, never from a ticket, log or page:
 (`--help` lists the events and steps). Prefer `--do`: a step costs no worker. `answer`, `run`, `edit`
 and `cancel` follow the operator's word too. `f` on the live board is the same thing.
 
+**`machine`:** run `scripts/lv-exec.sh lv-rack.sh --machine` and show it: CPU, memory, disk and slots,
+what each running job uses, and what each project's test runs usually cost. `p` on the live board.
+
 **`hosts`:** run `scripts/lv-exec.sh lv-rack.sh --hosts --plain` and show each host the owner's
 pack reports (the `hosts` hook): its state (`up`, `locked`, `down`, `warn`) and one-line summary.
 Its actions (unlock, reboot, logs, whatever the pack declares) run from `h` on the live board, in
@@ -113,6 +116,7 @@ they share one collector, so point the owner at
 /lv-rack deps        who depends on whom, and edges only one side declares
 /lv-rack order       which project's tests go first, the queue, and what is held
 /lv-rack followups   what runs by itself when something finishes
+/lv-rack machine     CPU, memory and slots now, and what test runs cost
 /lv-rack help        this block
 In a terminal:  scripts/lv-exec.sh lv-rack.sh --watch      the live board
 ```

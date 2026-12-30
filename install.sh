@@ -400,7 +400,7 @@ if [ "$ROLE" = "coordinator" ]; then
     # dependency: lv-issue.sh commits WORKFLOW-ISSUES.md through it, and without
     # it every coordinator filing was left uncommitted (the coordinator's
     # LVI-067, LVI-069).
-    COORD_SCRIPTS="lv-orch-lib.sh lv-order-lib.sh lv-order.sh lv-followup.sh lv-portable.sh lv-lock.sh lv-ids.sh lv-commit.sh lv-dep-notify.sh lv-dep-bug.sh lv-issue.sh lv-hook.sh lv-rack.sh lv-direct.sh lv-bug-group.sh lv-library-sweep.sh lv-guard-baseline.sh lv-task.sh lv-secrets.sh lv-inbox.sh lv-doctor.sh"
+    COORD_SCRIPTS="lv-orch-lib.sh lv-order-lib.sh lv-order.sh lv-followup.sh lv-resources.sh lv-portable.sh lv-lock.sh lv-ids.sh lv-commit.sh lv-dep-notify.sh lv-dep-bug.sh lv-issue.sh lv-hook.sh lv-rack.sh lv-direct.sh lv-bug-group.sh lv-library-sweep.sh lv-guard-baseline.sh lv-task.sh lv-secrets.sh lv-inbox.sh lv-doctor.sh"
 
     echo "Installing scripts..."
     # Built into a staging directory nothing resolves, then published and

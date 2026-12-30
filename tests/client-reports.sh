@@ -1935,7 +1935,7 @@ coord_scripts=$(ls "$(live_script_dir "$COORD")" | sort | tr '\n' ' ')
 # lv-hook.sh and its defaults are in the slice: a coordinator reaches the
 # owner's packs (registry, activity log) through them too (LVI-013).
 assert_eq "scripts/ is pruned to the filing slice" \
-  "hooks.default lv-bug-group.sh lv-commit.sh lv-dep-bug.sh lv-dep-notify.sh lv-direct.sh lv-doctor.sh lv-followup.sh lv-guard-baseline.sh lv-hook.sh lv-ids.sh lv-inbox.sh lv-issue.sh lv-library-sweep.sh lv-lock.sh lv-orch-lib.sh lv-order-lib.sh lv-order.sh lv-portable.sh lv-rack.sh lv-secrets.sh lv-task.sh " "$coord_scripts"
+  "hooks.default lv-bug-group.sh lv-commit.sh lv-dep-bug.sh lv-dep-notify.sh lv-direct.sh lv-doctor.sh lv-followup.sh lv-guard-baseline.sh lv-hook.sh lv-ids.sh lv-inbox.sh lv-issue.sh lv-library-sweep.sh lv-lock.sh lv-orch-lib.sh lv-order-lib.sh lv-order.sh lv-portable.sh lv-rack.sh lv-resources.sh lv-secrets.sh lv-task.sh " "$coord_scripts"
 assert_eq "lv-implement's scripts are not installed" "true" \
   "$([ -f "$(live_script_dir "$COORD")/lv-worktree-sparse.sh" ] && echo false || echo true)"
 

@@ -714,6 +714,31 @@ tmp_receipt() {
   [ -n "$leaks" ] && printf 'SUITE_TMP_LEAKS=%s\n' "$leaks"
   return 0
 }
+
+# ── What the run costs (the coordinator's LVI-119) ───────────────────────
+#
+# From the slot on, lv-resources.sh follows this process and all it starts. The
+# receipt gets SUITE_RAN= (seconds, waiting left out), SUITE_CPU= (processor
+# seconds), SUITE_CPU_PEAK= (cores) and SUITE_MEM_PEAK= (MB), and the machine's
+# history one line. A measurement that fails never touches the verdict.
+RUN_T0=0
+usage_start() {
+  [ "$SCOPE" != none ] || return 0
+  RUN_T0=$(date +%s)
+  [ -x "$SELF_DIR/lv-resources.sh" ] || return 0
+  "$SELF_DIR/lv-resources.sh" _watch "$$" "$LOG.usage" </dev/null >/dev/null 2>&1 &
+}
+usage_receipt() {   # <result>
+  local ran cpu peak mem
+  [ "$RUN_T0" -gt 0 ] || return 0
+  ran=$(( $(date +%s) - RUN_T0 ))
+  printf 'SUITE_RAN=%s\n' "$ran"
+  IFS=$'\t' read -r cpu peak mem 2>/dev/null < "$LOG.usage" || return 0
+  printf 'SUITE_CPU=%s\nSUITE_CPU_PEAK=%s\nSUITE_MEM_PEAK=%s\n' "$cpu" "$peak" "$mem"
+  [ "${INCONCLUSIVE:-0}" = 1 ] || "$SELF_DIR/lv-resources.sh" _record "$(slot_project)" \
+    "${reuse_stage:-$label}" "$SCOPE" "$1" "$ran" "$LOG.usage" >/dev/null 2>&1
+  return 0
+}
 trap on_exit EXIT
 trap 'exit 143' INT TERM
 
@@ -840,9 +865,10 @@ rc=0
 # identical receipt whether it ran the suite inline or waited for one.
 EXTRA_RECEIPT=""   # SUITE_FLAKY= / SUITE_FAILED= lines, from the rerun below
 finish() {
-  local result="$1" cmd="$2" clean_end=0 tmp_lines
+  local result="$1" cmd="$2" clean_end=0 tmp_lines usage_lines
   RUN_RESULT="$result"
   tmp_lines=$(tmp_receipt "$result")
+  usage_lines=$(usage_receipt "$result") || true
   [ -n "$SLOT_HELD" ] && printf 'SUITE_QUEUED=%s\n' "$QUEUED_S"
   [ -n "$tmp_lines" ] && printf '%s\n' "$tmp_lines"
   [ -n "$EXTRA_RECEIPT" ] && printf '%s\n' "$EXTRA_RECEIPT"
@@ -879,6 +905,7 @@ finish() {
     [ "${INCONCLUSIVE:-0}" = "1" ] && printf 'SUITE_INCONCLUSIVE=1\n'
     [ -n "$SLOT_HELD" ] && printf 'SUITE_QUEUED=%s\n' "$QUEUED_S"
     [ -n "$tmp_lines" ] && printf '%s\n' "$tmp_lines"
+    [ -n "$usage_lines" ] && printf '%s\n' "$usage_lines"
     [ -n "$EXTRA_RECEIPT" ] && printf '%s\n' "$EXTRA_RECEIPT"
   } > "$LOG.status"
   # Inline, the verdict reached its caller on stdout just now — so it is
@@ -953,6 +980,7 @@ case "$SCOPE" in
   smoke)           slot_acquire scoped ;;
 esac
 run_tmp_setup
+usage_start
 
 if [ -n "$BUILD_CMD" ]; then
   echo "  build:  $BUILD_CMD" | tee -a "$LOG"
@@ -1266,7 +1294,9 @@ if $full_if_none && [ "$rc" -eq 0 ] && no_tests_ran "$from"; then
   } | tee -a "$LOG"
   TEST_RUN="$TEST_CMD"
   receipt_is_full
+  waited=$(date +%s)
   slot_acquire
+  RUN_T0=$(( RUN_T0 + $(date +%s) - waited ))   # a second wait is not running time either
   rerun_setup
   from=$(( $(wc -l < "$LOG") + 1 ))
   eval "$TEST_RUN$RESULTS_ARGS" < /dev/null 2>&1 | tee -a "$LOG"
