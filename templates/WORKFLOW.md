@@ -327,6 +327,7 @@ Run these from a Claude session in this repo.
 | `/lv-orchestrate` | Drive one item, or manage the daemon |
 | `/lv-bug` | File a bug |
 | `/lv-brainstorm` | Explore an idea into a decided brief |
+| `/lv-prototype` | Shape a throwaway mock-up together until it feels right, then file it as one held group |
 | `/lv-spec` | Turn a brief or bug into a plan |
 | `/lv-consistency` | Check a plan against its dependency closure (automatic when it declares `Deps`) |
 | `/lv-implement` | Build a ready plan |

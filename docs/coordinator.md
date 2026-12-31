@@ -44,6 +44,7 @@ scripts/v*/lv-commit.sh         pathspec-scoped commits, which lv-task.sh writes
 .claude/skills/lv-rack/         the board, summarised
 .claude/skills/lv-vision/       the owner's vision skill, or the interview that writes one
 .claude/skills/lv-task/         write a contributor's Task from a one-line ask
+.claude/skills/lv-prototype/    shape a throwaway mock-up with the owner, then file one held group
 .claude/docs/                   the docs those skills cite (vision-spec.md, extension-hooks.md)
 .claude/workflow-version        the stamp
 .claude/workflow-source         where the library lives on this machine

@@ -262,7 +262,7 @@ If the user picks a bug BUG-NNN:
 
 ## What you do
 
-1. **Read the input** — if from a brief: read the relevant brief in `plans/briefs/`; if from a bug: the bug's `bug.md` becomes the scope definition
+1. **Read the input** — if from a brief: read the relevant brief in `plans/briefs/`; if from a bug: the bug's `bug.md` becomes the scope definition. **If either links a saved mock-up** (a `prototype/` folder, from `/lv-prototype`), read its pages and the contract in the brief beside it before you design: the owner has already seen and agreed that behaviour, so the plan meets it, and names the mock-up's path in its References. It shows behaviour; its code is never copied. A linked mock-up that is not on this machine is noted in the plan, not a reason to stop
 
    **Then read what a human already decided about it.** An answer given at `/lv-attend` is recorded in the gate ledger under `.claude/orchestrator/`, which is untracked — it is *not* in `bug.md` or the brief unless someone copied it there, so reading those alone misses it:
    ```bash

@@ -6,6 +6,14 @@ commits.
 
 ## Unreleased
 
+## 16.123.0 — 2026-12-31
+
+- **New skill: `/lv-prototype`.** For something that works but feels wrong. You and Claude change a throwaway local
+  mock-up together, today's screen beside the proposed one, and no product code changes. It ends with a brief, a
+  contract for whatever the mock-up faked, and one held group of tickets that nothing builds until you say so. The
+  saved mock-up is checked for personal data first. `/lv-spec` reads it, and `/lv-accept` opens it beside the build.
+  Works in a project and in a coordinator (the coordinator's LVI-114).
+
 ## 16.122.0 — 2026-12-31
 
 - **Production pushes can be spaced out instead of counted.** With `orchestrator.autonomy.push_gap_minutes` set,

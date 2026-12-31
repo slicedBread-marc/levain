@@ -77,6 +77,7 @@ draft → ready → active → verify ──[agent]──→ testing → complet
 | Command | Purpose |
 |-|-|
 | `/lv-brainstorm` | Capture and explore ideas as briefs |
+| `/lv-prototype` | Shape a throwaway mock-up together, then file it as one held group of tickets |
 | `/lv-bug` | File a bug into the same pipeline |
 | `/lv-spec` | Turn a decided brief or a bug into a reviewed implementation plan |
 | `/lv-implement` | Build from the plan in its own worktree, and fix what verify finds |

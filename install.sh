@@ -319,7 +319,7 @@ ROLE=$(get_config "role")
 ROLE="${ROLE:-client}"
 # The overseer rung's skills (LVI-014): a coordinator installs these and no
 # pipeline skill; a client installs every other skill and none of these.
-COORD_SKILLS="lv-dep-notify lv-inbox lv-rack lv-sweep lv-vision lv-task"
+COORD_SKILLS="lv-dep-notify lv-inbox lv-rack lv-sweep lv-vision lv-task lv-prototype"
 COORD_ONLY_SKILLS="lv-inbox lv-rack lv-sweep lv-vision"
 
 case "$ROLE" in
@@ -586,6 +586,7 @@ if [ "$ROLE" = "coordinator" ]; then
     echo "  /lv-sweep       — heal the library: sweep client issues, deploy, publish"
     echo "  /lv-dep-notify  — file a request, bug or notice into a coordinated project"
     echo "  /lv-vision      — your vision skill, or the interview that writes one"
+    echo "  /lv-prototype   — shape a throwaway mock-up together, then file it as one held group"
     echo ""
     echo "This project runs no pipeline of its own. See WORKFLOW.md for what it may"
     echo "and may not do to a project it coordinates."

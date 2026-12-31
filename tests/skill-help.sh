@@ -77,6 +77,31 @@ assert_eq "a missing directory is an error"           "1" \
   "$(bash "$GEN" --dir "$TEST_DIR/nope" >/dev/null 2>&1; echo $?)"
 
 echo
+echo "4. /lv-prototype (the coordinator's LVI-114)"
+P="$SKILLS/lv-prototype/SKILL.md"
+has() { if grep -qF -- "$2" "$P" 2>/dev/null; then ok "$1"; else bad "$1" "no [$2]"; fi; }
+has "no product code changes"                         'no product code changes during the session'
+has "files into a held group"                         '--kind request --group <name>'
+has "seals only on the owner's word"                  "Seal only on the owner's word"
+has "the brief is not planned beside its tickets"     'lv-brief-block.sh BRF-NNN'
+has "leases its port and gives it back"               'dev-port-release'
+gone=""
+for n in $(grep -oE 'lv-[a-z-]+\.sh' "$P" 2>/dev/null | sort -u); do
+  [ -f "$REPO_ROOT/scripts/v2.00/$n" ] || [ -f "$REPO_ROOT/scripts/$n" ] || gone="$gone $n"
+done
+assert_eq "every script it names exists"              "" "$gone"
+assert_eq "/lv-spec and /lv-accept read the mock-up"  "2" \
+  "$(grep -l 'prototype/' "$SKILLS/lv-spec/SKILL.md" "$SKILLS/lv-accept/SKILL.md" | wc -l | tr -d ' ')"
+
+# The commands that guard the owner's data, run as the skill writes them.
+D="$TEST_DIR/proto"; mkdir -p "$D/saved"
+printf 'Jane Realname\n\n' > "$D/private.txt"
+printf '<p>hello jane realname</p>\n' > "$D/saved/a.html"; printf '<p>Invented</p>\n' > "$D/saved/b.html"
+check=$(grep -A1 'private.txt" 2>/dev/null >' "$P" 2>/dev/null | sed 's/^ *//' \
+  | sed -e "s#<scratch>#$D#g" -e "s#<prototype folder>#$D/saved#g" -e "s#<brief>#$D/saved/b.html#g")
+assert_eq "the personal-data check names the page that holds it, blank lines ignored" "$D/saved/a.html" "$(bash -c "$check" 2>/dev/null)"
+
+echo
 echo "================"
 echo "Passed: $PASS   Failed: $FAIL"
 [ "$FAIL" -eq 0 ]
