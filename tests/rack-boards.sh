@@ -26,6 +26,8 @@ CACHE="$FIX/coord/cache"
 PIDS=()
 cleanup() {
   local p
+  # The stand-in boards are started inside $(...), so they are listed in a file.
+  for p in $(cat "$FIX/fake.pids" 2>/dev/null); do kill "$p" 2>/dev/null; done
   for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; done
   if [ -f "$CACHE/collector.log" ]; then
     for p in $(awk '/ start /{print $2}' "$CACHE/collector.log"); do kill "$p" 2>/dev/null; done
@@ -57,7 +59,7 @@ unset LV_RACK_LIB LV_RACK_COLLECTOR
 # A stand-in board: its command line is "bash …/lv-rack.sh --watch", as a real
 # board's is, and it only sleeps.
 printf '#!/usr/bin/env bash\nsleep 600\n' > "$FIX/fake/lv-rack.sh"
-fake_board() { bash "$FIX/fake/lv-rack.sh" --watch >/dev/null 2>&1 & PIDS+=("$!"); echo "$!"; }
+fake_board() { bash "$FIX/fake/lv-rack.sh" --watch >/dev/null 2>&1 & echo "$!" | tee -a "$FIX/fake.pids"; }
 # The stubbed tty check: a board's terminal is alive when its tty is listed.
 cat > "$FIX/probe" <<STUB
 #!/usr/bin/env bash

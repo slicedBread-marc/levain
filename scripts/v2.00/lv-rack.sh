@@ -2257,12 +2257,10 @@ render_text() {
   if [ -n "$lib_v" ]; then
     local lsel=""
     [ -n "$sel_row" ] && [ "$sel_row" = "$LIB_ROW" ] && lsel="$REV"
-    printf '%-11s%slibrary %s%s%s\n' "" "$DIM" "$lib_v" "$(library_sweep_line "$lsel")" "$R"
+    info_line "${DIM}library $lib_v$(library_sweep_line "$lsel")"
   fi
-  local fl; fl=$(machine_line)
-  [ -n "$fl" ] && printf '%-11s%s%s\n' "" "$fl" "$R"
-  fl=$(followup_line)
-  [ -n "$fl" ] && printf '%-11s%s%s\n' "" "$fl" "$R"
+  info_line "$(machine_line)"
+  info_line "$(followup_line)"
 
   # ── Legend for anything not "ok" ─────────────────────────────────────
   local any_bad=false
@@ -2280,6 +2278,40 @@ render_text() {
     done
   fi
 }
+
+# vis_len <var> <text> — how many columns the text takes, colour codes left out.
+vis_len() {
+  local s="$2" __n=0 pre
+  while :; do
+    pre="${s%%$'\033['*}"; __n=$((__n + ${#pre}))
+    [ "$pre" = "$s" ] && break
+    s="${s#*$'\033['}"; s="${s#*m}"
+  done
+  printf -v "$1" '%s' "$__n"
+}
+
+# wrap_text <width> <indent> <separator> <text> — one screen row per line, broken
+# only after a separator, the colour in force carried onto the next row. The board
+# places every row by its number, so a line the terminal wraps by itself pushes
+# the rest of the frame down and draws it twice.
+wrap_text() {
+  local w="$1" pad sep="$3" rest="$4" row="" part n=0 len code="" more=true out="" seplen="${#3}"
+  printf -v pad '%*s' "$2" ''
+  while $more; do
+    part="${rest%%"$sep"*}"
+    if [ "$part" = "$rest" ]; then more=false; else rest="${rest#*"$sep"}"; fi
+    vis_len len "$part"
+    if [ "$n" -gt 0 ] && [ $(( $2 + n + seplen + len )) -gt "$w" ]; then
+      out="$out$pad$row$R"$'\n'; row="$code$part"; n=$len
+    elif [ "$n" -gt 0 ]; then row="$row$sep$part"; n=$((n + seplen + len))
+    else row="$part"; n=$len; fi
+    case "$part" in *$'\033['*) code="${part##*$'\033['}"; code=$'\033['"${code%%m*}m" ;; esac
+  done
+  printf '%s%s%s%s\n' "$out" "$pad" "$row" "$R"
+}
+
+# info_line <text> — a line under the grid, starting where the cells do.
+info_line() { [ -z "$1" ] || wrap_text "$(term_cols)" 11 ' · ' "$1"; }
 
 # read_stamp <var> <file> — the file's first line into <var>, empty when it
 # is missing. Sets a variable rather than printing: render_text reads one
@@ -2875,22 +2907,32 @@ render() {
 # (a project dropped from the "not ok" legend, say) still needs its
 # leftover tail blanked.
 prev_lines=()
+frame_size=""
 render_frame() {
   order_refresh
+  local size cols rows body_n keep blanks
+  cols=$(term_cols); rows=$(term_rows); size="$cols $rows"
+  # A resized window has reflowed what was on it: start from a clean one.
+  if $interactive_watch && [ "$size" != "$frame_size" ]; then
+    [ -z "$frame_size" ] || { printf '\033[2J'; prev_lines=(); compute_shown; }
+    frame_size="$size"
+  fi
   local content; content=$(render_text)
   local -a new_lines=()
   local line
   while IFS= read -r line; do new_lines+=("$line"); done <<< "$content"
   new_lines+=("")
+  body_n="${#new_lines[@]}"
   if $interactive_watch; then
     # The legend is the three shades themselves, drawn in the shades they
     # name: "fresh → aging → stale" spelled out in white, grey and dark grey
     # explains the tint in less space than a sentence about it would.
-    new_lines+=("$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, g deps, u surge, o order, f follow-ups, p machine, c/C claude here/coordinator, W heal, X restart, , settings, q quit%s' \
+    local keys; keys=$(printf '%s%ss poll — %sfresh%s %s→ aging%s %s→ stale%s%s — arrows move the cell, enter opens it, d %s %s, a acts on it, 1-%d project, m all %d, s/R all daemons, z on/dormant, v services, h hosts, g deps, u surge, o order, f follow-ups, p machine, c/C claude here/coordinator, W heal, X restart, , settings, q quit' \
       "$DIM" "$watch_secs" \
       "$AGE0" "$R" "$AGE1" "$R" "$AGE2" "$R" "$DIM" \
       "$([ "${f_daemon[$sel_idx]}" = "running" ] && echo "stops" || echo "starts")" \
-      "${names[$sel_idx]}" "$shown_n" "${#names[@]}" "$R")")
+      "${names[$sel_idx]}" "$shown_n" "${#names[@]}")
+    while IFS= read -r line; do new_lines+=("$line"); done <<< "$(wrap_text "$cols" 0 ', ' "$keys")"
     local others; others=$(boards_other_count)
     if [ "${others:-0}" -gt 0 ] || [ -n "${BOARD_NOTES:-}" ]; then
       new_lines+=("$(printf '%s%s%s%s' "$DIM" \
@@ -2901,7 +2943,22 @@ render_frame() {
     new_lines+=("$(printf '%srefreshing every %ss — Ctrl-C to stop%s' "$DIM" "$watch_secs" "$R")")
   fi
 
+  # Taller than the window: the blank rows go first, then the end of the key list.
+  # Writing past the last row would scroll the frame, or pile it up on that row.
+  if $interactive_watch && [ "${#new_lines[@]}" -gt "$rows" ]; then
+    local -a fit=()
+    blanks=$(( ${#new_lines[@]} - rows ))
+    for ((keep = 0; keep < ${#new_lines[@]}; keep++)); do
+      if [ "$blanks" -gt 0 ] && [ "$keep" -lt "$body_n" ] && [ -z "${new_lines[$keep]}" ]; then blanks=$((blanks - 1)); continue; fi
+      fit+=("${new_lines[$keep]}")
+    done
+    new_lines=("${fit[@]:0:$rows}")
+    [ "${#fit[@]}" -le "$rows" ] || new_lines[rows - 1]="${DIM}… $(( ${#fit[@]} - rows + 1 )) more lines: make the window taller${R}"
+  fi
+
   local i row new_n="${#new_lines[@]}" prev_n="${#prev_lines[@]}"
+  # No autowrap while painting: a row that is still too wide is cut, not folded.
+  $interactive_watch && printf '\033[?7l'
   for ((i = 0; i < new_n; i++)); do
     row=$((i + 1))
     if [ "$i" -ge "$prev_n" ] || [ "${new_lines[$i]}" != "${prev_lines[$i]}" ]; then
@@ -2913,6 +2970,7 @@ render_frame() {
       printf '\033[%d;1H\033[K' "$((i + 1))"
     done
   fi
+  $interactive_watch && printf '\033[?7h'
   prev_lines=("${new_lines[@]}")
 }
 
@@ -4402,11 +4460,68 @@ sv_prog_text() {
 # SV_PW — the width left for the progress cell beside the row; under 20, it goes on a line of its
 # own beneath. 0 is unlimited (--plain, a pipe).
 SV_PW=0
+# SV_NW — 0 for the wide table (118 columns), else the window's width: the row is
+# then cut to it, and the selected service's address goes under the list.
+SV_NW=0
 sv_width() {
   local cols
+  SV_NW=0
   if $plain || [ ! -t 1 ]; then SV_PW=0; return; fi
   cols=$(term_cols); SV_PW=$(( cols - 118 ))
+  [ "$cols" -ge 118 ] || SV_NW="$cols"
   [ "$SV_PW" -ge 20 ] || SV_PW=$(( -(cols - 10) ))
+}
+
+# sv_state <i> — state and detail, short: "up", "up homehost", "down".
+sv_state() {
+  local st="${SV_STATE[$1]}" de="${SV_DETAIL[$1]}" n="" host=""
+  case "$de" in *' on '*) host=" ${de##* on }"; de="${de%% on *}" ;; esac
+  case "$de" in *' containers') n="${de%% *}"; de="" ;; -|200|000) de="" ;; esac
+  # How many containers matters when it is more than the one expected.
+  [ "${n:-0}" -gt 1 ] 2>/dev/null && de="$n ctr"
+  [ "$st" = down ] && host=""
+  printf '%s%s%s' "$st" "${de:+ $de}" "$host"
+}
+
+# sv_cut <var> <width> <text>
+sv_cut() {
+  local t="$3"
+  [ "${#t}" -gt "$2" ] && t="${t:0:$(( $2 - 1 ))}…"
+  printf -v "$1" '%-*s' "$2" "$t"
+}
+
+# sv_narrow <i> <selected> — the row at SV_NW columns: name, id, state, where, since.
+sv_narrow() {
+  local i="$1" a b c d where room
+  room=$(( SV_NW - 4 - 15 - 13 - 17 - 5 )); [ "$room" -ge 6 ] || room=6
+  sv_cut a 14 "${SV_NAME[$i]}"; sv_cut b 12 "${SV_ID[$i]}"; sv_cut c 16 "$(sv_state "$i")"
+  where=$(sv_where "$i"); [ "$where" = - ] && where=""
+  sv_cut d "$room" "$where"
+  local since; since=$(sv_age "${SV_SINCE[$i]}"); [ "$since" = - ] && since=""
+  if $2; then printf '  %s> %s %s%s ' "$REV" "$a" "$b" "$R"; else printf '    %s %s ' "$a" "$b"; fi
+  printf '%s%s%s %s %s\n' "$(sv_color "${SV_STATE[$i]}")" "$c" "$R" "$d" "$since"
+}
+
+# sv_about <i> — what the selected service is: its label:, address and needs:, which
+# the table has no room for. "bridge-dev" alone does not say it is the model bridge.
+sv_about() {
+  local i="$1" t lab need id url="${SV_URL[$1]:--}" j st
+  t=$(awk -v id="${SV_ID[$i]}" '
+      /^[^ #]/ { insv = ($0 ~ /^services:[ \t]*$/); next }
+      insv && /^  [A-Za-z0-9_-]+:/ { cur=$1; sub(/:$/, "", cur) }
+      insv && cur == id && /^    (label|needs):/ {
+        k=$1; v=$0; sub(/^    [a-z]+:[ \t]*/, "", v)
+        if (v ~ /^"/) { sub(/^"/, "", v); sub(/".*$/, "", v) } else sub(/[ \t]+#.*$/, "", v)
+        if (k == "label:") l=v; else n=v }
+      END { print l; print n }' "${SV_P[$i]}/levain.yml" 2>/dev/null)
+  lab="${t%%$'\n'*}"; need=""; case "$t" in *$'\n'*) need="${t#*$'\n'}" ;; esac
+  t="${B}${SV_ID[$i]}${R}${lab:+: $lab}"
+  [ "$url" = - ] || t="$t · $url"
+  for id in $need; do
+    st="?"; for j in "${!SV_ID[@]}"; do [ "${SV_P[$j]}" = "${SV_P[$i]}" ] && [ "${SV_ID[$j]}" = "$id" ] && st="${SV_STATE[$j]}"; done
+    t="$t · needs $id ($(sv_color "$st")$st$R)"
+  done
+  wrap_text "$(term_cols)" 2 ' · ' "$t"
 }
 
 sv_age() {
@@ -4434,15 +4549,23 @@ sv_line() { # sv_line <i> <selected:true|false>
   local i="$1" c state prog="" below=""
   c=$(sv_color "${SV_STATE[$i]}")
   state="${SV_STATE[$i]} ${SV_DETAIL[$i]}"; [ "${SV_DETAIL[$i]}" = - ] && state="${SV_STATE[$i]}"
+  [ "$SV_PW" -eq 0 ] || sv_cut state 14 "$(sv_state "$i")"
   if sv_has_more "$i"; then
     if [ "$SV_PW" -lt 0 ]; then below=$(sv_prog_text "$i" $(( -SV_PW ))); else prog=$(sv_prog_text "$i" "$SV_PW"); fi
   fi
-  if $2; then printf '  %s> %-16s %-12s%s %s%-14s%s %-34s %-6s %-26s %s\n' "$REV" "${SV_NAME[$i]}" "${SV_ID[$i]}" "$R" "$c" "$state" "$R" "$(sv_where "$i")" "$(sv_age "${SV_SINCE[$i]}")" "${SV_URL[$i]:--}" "$prog"
+  if [ "$SV_NW" -gt 0 ]; then sv_narrow "$i" "$2"
+  elif $2; then printf '  %s> %-16s %-12s%s %s%-14s%s %-34s %-6s %-26s %s\n' "$REV" "${SV_NAME[$i]}" "${SV_ID[$i]}" "$R" "$c" "$state" "$R" "$(sv_where "$i")" "$(sv_age "${SV_SINCE[$i]}")" "${SV_URL[$i]:--}" "$prog"
   else printf '    %-16s %-12s %s%-14s%s %-34s %-6s %-26s %s\n' "${SV_NAME[$i]}" "${SV_ID[$i]}" "$c" "$state" "$R" "$(sv_where "$i")" "$(sv_age "${SV_SINCE[$i]}")" "${SV_URL[$i]:--}" "$prog"; fi
   [ -z "$below" ] || printf '      ↳ %s\n' "$below"
 }
 
-sv_header() { printf '    %s%-16s %-12s %-14s %-34s %-6s %-26s %s%s\n' "$B" PROJECT SERVICE STATE CHECKOUT SINCE URL PROGRESS "$R"; }
+sv_header() {
+  if [ "$SV_NW" -gt 0 ]; then
+    printf '    %s%-14s %-12s %-16s %-*s %s%s\n' "$B" PROJECT SERVICE STATE $(( SV_NW > 60 ? SV_NW - 54 : 6 )) FROM UP "$R"
+    return
+  fi
+  printf '    %s%-16s %-12s %-14s %-34s %-6s %-26s %s%s\n' "$B" PROJECT SERVICE STATE CHECKOUT SINCE URL PROGRESS "$R"
+}
 
 sv_table() {
   local i
@@ -4595,15 +4718,19 @@ sv_copy() {
 # worktree, x stop, l follow a detached start's log, o the project's own console, r refresh,
 # esc back, m main. Every five seconds without a key, the progress and throttle cells are
 # re-read (sv_refresh_progress); the rest waits for r.
+# sv_rows <i> — the rows sv_line takes: two when progress goes underneath.
+sv_rows() { if [ "$SV_PW" -lt 0 ] && sv_has_more "$1"; then echo 2; else echo 1; fi; }
+
 services_screen() {
-  local only="${1:-}" key sel=0 i n title widen="" note=""
+  local only="${1:-}" key sel=0 i n title widen="" note="" head about room first used hidden
   printf '\033[2J\033[H  %scollecting services…%s\n' "$DIM" "$R"
   sv_collect "$only"
   while true; do
     n="${#SV_ID[@]}"
     title="SERVICES"; widen=""
     [ -n "$only" ] && { title="SERVICES — $(basename "$only")"; widen=" · v all projects"; }
-    printf '\033[2J\033[H%s%s%s  %s↑↓ move · enter copy url · i progress · p pause/resume · u start · w start from a worktree · x stop · l log · o console · r refresh%s · esc back · m main%s\n\n' "$B" "$title" "$R" "$DIM" "$widen" "$R"
+    head=$(wrap_text "$(term_cols)" 0 ' · ' "$B$title$R  ${DIM}↑↓ move · enter copy url · i progress · p pause/resume · u start · w start from a worktree · x stop · l log · o console · r refresh$widen · esc back · m main")
+    printf '\033[2J\033[H\033[?7l%s\n\n' "$head"
     if [ "$n" -eq 0 ]; then
       if [ -n "$only" ]; then printf '  %s%s declares no services: in levain.yml%s\n' "$DIM" "$(basename "$only")" "$R"
       else printf '  %sno project declares services: in levain.yml%s\n' "$DIM" "$R"; fi
@@ -4611,10 +4738,22 @@ services_screen() {
       sv_width
       sv_header
       [ "$sel" -lt "$n" ] || sel=0
-      for i in "${!SV_ID[@]}"; do if [ "$i" -eq "$sel" ]; then sv_line "$i" true; else sv_line "$i" false; fi; done
+      about=$(sv_about "$sel")
+      # As many rows as the window has left, moved so the selected one is on it.
+      room=$(( $(term_rows) - $(wc -l <<< "$head") - $(wc -l <<< "$about") - 7 )); [ "$room" -ge 3 ] || room=3
+      first=$sel; used=$(sv_rows "$sel")
+      while [ "$first" -gt 0 ] && [ $(( used + $(sv_rows $((first - 1))) )) -le "$room" ]; do first=$((first - 1)); used=$((used + $(sv_rows "$first"))); done
+      used=0; hidden=$first
+      for ((i = first; i < n; i++)); do
+        used=$((used + $(sv_rows "$i")))
+        [ "$used" -le "$room" ] || [ "$i" -le "$sel" ] || { hidden=$((hidden + n - i)); break; }
+        if [ "$i" -eq "$sel" ]; then sv_line "$i" true; else sv_line "$i" false; fi
+      done
+      if [ "$hidden" -gt 0 ]; then printf '    %s%s more, ↑↓ to reach them%s\n' "$DIM" "$hidden" "$R"; else printf '\n'; fi
+      printf '%s\n' "$about"
     fi
     [ -n "$note" ] && printf '\n  %s\n' "$note"
-    note=""
+    note=""; printf '\033[?7h'
     # Polled, so a service's progress keeps moving while the list is open.
     read_key key 5
     $key_eof && break
@@ -4973,9 +5112,13 @@ collector_resources() {   # <now> — every 15 seconds, in the background
 }
 
 machine_line() {   # nothing when no collector has measured for two minutes
-  local mt
+  local mt label value level c out=""
   [ -s "$RESOURCES_FILE" ] && mt=$(file_mtime "$RESOURCES_FILE") && [ $(( $(date +%s) - ${mt:-0} )) -lt 120 ] || return 0
-  printf '%smachine: %s (p)' "$DIM" "$(head -1 "$RESOURCES_FILE")"
+  while IFS=$'\t' read -r label value level; do
+    case "$level" in ok) c="$GRN" ;; warn) c="$YEL" ;; bad) c="$B$RED" ;; idle) c="$DIM" ;; *) continue ;; esac
+    out="$out · $label $R$c$value$R$DIM"
+  done < "$RESOURCES_FILE"
+  [ -z "$out" ] || printf '%s%s (p)' "$DIM" "${out# · }"
 }
 
 machine_screen() {
@@ -4983,6 +5126,7 @@ machine_screen() {
   while true; do
     printf '\033[2J\033[H%sMACHINE%s  %swhat is running, and what test runs cost%s\n\n' "$B" "$R" "$DIM" "$R"
     (cd "$COORD_DIR" && "$HERE/lv-resources.sh") 2>&1
+    printf '\n  %sgreen = fine · yellow = busy · red = in trouble · load and mem are used/total · quick = test runs of a few tests%s' "$DIM" "$R"
     printf '\n  %susual = half the runs are shorter · long = nine in ten are · refreshes every 10 s · any key back%s\n' "$DIM" "$R"
     read_key key 10
     $key_eof && break
@@ -5254,7 +5398,7 @@ esac
 if $watch_mode; then
   # HUP too: a closed terminal sends it, and a board that outlived its window
   # kept polling every project on old code for days (the coordinator's LVI-103).
-  trap 'printf "\033[?25h\n"; [ -n "$refresh_pid" ] && kill "$refresh_pid" 2>/dev/null; reader_drop; board_unregister; exit 0' INT TERM HUP
+  trap 'printf "\033[?7h\033[?25h\n"; [ -n "$refresh_pid" ] && kill "$refresh_pid" 2>/dev/null; reader_drop; board_unregister; exit 0' INT TERM HUP
   trap 'board_unregister' EXIT
   printf '\033[2J\033[?25l'
 
@@ -5352,7 +5496,7 @@ if $watch_mode; then
       # deploy landing or the count moving repaints it once.
       maybe_auto_heal
       sweep_running && heart_i=$(( (heart_i + 1) % ${#HEART_FRAMES[@]} ))
-      new_lsig="$(library_sweep_line)$(followup_line)$(machine_line)"
+      new_lsig="$(library_sweep_line)$(followup_line)$(machine_line)$(term_size)"
       if [ "$new_lsig" != "${lib_sig:-}" ]; then lib_sig="$new_lsig"; repaint_tick=true; fi
       $repaint_tick && render_frame
       continue

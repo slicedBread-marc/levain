@@ -6,7 +6,8 @@
 #
 #   lv-resources.sh                 the machine, the running jobs, past runs
 #   lv-resources.sh line            the machine in one line
-#   lv-resources.sh save            write that line where the rack reads it
+#   lv-resources.sh save            write it where the rack reads it, one part a line:
+#                                   "<label> TAB <value> TAB <ok|warn|bad|idle>"
 #   lv-resources.sh history [project]   what past test runs cost
 #   lv-resources.sh estimate <project> <full|filtered|smoke>
 #                                   "<runs> <seconds> <cores> <peak MB>", the 90th
@@ -130,16 +131,32 @@ def estimate(runs):               # seconds, average cores, peak MB
     r = runs[-20:]
     return high([x[0] for x in r]), high([x[1] / max(1, x[0]) for x in r]), high([x[3] for x in r])
 
-def line(ps, d):
+def level(v, warn, bad): return "bad" if v >= bad else "warn" if v >= warn else "ok"
+def parts(ps, d):                 # (label, value, level): used/total, the worst first to be read
     cores, cpu, total, free, swap = machine(ps)
-    try: disk = f"{shutil.disk_usage(d['coord']).free / 2**30:.0f} GB disk free"
-    except OSError: disk = "disk ?"
-    mem = f"{gb(free)} of {gb(total)} memory free" if free is not None else "memory ?"
-    parts = [f"CPU {cpu:.0f}%", f"load {os.getloadavg()[0]:.1f} on {cores} cores", mem]
-    if swap >= 1: parts.append(f"{gb(swap)} swapped")
-    return " · ".join(parts + [disk,
-        f"tests {len(slots(d['full']))}/{d['nfull']} full, {len(slots(d['scoped']))}/{d['nscoped']} scoped",
-        f"workers {len(slots(d['workers']))}/{d['nworkers']}"])
+    load, g = os.getloadavg()[0], 1024
+    out = [("cpu", f"{cpu:.0f}%", level(cpu, 75, 95)),
+           ("load", f"{load:.1f}/{cores}", level(load / cores, 1, 2))]
+    if free is None: out.append(("mem", "?", "idle"))
+    else:
+        used = total - free
+        out.append(("mem", f"{used/g:.0f}/{total/g:.0f}G", level(used / max(1, total), 0.75, 0.9)))
+    # Under half a gigabyte is what any long-running system parks there.
+    if swap >= 512: out.append(("swap", f"{swap/g:.1f}G", level(swap / max(1, total), 0.05, 0.25)))
+    try:
+        left = shutil.disk_usage(d["coord"]).free / 2**30
+        out.append(("disk", (f"{left/1024:.1f}T" if left >= 1000 else f"{left:.0f}G") + " free", level(-left, -60, -20)))
+    except OSError: out.append(("disk", "?", "idle"))
+    # Every slot taken is a busy machine, not a sick one: yellow, never red.
+    for name, where, n in (("tests", "full", "nfull"), ("quick", "scoped", "nscoped"), ("workers", "workers", "nworkers")):
+        used = len(slots(d[where]))
+        out.append((name, f"{used}/{d[n]}", "idle" if not used else "warn" if used >= int(d[n]) else "ok"))
+    return out
+
+def line(ps, d):
+    tty = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    c = {"ok": "\033[32m", "warn": "\033[33m", "bad": "\033[1;31m", "idle": "\033[2m"}
+    return " · ".join(f"\033[2m{a}\033[0m {c[l]}{v}\033[0m" if tty else f"{a} {v}" for a, v, l in parts(ps, d))
 
 def show_history(h):
     if not h: print("  no test run has been measured yet"); return
@@ -179,6 +196,7 @@ cmd, coord, full, scoped, workers, nfull, nscoped, nworkers, usage, *args = sys.
 d = dict(coord=coord, full=full, scoped=scoped, workers=workers, nfull=nfull, nscoped=nscoped, nworkers=nworkers)
 if cmd == "watch": watch(int(args[0]), args[1])
 elif cmd == "line": print(line(procs(), d))
+elif cmd == "parts": print("\n".join("\t".join(p) for p in parts(procs(), d)))
 elif cmd == "history": show_history(history(usage, args[0] if args else None))
 elif cmd == "estimate":
     r = history(usage, args[0]).get((args[0], args[1]), [])
@@ -220,7 +238,7 @@ case "${1:-show}" in
   show) with show ;;
   line) with line ;;
   save)
-    mkdir -p "$CACHE" && with line > "$CACHE/resources.$$" 2>/dev/null \
+    mkdir -p "$CACHE" && with parts > "$CACHE/resources.$$" 2>/dev/null \
       && mv -f "$CACHE/resources.$$" "$CACHE/resources" || { rm -f "$CACHE/resources.$$"; exit 1; } ;;
   history) shift; with history "$@" ;;
   estimate) [ $# -eq 3 ] || exit 1; with estimate "$2" "$3" ;;

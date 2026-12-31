@@ -36,8 +36,8 @@ U="$XDG_CACHE_HOME/levain/usage.tsv"
 
 section "the machine"
 l=$("$RES" line)
-has "one line, with all of it" "$l" '^CPU [0-9]+% · load [0-9.]+ on [0-9]+ cores · .*memory free.*GB disk free · tests 0/1 full, 0/[0-9]+ scoped · workers 0/[0-9]+$'
-"$RES" save; eq "saved where the rack reads it" 1 "$(grep -c '^CPU' "$XDG_CACHE_HOME/levain/resources")"
+has "one line, with all of it" "$l" '^cpu [0-9]+% · load [0-9.]+/[0-9]+ · mem .*disk [0-9.]+[GT] free · tests 0/1 · quick 0/[0-9]+ · workers 0/[0-9]+$'
+"$RES" save; eq "saved where the rack reads it, each part with how bad it is" 0 "$(grep -cvE $'^[a-z]+\t[^\t]+\t(ok|warn|bad|idle)$' "$XDG_CACHE_HOME/levain/resources")"
 has "no history says so" "$("$RES")" "no test run has been measured yet"
 
 section "a test run"

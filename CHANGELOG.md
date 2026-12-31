@@ -6,6 +6,16 @@ commits.
 
 ## Unreleased
 
+## 16.119.0 — 2026-12-30
+
+- **The rack draws correctly in a small window.** Rows wider or longer than the window used to wrap and push the
+  board down, so parts of it were drawn twice. Long lines now break where they should, blank rows give way first,
+  a resize redraws from clean, and a window that is too short says so.
+- **The machine line is short and coloured**: `cpu 30% · load 8.0/12 · mem 6/96G · disk 2.6T free · tests 1/2`.
+  Green is fine, yellow is busy, red is in trouble.
+- **The services list (`v`) fits the window and says what each service is.** Under the list, the selected service
+  shows its label, its address and what must be running first.
+
 ## 16.118.0 — 2026-12-30
 
 - **Work waiting for you gives up its place in line.** A follow-up can wait with `clear:<project>:<IDs>`: a plan

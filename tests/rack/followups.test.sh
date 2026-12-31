@@ -60,14 +60,14 @@ has "--followups prints the list" "$(bash "$BOARD" --followups </dev/null 2>&1)"
 
 # The machine line (LVI-119) shipped calling a helper the board does not load,
 # and nothing drew it with a reading there: every frame printed the error.
-mach() { ( LV_RACK_LIB=1 source "$BOARD"; B=""; DIM=""; R=""; machine_line ) 2>&1; }
+mach() { ( LV_RACK_LIB=1 source "$BOARD"; B=""; DIM=""; R=""; GRN=""; YEL=""; RED=""; machine_line ) 2>&1; }
 ck "no reading, no machine line" "$(mach)" ""
-mkdir -p "$XDG_CACHE_HOME/levain"; echo "CPU 5% · load 1.0" > "$XDG_CACHE_HOME/levain/resources"
-ck "a fresh reading is drawn, and nothing else" "$(mach)" "machine: CPU 5% · load 1.0 (p)"
+mkdir -p "$XDG_CACHE_HOME/levain"; printf 'cpu\t5%%\tok\nload\t1.0/12\tok\n' > "$XDG_CACHE_HOME/levain/resources"
+ck "a fresh reading is drawn, and nothing else" "$(mach)" "cpu 5% · load 1.0/12 (p)"
 touch -t 202001010000 "$XDG_CACHE_HOME/levain/resources"; ck "an old one is not" "$(mach)" ""
 rm -f "$XDG_CACHE_HOME/levain/resources"
 ( LV_RACK_LIB=1 source "$BOARD"; resources_at=0; collector_resources "$(date +%s)"; wait ) >/dev/null 2>&1
-has "the collector's reading is one the board can draw" "$(mach)" "machine: CPU "
+has "the collector's reading is one the board can draw" "$(mach)" "cpu "
 has "p shows the whole of it" "$( ( LV_RACK_LIB=1 source "$BOARD"; read_key() { key_eof=true; }; machine_screen ) 2>&1)" "Past test runs"
 
 echo ""
