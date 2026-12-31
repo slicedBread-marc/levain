@@ -97,13 +97,13 @@ again="$orch/derived.again"
 log="$orch/logs/derived.log"
 mkdir -p "$orch/logs"
 
-if ! mkdir "$lock" 2>/dev/null; then
+if ! lv_mkdir_new "$lock"; then
   # A holder whose process is gone left the lock behind. Anything else is a
   # live refresh: ask it to run once more and leave.
   holder=$(cat "$lock/pid" 2>/dev/null || true)
   if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
     rm -rf "$lock"
-    mkdir "$lock" 2>/dev/null || { : > "$again"; exit 0; }
+    lv_mkdir_new "$lock" || { : > "$again"; exit 0; }
   else
     : > "$again"
     echo "lv-derived-refresh: a refresh is already running; it will go again when it finishes."

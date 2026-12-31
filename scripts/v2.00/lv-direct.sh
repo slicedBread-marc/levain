@@ -265,9 +265,9 @@ if [ -n "$supersedes" ]; then
 fi
 
 lockdir="$(wf_orch_dir)/directives.$id.lock"
-for _ in 1 2 3 4 5 6 7 8 9 10; do mkdir "$lockdir" 2>/dev/null && break; sleep 1; done
+for _ in 1 2 3 4 5 6 7 8 9 10; do lv_mkdir_new "$lockdir" && break; sleep 1; done
 [ -d "$lockdir" ] || { echo "lv-direct: $id's directives are locked by another writer — try again" >&2; exit 1; }
-trap 'rmdir "$lockdir" 2>/dev/null' EXIT
+trap 'lv_rmdir_new "$lockdir"' EXIT
 
 n=$(wf_directives_rows "$id" | awk -F'\037' '{ sub(/^D-/, "", $1); if ($1 + 0 > m) m = $1 + 0 } END { print m + 0 }')
 new="D-$((n + 1))"

@@ -26,6 +26,14 @@
 #   lv_ps_start <pid>      `ps -o lstart=  -p <pid>`
 #   lv_ps_command <pid>    `ps -o command= -p <pid>`
 #   lv_ps_stat  <pid>      `ps -o stat=    -p <pid>`
+#   lv_mkdir_new <dir>     makes <dir>, and succeeds for one caller only: what
+#                          every lock is. Plain mkdir is not that everywhere.
+#                          Ubuntu 26.04's (uutils) says yes to a second caller
+#                          when two ask at once, 120 rounds in 400, so two
+#                          workers took one plan (the coordinator's LVI-121).
+#                          Creating a file with noclobber is exclusive there
+#                          too, and it settles who made the folder.
+#   lv_rmdir_new <dir>     removes such a folder when nothing else is in it.
 #   shasum [-a N] [file]   only where there is no shasum: the same output from
 #                          sha<N>sum (sha1sum by default, as shasum's is SHA-1).
 #                          shasum is a Perl script that Git for Windows does not
@@ -41,6 +49,9 @@
 #
 # LV_TEST_UNAME stands in for `uname -s` and LV_TEST_UNAME_R for `uname -r`.
 # Tests only: they are how the native-Windows paths are exercised on a Mac.
+
+lv_mkdir_new() { mkdir "$1" 2>/dev/null && ( set -C; : > "$1/.new" ) 2>/dev/null; }
+lv_rmdir_new() { rm -f "$1/.new" 2>/dev/null; rmdir "$1" 2>/dev/null; }
 
 # The tier this process runs under.
 lv_platform() {

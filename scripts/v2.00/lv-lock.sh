@@ -12,8 +12,9 @@
 #   2. Executed, wrapping a command:
 #        lv-lock.sh run registry -- ./some-script.sh args
 #
-# Why mkdir: it is the only atomic create-or-fail primitive available on both
-# macOS and Linux without flock(1) (macOS ships no flock).
+# Why a folder: making one is create-or-fail on macOS and Linux without flock(1)
+# (macOS ships no flock). Through lv_mkdir_new (lv-portable.sh), because one
+# system's mkdir can say yes twice.
 #
 # Lock location: <git-common-dir>/wf-locks/<name>/ — shared across every
 # worktree of the repo, isolated from other repos on the machine.
@@ -28,6 +29,9 @@
 # in another process tree must not wedge the pipeline forever.
 #
 # Tunables (env): LV_LOCK_TIMEOUT (default 30s), LV_LOCK_TTL (default 300s).
+
+# shellcheck source=lv-portable.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lv-portable.sh"
 
 # ── Internals ─────────────────────────────────────────────────────────────
 
@@ -80,15 +84,15 @@ wf_lock_release_all() {
 # leaves its marker, which is dropped after a minute.
 _wf_lock_reclaim() {
   local name="$1" lockdir="$2" pid="$3" ts="$4" why="$5" marker="$2.reclaim"
-  if ! mkdir "$marker" 2>/dev/null; then
-    [ -n "$(find "$marker" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$marker" 2>/dev/null
+  if ! lv_mkdir_new "$marker"; then
+    [ -n "$(find "$marker" -maxdepth 0 -mmin +1 2>/dev/null)" ] && lv_rmdir_new "$marker"
     return 1
   fi
   if [ "$(cat "$lockdir/pid" 2>/dev/null)" = "$pid" ] && [ "$(cat "$lockdir/ts" 2>/dev/null)" = "$ts" ]; then
     echo "lv-lock($name): reclaiming — $why" >&2
     rm -rf "$lockdir"
   fi
-  rmdir "$marker" 2>/dev/null
+  lv_rmdir_new "$marker"
   return 0
 }
 
@@ -112,7 +116,7 @@ wf_lock_acquire() {
   lockdir="$(_wf_lock_root)/$name"
   mkdir -p "$(dirname "$lockdir")"
 
-  while ! mkdir "$lockdir" 2>/dev/null; do
+  while ! lv_mkdir_new "$lockdir"; do
     lock_pid=$(cat "$lockdir/pid" 2>/dev/null || echo "")
     lock_ts=$(cat "$lockdir/ts" 2>/dev/null || echo "")
     now=$(date +%s)

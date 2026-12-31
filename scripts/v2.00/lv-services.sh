@@ -804,12 +804,12 @@ redeploy() {
   mkdir -p "$(pdir)"
   lock="$(pdir)/redeploy.lock"
   if ! $dry; then
-    if ! mkdir "$lock" 2>/dev/null; then
+    if ! lv_mkdir_new "$lock"; then
       if pid_alive "$(cat "$lock/pid" 2>/dev/null)"; then
         $auto && return 0
         die 6 "another redeploy is running for $(slug)"
       fi
-      rm -rf "$lock"; mkdir "$lock" 2>/dev/null || { $auto && return 0; die 6 "another redeploy is running for $(slug)"; }
+      rm -rf "$lock"; lv_mkdir_new "$lock" || { $auto && return 0; die 6 "another redeploy is running for $(slug)"; }
     fi
     printf '%s\n' "$$" > "$lock/pid"
     trap 'rm -rf "'"$lock"'"' EXIT

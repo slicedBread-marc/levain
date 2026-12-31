@@ -445,12 +445,12 @@ esac
 
 # ── The run itself (--run-child) ──────────────────────────────────────────
 
-if ! mkdir "$LOCK" 2>/dev/null; then
+if ! lv_mkdir_new "$LOCK"; then
   regress_running && exit 0
   # No pid yet means another start is between its mkdir and its write.
   [ -f "$LOCK/pid" ] || [ $(( $(date +%s) - $(wf_file_mtime "$LOCK") )) -gt 60 ] || exit 0
   rm -rf "$LOCK"
-  mkdir "$LOCK" 2>/dev/null || exit 0
+  lv_mkdir_new "$LOCK" || exit 0
 fi
 echo $$ > "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT

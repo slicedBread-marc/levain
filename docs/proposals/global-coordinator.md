@@ -1,6 +1,6 @@
 # Proposal: one dispatcher per machine
 
-**Status:** proposal, nothing built. Written 2026-12-30 from a coordinator session (the coordinator's LVI-118).
+**Status:** step 1 (shadow) built 2026-12-30 as `lv-dispatch.sh`; it starts nothing. Steps 2 and 3 each need the owner's yes. Written 2026-12-30 from a coordinator session (the coordinator's LVI-118).
 **Release level:** minor. A project alone on a machine sees no change.
 **Builds on:** the project order (LVI-117), follow-ups (LVI-120), and what runs cost (LVI-119).
 
@@ -74,7 +74,7 @@ Going back at any step is switching the dispatcher off and the daemons on. No pr
 
 ## For the owner to decide
 
-1. **Strict order, or a guaranteed share?** Proposed: strict, with waits shown.
+1. **Strict order, or a guaranteed share?** Decided (owner, 2026-12-30): strict, with waits shown.
 2. **May a lower project use a slot the top one cannot use right now?** Decided (owner, 2026-12-30): yes. An item
    waiting at a gate gives up its place, and the ones behind it get the spot. Answered, it returns to its rank.
-3. **Does a live site's deploy go ahead of the order?** Proposed: yes, as in the test queue today.
+3. **Does a live site's deploy go ahead of the order?** Decided (owner, 2026-12-30): yes, as in the test queue today.

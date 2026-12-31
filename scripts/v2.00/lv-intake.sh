@@ -128,7 +128,7 @@ if [ "$(wf_cfg intake.audience "")" != testers ]; then
   echo "lv-intake: refused — intake.audience must be 'testers'. Intake never sweeps a live site's support messages; declare the audience in levain.yml once the source holds testers' feedback only." >&2
   exit 4
 fi
-if ! mkdir "$ST/lock" 2>/dev/null; then
+if ! lv_mkdir_new "$ST/lock"; then
   echo "lv-intake: another run holds $ST/lock — not starting a second" >&2; exit 4
 fi
 trap 'rm -rf "$ST/lock" "${WORK:-}"' EXIT

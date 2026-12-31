@@ -1123,7 +1123,7 @@ collector_owns() {
 # belongs to something else.
 collector_claim() {
   mkdir -p "$CACHE_DIR" "$REQ_DIR" "$SERVED_DIR" "$READERS_DIR" 2>/dev/null || return 1
-  if mkdir "$COLLECTOR_LOCK" 2>/dev/null; then
+  if lv_mkdir_new "$COLLECTOR_LOCK"; then
     printf '%s\n' "$$" > "$COLLECTOR_LOCK/pid"
     return 0
   fi
@@ -1234,7 +1234,7 @@ collector_job_finish() {
   snapshot_save
   c_seq=$((c_seq + 1))
   collector_serve "$c_job_tokens"
-  [ "$c_job_kind" = all ] && { collector_redeploy; followup_ensure; }
+  [ "$c_job_kind" = all ] && { collector_redeploy; followup_ensure; dispatch_ensure; }
   c_job_pid=""; c_job_file=""; c_job_kind=""; c_job_tokens=""
 }
 
@@ -5154,6 +5154,12 @@ followup_ensure() {
   [ -f "$FOLLOWUP_DIR/summary" ] && read -r w r _ < "$FOLLOWUP_DIR/summary"
   [ "$(( ${w:-0} + ${r:-0} ))" -gt 0 ] || return 0
   followup_run ensure </dev/null >/dev/null 2>&1 &
+}
+
+# dispatch_ensure — the same for the watch-only dispatcher trial (LVI-118).
+dispatch_ensure() {
+  [ -f "$COORD_DIR/.claude/orchestrator/dispatch-trial/on" ] || return 0
+  LV_COORD_DIR="$COORD_DIR" "$HERE/lv-dispatch.sh" ensure </dev/null >/dev/null 2>&1 &
 }
 
 # followup_line — "follow-ups: 2 waiting · 1 needs you (f)", or nothing. From

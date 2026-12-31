@@ -185,9 +185,9 @@ case "$mode" in
   --tick)
     why=$(due) || exit 0
     lock="$SD/review.lock"
-    mkdir "$lock" 2>/dev/null || exit 0
+    lv_mkdir_new "$lock" || exit 0
     r=$(range); mark "${r% *}" "${r#* }" starting
-    ( trap 'rmdir "$lock" 2>/dev/null' EXIT; run >> "$ORCH/logs/staging-review.log" 2>&1 ) </dev/null >/dev/null 2>&1 &
+    ( trap 'lv_rmdir_new "$lock"' EXIT; run >> "$ORCH/logs/staging-review.log" 2>&1 ) </dev/null >/dev/null 2>&1 &
     echo "$(wf_now)  staging review started ($why)"
     ;;
   --status)

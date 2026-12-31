@@ -6,6 +6,16 @@ commits.
 
 ## Unreleased
 
+## 16.121.0 — 2026-12-30
+
+- **Locks hold on Ubuntu 26.04.** Its new `mkdir` can tell two programs they both made the same folder, and every
+  lock is a folder, so two workers could still take one job there. Making one now goes through `lv_mkdir_new`,
+  which only one of them can win. macOS and Ubuntu 24.04 never had the fault.
+- **One dispatcher for the whole machine, watch-only.** `lv-dispatch.sh trial` watches for 72 hours, starts nothing,
+  and writes down which job it would have started each minute, in your project order. `lv-dispatch.sh report` sets
+  that beside what the daemons did. It is step 1 of `docs/proposals/global-coordinator.md`.
+- **A dry-run sweep changes nothing.** It could reset a plan's attempts and hide its progress from the daemon.
+
 ## 16.120.1 — 2026-12-30
 
 - **An unattended worker can file a bug that quotes a forbidden command.** The permission guard refused the filing

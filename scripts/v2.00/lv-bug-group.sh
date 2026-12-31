@@ -264,9 +264,9 @@ fi
 
 lockdir="$(wf_orch_dir)/bug-group.$slug.lock"
 mkdir -p "$(dirname "$lockdir")" 2>/dev/null
-for _ in 1 2 3 4 5 6 7 8 9 10; do mkdir "$lockdir" 2>/dev/null && break; sleep 1; done
+for _ in 1 2 3 4 5 6 7 8 9 10; do lv_mkdir_new "$lockdir" && break; sleep 1; done
 [ -d "$lockdir" ] || { echo "lv-bug-group: group '$slug' is locked by another writer — try again" >&2; exit 1; }
-trap 'rmdir "$lockdir" 2>/dev/null' EXIT
+trap 'lv_rmdir_new "$lockdir"' EXIT
 
 # set_field <file> <Field> <value> — rewrite a header field, inserting it at
 # the end of the header blockquote when absent. ENVIRON, not -v: the value is

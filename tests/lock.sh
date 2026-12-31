@@ -20,13 +20,22 @@ K="$T/.git/wf-locks"
 turn() {
   bash -c 'source "$1"; export LV_LOCK_TIMEOUT=600; sleep() { command sleep 0.01; }
     wf_lock_acquire t 2>> err || { echo timeout >> ev; exit 1; }
-    mkdir inside 2>/dev/null || echo overlap >> ev
-    echo turn >> ev; command sleep 0.00$((RANDOM % 5)); rmdir inside 2>/dev/null' turn "$L"
+    ( set -C; : > inside ) 2>/dev/null || echo overlap >> ev
+    echo turn >> ev; command sleep 0.00$((RANDOM % 5)); rm -f inside' turn "$L"
 }
 : > ev
-for _ in $(seq 1 40); do for _ in 1 2 3 4 5 6 7 8; do turn & done; wait; rm -rf inside; done
+for _ in $(seq 1 40); do for _ in 1 2 3 4 5 6 7 8; do turn & done; wait; rm -f inside; done
 eq "8 at once, 40 times: every turn is taken" 320 "$(grep -c turn ev)"
 eq "…and no two hold the lock together" 0 "$(grep -c overlap ev)"
+
+# Ubuntu 26.04's mkdir can tell two callers they both made the folder. This one
+# always does.
+yes_twice() { ( . "$(dirname "$L")/lv-portable.sh"; mkdir() { command mkdir "$@" 2>/dev/null || [ -d "$1" ]; }; "$@" ) && echo yes || echo no; }
+eq "a mkdir that says yes twice: the first caller has it" yes "$(yes_twice lv_mkdir_new d)"
+eq "…the second does not" no "$(yes_twice lv_mkdir_new d)"
+yes_twice lv_rmdir_new d >/dev/null
+eq "…and once it is given back, the next one does" yes "$(yes_twice lv_mkdir_new d)"
+eq "no script takes a lock with plain mkdir" "" "$(grep -nE '(if|until|while|;|!|\|\||&&) *mkdir "\$[^"]*" 2>/dev/null' "$(dirname "$L")"/*.sh | grep -v 'lv_mkdir_new()')"
 
 stale() { rm -rf "$K"; mkdir -p "$K/t"; echo "$1" > "$K/t/pid"; echo "$2" > "$K/t/ts"; }
 get() { LV_LOCK_TIMEOUT="${1:-3}" "$L" run t -- echo got 2>&1; }

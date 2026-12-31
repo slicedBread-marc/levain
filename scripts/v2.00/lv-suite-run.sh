@@ -828,7 +828,7 @@ slot_acquire() {
     case "$turn" in *kept*) [ -n "$why" ] || why="${turn##*$'\t'}" ;; esac
     if [ -z "$why" ] && [ "$(cut -f2 <<< "$turn")" = start ]; then
       for ((i = 0; i < n; i++)); do
-        if mkdir "$dir/slot-$i" 2>/dev/null; then
+        if lv_mkdir_new "$dir/slot-$i"; then
           printf 'pid=%s\nproject=%s\nstage=%s\nstarted=%s\n' "$$" "$(slot_project)" \
             "$stage" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/slot-$i/info"
           SLOT_HELD="$dir/slot-$i"; SLOT_POOL="$pool"

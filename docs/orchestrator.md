@@ -424,6 +424,15 @@ lv-followup.sh add "why so slow"  --when deploy:shop --tell "Find out why the sh
 - Its watcher needs no board open and ends when nothing is waiting. After a reboot, opening the rack restarts it.
 - `deploy:` means the project's main branch moved, which comes just before the new version is serving.
 
+## One dispatcher, watch-only
+
+`lv-dispatch.sh trial` watches for 72 hours and **starts nothing** (the coordinator's LVI-118, step 1 of
+[the proposal](proposals/global-coordinator.md)). Every minute it goes down the project order, asks each project whose
+daemon is on what it would start (`--sweep --dry-run`), and writes down the first answer. The hours begin when two
+projects are on. `lv-dispatch.sh report` sets its picks beside what the daemons really started: whose turn it was, who
+took a slot ahead of a higher-ranked project, and any pick its own project never started, which must be explained
+before a dispatcher starts anything. `status`, `once` and `stop` do what they say. Only a person starts or stops it.
+
 ## What runs cost
 
 `p` on the rack, or `lv-resources.sh`: the machine now (CPU, load, memory, swap, disk, slots), what each

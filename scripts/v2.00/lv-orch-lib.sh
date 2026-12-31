@@ -3517,7 +3517,7 @@ wf_worker_slot_take() {
     return 1
   fi
   for ((i = 0; i < n; i++)); do
-    if mkdir "$d/slot-$i" 2>/dev/null; then
+    if lv_mkdir_new "$d/slot-$i"; then
       printf 'pid=%s\nproject=%s\nstage=%s %s\nstarted=%s\n' "$$" "$proj" "$role" "$id" \
         "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$d/slot-$i/info"
       rm -f "$d/waiting/$prio-$proj"

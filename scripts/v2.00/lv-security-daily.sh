@@ -106,10 +106,10 @@ case "$mode" in
   --tick)
     why=$(due) || exit 0
     lock="$SD/daily.lock"
-    mkdir "$lock" 2>/dev/null || exit 0
+    lv_mkdir_new "$lock" || exit 0
     # Claimed for today before the fork, so a second sweep never starts a twin.
     printf '%s\t%s\tstarting\n' "$today" "$(wf_now)" > "$STATE"
-    ( trap 'rmdir "$lock" 2>/dev/null' EXIT; run >> "$ORCH/logs/security-daily.log" 2>&1 ) </dev/null >/dev/null 2>&1 &
+    ( trap 'lv_rmdir_new "$lock"' EXIT; run >> "$ORCH/logs/security-daily.log" 2>&1 ) </dev/null >/dev/null 2>&1 &
     echo "$(wf_now)  security scan started ($why)"
     ;;
   --status)

@@ -352,10 +352,17 @@ progress_sig() {
 # Resets the attempt budget when the plan has moved since the last check.
 progress_check() {
   local id="$1" sig prev file
-  mkdir -p "$ORCH/progress"
+  PROGRESS_MOVED=false
   file="$ORCH/progress/$id"
   sig=$(progress_sig "$id")
   prev=$(wf_read1 "$file")
+  if $dry_run; then
+    # Only say so. Writing it here reset the budget from a preview, and the
+    # daemon's next sweep then saw no progress to log.
+    if [ -n "$prev" ] && [ "$sig" != "$prev" ]; then PROGRESS_MOVED=true; fi
+    return 0
+  fi
+  mkdir -p "$ORCH/progress"
   if [ -n "$prev" ] && [ "$sig" != "$prev" ]; then
     attempts_reset "$id"
     wf_event progress "$id" "forward progress $prev → $sig — attempt budget reset"
@@ -671,6 +678,7 @@ dispatch() {
   # runs in successive windows are not attempts without progress.
   [ "$id" = SECAUDIT ] && ! $dry_run && attempts_reset "$id"
   local attempts; attempts=$(attempts_get "$id" "$role")
+  if $PROGRESS_MOVED; then attempts=0; fi   # a preview; a sweep has reset it
   if [ "$attempts" -ge "$cfg_max_attempts" ]; then
     # RELEASE/DEPLOY: a run that correctly concluded "nothing to promote" is a
     # SUCCESSFUL no-op, and it moves the branch this budget measures by exactly

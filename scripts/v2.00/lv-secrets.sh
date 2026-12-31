@@ -41,6 +41,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lv-portable.sh
+source "$HERE/lv-portable.sh"
 NAME="${LV_SECRETS_NAME:-lv-secrets}"
 SECRETS_DIR="${LV_SECRETS_DIR:-$HOME/.config/levain/secrets}"
 KEYS_DIR="$SECRETS_DIR/keys"
@@ -60,7 +62,7 @@ STORED_ID=""
 
 cleanup() {
   [[ -n "$TMP_FILE" ]] && rm -f "$TMP_FILE"
-  [[ "$HELD_LOCK" -eq 1 ]] && rmdir "$LOCK_DIR" 2>/dev/null
+  [[ "$HELD_LOCK" -eq 1 ]] && lv_rmdir_new "$LOCK_DIR"
   return 0
 }
 trap cleanup EXIT
@@ -126,7 +128,7 @@ migrate_registry() {
 
 lock() {
   local tries=0
-  until mkdir "$LOCK_DIR" 2>/dev/null; do
+  until lv_mkdir_new "$LOCK_DIR"; do
     tries=$((tries + 1))
     [[ "$tries" -le 50 ]] || die "registry is locked ($LOCK_DIR) — remove it if no $NAME is running"
     sleep 0.1
@@ -135,7 +137,7 @@ lock() {
 }
 
 unlock() {
-  [[ "$HELD_LOCK" -eq 1 ]] && rmdir "$LOCK_DIR" 2>/dev/null
+  [[ "$HELD_LOCK" -eq 1 ]] && lv_rmdir_new "$LOCK_DIR"
   HELD_LOCK=0
 }
 

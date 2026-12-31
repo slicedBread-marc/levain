@@ -429,7 +429,7 @@ locked() {   # <command…> under the state lock; a dead holder's is taken over
   local l="$D/.lock" i rc
   mkdir -p "$D" || die "cannot write $D"
   for ((i = 0; i < 50; i++)); do
-    if mkdir "$l" 2>/dev/null; then
+    if lv_mkdir_new "$l"; then
       echo $$ > "$l/pid"; ( "$@" ); rc=$?; rm -rf "${l:?}"; return "$rc"
     fi
     if ! alive "$(cat "$l/pid" 2>/dev/null)" && [ $(( $(date +%s) - $(wf_file_mtime "$l") )) -gt 5 ]; then rm -rf "${l:?}"; continue; fi
