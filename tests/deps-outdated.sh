@@ -41,6 +41,7 @@ Project `App` has the following updates to its packages
    > Dapper                   2.0.123     2.0.123    2.1.35
    > Newtonsoft.Json          12.0.3      12.0.3     13.0.3
    > Polly                    7.2.4       7.2.4      8.4.0
+   > In.House                 1.0.0       1.0.0      Not found at the sources
 OUT
 STUB
 cat > "$BIN/npm" <<'STUB'
@@ -81,6 +82,7 @@ g=$(grep -l -xF "# deps: monthly update 2027-01" bugs/open/*/bug.md)
 assert_has "…listing package, from, to" "- Dapper 2.0.123 → 2.1.35" "$(cat "$g")"
 assert_has "…npm's too" "- left-pad 1.1.0 → 1.3.0" "$(cat "$g")"
 assert_not "…an ignored package is left out" "Serilog" "$(cat "$g")"
+assert_not "…and one no source knows is no update (a client's LVI-021)" "In.House" "$(cat "$g")$T"
 assert_eq "…Low, agent:deps" "Low|agent:deps" "$(field 'deps: monthly update 2027-01' Severity)|$(field 'deps: monthly update 2027-01' Source)"
 assert_has "a major gets its own bug" "deps: Newtonsoft.Json 12.0.3→13.0.3 major" "$T"
 assert_has "…an expired ignore stops ignoring" "deps: Polly 7.2.4→8.4.0 major" "$T"

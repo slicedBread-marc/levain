@@ -273,6 +273,17 @@ git add -A && git commit -q -m base
 out=$("$RUN" --label t --only-e2e --extra-args "" --no-reuse 2>&1); rc=$?
 assert_eq "an empty plan scope on a project with no E2E tests passes" 0 "$rc"
 has "…on the full suite it ran instead" "$out" "^SUITE_CMD=\./t\.sh$"
+# "None" in the plan's section is no scope, however it is written (a client's
+# LVI-054, LVI-065).
+i=0
+for body in "None. No page or flow changes except the footer's text." "None: T603 runs the panel" "_Optional. List e2e paths._" "- N/A"; do
+  i=$((i + 1)); printf '# P\n\n## E2E Scope\n%s\n\n## Next\nx\n' "$body" > "$TEST_DIR/plan$i.md"
+  has "no scope: $body" "$("$RUN" --label t --only-e2e --e2e-scope-from "$TEST_DIR/plan$i.md" --no-reuse 2>&1)" "^SUITE_CMD=\./t\.sh$"
+done
+has "…nor when passed as text" "$("$RUN" --label t --only-e2e --extra-args "None. In the unit project." --no-reuse 2>&1)" "^SUITE_CMD=\./t\.sh$"
+printf '## E2E Scope\n  tests/None/a.spec.ts\ntests/b.spec.ts\n## Next\n' > "$TEST_DIR/plan.md"
+has "a real scope is passed on" "$("$RUN" --label t --only-e2e --e2e-scope-from "$TEST_DIR/plan.md" --no-reuse 2>&1)" "^SUITE_CMD=\./t\.sh .*tests/None/a\.spec\.ts tests/b\.spec\.ts"
+"$RUN" --label t --only-e2e --e2e-scope-from "$TEST_DIR/nope.md" >/dev/null 2>&1; assert_eq "a plan that is not there is an error" 2 "$?"
 log=$(printf '%s' "$out" | sed -n 's/^SUITE_LOG=//p' | tail -1)
 has "…and the log says why" "$(cat "$log")" "running the full suite instead"
 has "…with real results" "$(cat "$log")" "Passed: 5"

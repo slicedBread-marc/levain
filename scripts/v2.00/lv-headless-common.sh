@@ -115,6 +115,36 @@ wf_headless_ensure_ready() {
     touch "$MARKER"
   fi
 
+  # Is the page an audit is about to judge the one it was asked for? A sign-in
+  # that ended on another app's page, or a route that answered with an error
+  # page, was audited all the same and its problems recorded against the route
+  # (the coordinator's LVI-109). A redirect the app itself makes on the first
+  # load, "/" to "/home", is that route.
+  cat > "$CACHE_DIR/page-check.mjs" <<'NODE'
+const where = (u) => { const x = new URL(u); return `${x.protocol}//${x.host}${x.pathname.replace(/\/+$/, '')}`; };
+export function watchPage(page) {
+  const seen = { status: 0, landed: '' };
+  page.on('response', (r) => {
+    try { if (r.request().isNavigationRequest() && r.frame() === page.mainFrame()) seen.status = r.status(); } catch {}
+  });
+  return seen;
+}
+// '' when it is the right page, else the reason. LV_HEADLESS_ANY_PAGE=1 for
+// actions that are meant to end on another page.
+export function wrongPage(page, url, seen) {
+  if (seen.status >= 500) return `the page answered ${seen.status}, so there is nothing to audit: ${page.url()}`;
+  if (process.env.LV_HEADLESS_ANY_PAGE === '1') return '';
+  const now = where(page.url());
+  if (now === where(url)) return '';
+  if (seen.landed && now === where(seen.landed) && new URL(now).host === new URL(url).host) return '';
+  return `the actions ended on ${page.url()}, not on ${url} — end them with a goto back to it (LV_HEADLESS_ANY_PAGE=1 when that page is the one meant)`;
+}
+// " — on /home" when a redirect means the audited page is not the one named.
+export function landedOn(page, url) {
+  return where(page.url()) === where(url) ? '' : ` — on ${page.url()}`;
+}
+NODE
+
   cat > "$CACHE_DIR/actions.mjs" <<'NODE'
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -332,7 +362,11 @@ async function runStep(page, step, timeout) {
         await page.click(step.selector, { timeout });
         break;
       case 'fill':
-        await page.fill(step.selector, step.value ?? '', { timeout });
+        // A saved check holds no password (a client's LVI-010).
+        if (step.value === '$LV_TEST_PASSWORD' && !process.env.LV_TEST_PASSWORD) {
+          throw new Error(`the saved check left out the password for ${step.selector}: export LV_TEST_PASSWORD (levain.yml test_account_note says how to get it) and run it again`);
+        }
+        await page.fill(step.selector, step.value === '$LV_TEST_PASSWORD' ? process.env.LV_TEST_PASSWORD : step.value ?? '', { timeout });
         break;
       case 'press':
         // No selector: the key goes to whatever has focus, the way a user's

@@ -40,7 +40,9 @@ wf_headless_ensure_axe || exit 2
 RUNNER="$CACHE_DIR/run-a11y.mjs"
 cat > "$RUNNER" <<'NODE'
 import { chromium } from 'playwright';
+import { readFileSync } from 'node:fs';
 import { runActions, watchRequests } from './actions.mjs';
+import { watchPage, wrongPage } from './page-check.mjs';
 
 const [, , url, actionsJson, width, height, axeJs] = process.argv;
 const ORDER = { critical: 0, serious: 1, moderate: 2, minor: 3 };
@@ -49,10 +51,18 @@ try {
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: Number(width), height: Number(height) } });
   watchRequests(page);
+  const seen = watchPage(page);
   await page.goto(url, { waitUntil: 'load', timeout: 15000 });
+  seen.landed = page.url();
   await page.waitForTimeout(300);
   await runActions(page, JSON.parse(actionsJson || '[]'));
-  await page.addScriptTag({ path: axeJs });
+  const wrong = wrongPage(page, url, seen);
+  if (wrong) throw new Error(wrong);
+  // Evaluated over the browser's own protocol, not added as a <script>: a page
+  // whose Content-Security-Policy forbids inline script refused the tag, so an
+  // app with a strict policy could never be checked at all (a client's
+  // LVI-055). The page keeps its policy.
+  await page.evaluate(readFileSync(axeJs, 'utf8') + '\n;void 0;');
   const result = await page.evaluate(async () => {
     // eslint-disable-next-line no-undef
     const r = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, elementRef: true });

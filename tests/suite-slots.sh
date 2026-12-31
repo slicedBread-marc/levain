@@ -264,6 +264,9 @@ rm -f "$LV_OPERATOR_CONFIG"
 section "Past the load limit no suite starts beside another (LVI-112)"
 
 cd "$R" || exit 1
+# K's runner was killed above and its test sleeps on: on a fast machine its end
+# landed in this section's events (the coordinator's LVI-121).
+for _ in $(seq 1 100); do grep -q 'end K' "$EV" && break; sleep 0.1; done
 export LV_SUITE_SLOTS=2 LV_MACHINE_MAX_LOAD=18
 : > "$EV"
 has "alone, a suite starts whatever the load" "$(LV_MACHINE_LOAD=40 TAG=A HOLD=0 "$RUN" --label release --no-reuse 2>&1)" "slot 0 of 2"

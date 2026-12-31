@@ -56,10 +56,22 @@ if [ -z "$plan_folder" ]; then
   plan_folder=$(echo "$branch" | sed 's|feature/||')
 fi
 
+# The plan's own code, wherever this was called from. At the develop root it
+# served develop on the plan's port, and the plan was judged on that (a
+# client's LVI-071).
+plan_tree="$(wf_develop_root)/feature-branches/$plan_folder"
+if [ -e "$plan_tree/.git" ] && [ "$(git rev-parse --show-toplevel 2>/dev/null)" != "$(cd "$plan_tree" && pwd -P)" ]; then
+  echo "lv-docker-up: starting $plan_folder from its worktree, $plan_tree" >&2
+  cd "$plan_tree"
+fi
+
 eval "$("$SCRIPT_DIR/lv-plan-port.sh" "$plan_folder")"
 
 echo "FEATURE_PORT=$FEATURE_PORT"
 echo "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME"
+# For the scripts run after the eval: lv-headless-replay.sh reads it from the
+# environment (a client's LVI-025).
+echo "export FEATURE_PORT COMPOSE_PROJECT_NAME"
 
 # `eval "$(lv-docker-up.sh)" && …` takes eval's status, which is the status of
 # the last line it evaluated: an `X=value` that always succeeds. So a failed
@@ -343,6 +355,12 @@ if [ -n "$startup_src" ] && [ -f "$startup_src" ]; then
       line = $0; l = tolower(line)
       if (held != "" && line ~ /^[ \t]+[^ \t]/) { sub(/^[ \t]+/, "", line); print held " " line; held = ""; next }
       flush()
+      # An informational entry and its indented lines, whatever words they
+      # hold: a query that selects a column named Error is not an error
+      # (LVI-073, from a client).
+      if (quiet && line ~ /^[ \t]+[^ \t]/) next
+      quiet = (l ~ /^[^a-z]*(info|dbug|trce|debug|trace)(rmation)?: /)
+      if (quiet) next
       if (l ~ /(^|[^a-z])(warn|fail|crit|error): /) { held = $0; next }
       # A count of zero names a level without reporting one: dotnet build
       # ends "    0 Warning(s)" / "    0 Error(s)", and those two lines were

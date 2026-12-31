@@ -413,13 +413,21 @@ else
   has "…with the branch's own start command"           "$(cat "$TEST_DIR/stage.err")" "tree-own-cmd"
   "$SD/lv-docker-down.sh" >/dev/null 2>&1
   cd "$N" || exit 1
-  git worktree remove --force "$N/feature-branches/wt" >/dev/null 2>&1
+  # Called at the main checkout with the plan named, it started develop there
+  # and the plan was judged on that (a client's LVI-071).
+  pf="PLN-$(printf '%03d' "$n")-wt"
+  git worktree move "$N/feature-branches/wt" "$N/feature-branches/$pf"
+  stage lv-docker-up.sh "$pf"
+  has "from the main checkout, the named plan's worktree is started" "$RC $(cat "${APP_LOG:-/nonexistent}")" "^0 .*tree-own-cmd"
+  has "…saying so"                                      "$(cat "$TEST_DIR/stage.err")" "from its worktree"
+  (cd "$N/feature-branches/$pf" && "$SD/lv-docker-down.sh" >/dev/null 2>&1)
+  git worktree remove --force "$N/feature-branches/$pf" >/dev/null 2>&1
 
   # The coordinator's LVI-042: an app that answered /health while logging that
   # it served no data. The tester worked around it and passed the plan.
   cat > levain.yml <<'Y'
 project_slug: "demo"
-local_start_command: "printf 'info: App[0]\n      Now listening\nwarn: App.Bank[0]\n      Bank: /x/Content/bank missing, serving no items\n'; cd www && exec python3 -m http.server $FEATURE_PORT --bind 127.0.0.1"
+local_start_command: "printf 'info: App[0]\n      Now listening\ninfo: Db[20101]\n      Executed DbCommand\n      SELECT b.Error, b.Missing\nwarn: App.Bank[0]\n      Bank: /x/Content/bank missing, serving no items\n'; cd www && exec python3 -m http.server $FEATURE_PORT --bind 127.0.0.1"
 Y
   stage lv-docker-up.sh
   assert_eq "a start that logs a warning still starts"   "0" "$RC"

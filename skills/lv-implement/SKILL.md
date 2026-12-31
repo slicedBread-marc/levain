@@ -475,7 +475,7 @@ and must be discarded, not reported.
     - **Tick off automated checklist sections** in `plan.md` — mark `### Build & Tests`, `### Code Quality`, `### Regression Scope` items as `[x]`
 22. **When all steps, reviews, and tests pass** — commit on feature branch (skip if nothing to commit — all changes may already be committed per-step):
     ```
-    git add -A -- ':(exclude)scripts/lv-*.sh' ':(exclude)scripts/v*/lv-*.sh' ':(exclude)scripts/version-map.txt' ':(exclude).claude/' ':(exclude)plans/' ':(exclude)templates/'
+    git add -A -- ':(exclude)scripts/lv-*.sh' ':(exclude)scripts/v*/lv-*.sh' ':(exclude)scripts/version-map.txt' ':(exclude).claude/' ':(exclude)plans/' ':(exclude)templates/' 2>/dev/null || true   # exits 1 when scripts/ is git-ignored, with the work staged
     git diff --cached --quiet || git commit -m "implement(PLN-NNN-<slug>): all steps complete"
     ```
 

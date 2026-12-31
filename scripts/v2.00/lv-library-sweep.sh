@@ -89,7 +89,9 @@ source "$HERE/lv-portable.sh"
 # board; the operator reads it and presses U.
 GUARD_PATHS_RE='^(scripts/v[0-9.]+/lv-guard-baseline\.sh|scripts/v[0-9.]+/lv-library-sweep\.sh|scripts/v[0-9.]+/hooks\.default/(secrets-deny-patterns|provider-deny|publish-denylist)|templates/hooks/settings-merge\.py|check-denylist\.sh|githooks/.*|deploy-all\.sh|install\.sh)$'
 
-# Top N faults per sweep; duplicates of one fault across clients are one slot.
+# Top N faults per sweep. A fault is a cause: every issue one fix closes is one
+# slot. Counting reports instead, three a sweep, left seventy open that came
+# down to about ten causes, fifteen of them one blocked script tag.
 SLOTS=3
 
 usage() { sed -n '2,17p' "$SELF" | sed 's/^# \{0,1\}//' >&2; exit 1; }
@@ -200,8 +202,14 @@ reports it as yours. Do not take, steal or release it.
    Read every entry whole. An \`**Answer:**\` line is the operator's answer
    to the \`**Sweep:**\` note directly above it, and it overrides anything
    written earlier in the entry, including the Expected text and older answers.
-2. Choose at most ${SLOTS} faults, OLDEST FIRST by the timestamp in each issue's
-   heading. The same fault reported by several clients is one slot.
+2. Group the entries by CAUSE before choosing any: the script or skill step
+   the fix would edit, not the words of the report. Several issues, of one
+   client or of many, that one fix closes are one fault. Say each group and its
+   issue ids in a line of your reply. Then choose at most ${SLOTS} faults: first
+   the one holding the OLDEST issue by the timestamp in its heading, so nothing
+   waits for ever, then those closing the most issues, older first on a tie.
+   Check every issue in a group against the fix, by its own Actual text, before
+   you call it fixed; one that only looks alike stays open.
 3. For each, in that order: diagnose it and fix the cause in this library,
    following CLAUDE.md and, for any SKILL.md, docs/prompt-contract.md. Add or
    extend a test that fails without the fix. Run the tests that cover it.

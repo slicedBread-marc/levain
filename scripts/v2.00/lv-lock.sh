@@ -67,6 +67,31 @@ wf_lock_release_all() {
   return $status
 }
 
+# _wf_lock_reclaim <name> <lockdir> <pid> <ts> <why> — drop a stale lock.
+#
+# Every waiter that read the same dead owner comes here, and the first one's
+# rm lets somebody take the lock at once. A second rm on the strength of the
+# old reading would then delete a LIVE lock and let two holders in (the
+# coordinator's LVI-121: two workers for one plan, two reports with one id).
+# So reclaiming is itself exclusive, and the owner is read again inside it:
+# only a reclaimer may remove a dead owner's lock, so what is still there on
+# the second reading is still the stale one. Returns 1 when another process is
+# reclaiming; the caller waits its normal turn. A reclaimer killed halfway
+# leaves its marker, which is dropped after a minute.
+_wf_lock_reclaim() {
+  local name="$1" lockdir="$2" pid="$3" ts="$4" why="$5" marker="$2.reclaim"
+  if ! mkdir "$marker" 2>/dev/null; then
+    [ -n "$(find "$marker" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$marker" 2>/dev/null
+    return 1
+  fi
+  if [ "$(cat "$lockdir/pid" 2>/dev/null)" = "$pid" ] && [ "$(cat "$lockdir/ts" 2>/dev/null)" = "$ts" ]; then
+    echo "lv-lock($name): reclaiming — $why" >&2
+    rm -rf "$lockdir"
+  fi
+  rmdir "$marker" 2>/dev/null
+  return 0
+}
+
 # ── Public API ────────────────────────────────────────────────────────────
 
 # wf_lock_acquire <name>
@@ -94,14 +119,9 @@ wf_lock_acquire() {
     age=$(( now - ${lock_ts:-$now} ))
 
     if [ -n "$lock_pid" ] && ! kill -0 "$lock_pid" 2>/dev/null; then
-      echo "lv-lock($name): reclaiming — owner PID $lock_pid is dead" >&2
-      rm -rf "$lockdir"
-      continue
-    fi
-    if [ -n "$lock_ts" ] && [ "$age" -ge "$ttl" ]; then
-      echo "lv-lock($name): reclaiming — held ${age}s (TTL ${ttl}s)" >&2
-      rm -rf "$lockdir"
-      continue
+      _wf_lock_reclaim "$name" "$lockdir" "$lock_pid" "$lock_ts" "owner PID $lock_pid is dead" && continue
+    elif [ -n "$lock_ts" ] && [ "$age" -ge "$ttl" ]; then
+      _wf_lock_reclaim "$name" "$lockdir" "$lock_pid" "$lock_ts" "held ${age}s (TTL ${ttl}s)" && continue
     fi
     if [ "$elapsed" -ge "$timeout" ]; then
       echo "lv-lock($name): timed out after ${timeout}s (held by PID ${lock_pid:-unknown})" >&2

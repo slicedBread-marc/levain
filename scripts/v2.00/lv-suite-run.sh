@@ -37,6 +37,9 @@
 #   --extra-args <s> append <s> — a plan's E2E scope. Anything appended makes
 #                    the run a FILTERED one; /lv-release and /lv-deploy never
 #                    pass any of these three, and must not (WFI-252)
+#   --e2e-scope-from <plan.md>
+#                    the same, read from the plan's ## E2E Scope; a section
+#                    that is blank or says "None…" is no scope
 #   --reuse          accept an earlier PASS receipt for this exact key instead
 #                    of running (see REUSE below)
 #   --reuse-stage release|deploy
@@ -183,6 +186,14 @@ no_reuse=false
 build_only=false   # internal: relaxed mode found nothing in the plan's scope
 smoke=false        # internal: relaxed mode, a promotion stage
 scope_error=""     # why the plan's E2E scope cannot run, when it cannot
+# plan_e2e_scope <plan.md> — the section's lines on one line, or nothing. "None.
+# The browser tests are in the unit project." was passed on as arguments, and
+# MSBuild died on it before a test ran (a client's LVI-065).
+plan_e2e_scope() {
+  [ -f "$1" ] || { echo "lv-suite-run.sh: no plan at '$1'" >&2; return 1; }
+  no_scope "$(awk '/^## E2E Scope/{f=1;next} f && /^## /{exit} f && /[^[:space:]]/ && !/^_/{gsub(/^[ \t]+|[ \t\r]+$/, ""); printf "%s%s", s, $0; s=" "}' "$1")"
+}
+no_scope() { [[ "$1" =~ ^[[:space:]*\`_-]*([Nn]one|[Nn]/[Aa])([^A-Za-z0-9_/]|$) ]] || printf '%s' "$1"; }
 # Set by the re-exec below so the detached child runs the suite for real.
 child="${LV_SUITE_CHILD_LOG:-}"
 while [ $# -gt 0 ]; do
@@ -193,6 +204,7 @@ while [ $# -gt 0 ]; do
     --exclude-e2e) extras_cfg="test_exclude_e2e"; shift ;;
     --only-e2e) extras_cfg="test_only_e2e"; shift ;;
     --extra-args) extra_args="${2:-}"; shift 2 ;;
+    --e2e-scope-from) extra_args=$(plan_e2e_scope "${2:?--e2e-scope-from needs a plan.md}") || exit 2; shift 2 ;;
     --reuse) reuse=true; shift ;;
     --reuse-stage) reuse_stage="${2:?--reuse-stage requires release or deploy}"; shift 2 ;;
     --no-reuse) no_reuse=true; shift ;;
@@ -233,6 +245,7 @@ relaxed_plan() {
   return 1
 }
 
+[ "$extras_cfg" = "test_only_e2e" ] && extra_args=$(no_scope "$extra_args")
 if [ -n "$extras_cfg" ] && [ -z "${extra_args//[[:space:]]/}" ] \
    && [ "$(wf_test_mode)" = "relaxed" ] && plan=$(relaxed_plan); then
   if scoped=$(LV_TEST_SCOPE_FALLBACK=none "$SELF_DIR/lv-test-scope.sh" "$plan" --args); then

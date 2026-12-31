@@ -40,7 +40,8 @@
 #     "runner": "eval|session|screenshot|http|mjs",
 #     "args": ["<exact argument>", ...],
 #     "account": "<sign-in used, or empty>",
-#     "build": "<full sha of HEAD where it ran>",
+#     "build": "<full sha of HEAD in the plan's tree>",
+#     "appPort": "<$FEATURE_PORT when it ran, if set>",
 #     "verdict": "PASS|FAIL|ERROR|CAPTURED",
 #     "output": "<the verdict line the run printed>",
 #     "verbGap": "<mjs only>",
@@ -125,7 +126,12 @@ case "$runner" in
   *) echo "lv-headless-run: runner must be eval, session, screenshot, http or mjs, got '$runner'" >&2; exit 64 ;;
 esac
 
-build=$(git rev-parse HEAD 2>/dev/null || echo unknown)
+# The build is the tree the app runs from. Called at the develop root, HEAD is
+# develop's, and a check of the plan's worktree was stamped with a commit it
+# never ran (a client's LVI-008).
+build_dir=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+[ "$build_dir" = "$ROOT" ] && [ -e "$ROOT/feature-branches/$plan_id-$slug/.git" ] && build_dir="$ROOT/feature-branches/$plan_id-$slug"
+build=$(git -C "$build_dir" rev-parse HEAD 2>/dev/null || echo unknown)
 text=$("$SELF_DIR/lv-manual-lint.sh" "$plan_id" --live 2>/dev/null \
   | awk -F'\t' -v n="$n" '$1 == n { t = $5; sub(/^[[:space:]]*-[[:space:]]*\[[ xX]\][[:space:]]*/, "", t); print t; exit }')
 mkdir -p "$DIR"
@@ -161,6 +167,27 @@ esac
 # A regression replay reads the saved checks and writes none (LVI-066).
 [ "${LV_HEADLESS_NO_SAVE:-}" = "1" ] && exit "$rc"
 
+# What was typed into a password field is not saved: the file is committed, and
+# a dev sign-in's password went into a client's history this way (its LVI-010).
+# With no python to read the steps, any that mention a password are left out.
+without_password() {
+  case "$1" in *[Pp]ass*|*PASS*|*[Pp]wd*|*[Ss]ecret*) ;; *) printf '%s' "$1"; return ;; esac
+  case "$1" in \[*|\{*) ;; *) printf '%s' "$1"; return ;; esac
+  printf '%s' "$1" | lv_strip_cr lv_python -c '
+import json, re, sys
+steps = json.load(sys.stdin)
+def walk(o):
+    if isinstance(o, list):
+        for x in o: walk(x)
+    elif isinstance(o, dict):
+        if isinstance(o.get("value"), str) and re.search(r"pass|pwd|secret", str(o.get("selector", "")), re.I):
+            o["value"] = "$LV_TEST_PASSWORD"
+        for x in o.values(): walk(x)
+walk(steps)
+sys.stdout.write(json.dumps(steps, ensure_ascii=False))' 2>/dev/null || printf '[]'
+}
+for i in ${saved_args[@]+"${!saved_args[@]}"}; do saved_args[$i]=$(without_password "${saved_args[$i]}"); done
+
 levain=$(tr -d '[:space:]' < "$ROOT/.claude/workflow-version" 2>/dev/null || true)
 {
   printf '{\n'
@@ -173,6 +200,7 @@ levain=$(tr -d '[:space:]' < "$ROOT/.claude/workflow-version" 2>/dev/null || tru
   printf '],\n'
   printf '  "account": %s,\n' "$(json_str "$account")"
   printf '  "build": "%s",\n' "$build"
+  [[ "${FEATURE_PORT:-}" =~ ^[0-9]+$ ]] && printf '  "appPort": "%s",\n' "$FEATURE_PORT"
   printf '  "verdict": "%s",\n' "$verdict"
   printf '  "output": %s,\n' "$(json_str "$line")"
   [ -n "$verb_gap" ] && printf '  "verbGap": %s,\n' "$(json_str "$verb_gap")"

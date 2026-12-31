@@ -168,6 +168,15 @@ rm -f "$ORCH/surge"
 printf '%s\tcross-project:old\n' $(( $(date +%s) - 7200 )) $(( $(date +%s) - 7100 )) $(( $(date +%s) - 7000 )) $(( $(date +%s) - 6900 )) >> "$ORCH/surge-filings"
 file 8 "cross-project:old"
 "$S/lv-surge.sh" --show >/dev/null 2>&1; assert_eq "filings older than an hour do not count" 1 "$?"
+# Bugs filed into an Open group are held until it is sealed, so there is
+# nothing for more workers to do (the coordinator's LVI-116).
+rm -f "$ORCH/surge" "$ORCH/surge-filings"
+"$S/lv-bug-group.sh" open calm "held for a test" >/dev/null 2>&1
+for i in 1 2 3 4 5 6; do
+  "$S/lv-bug-new.sh" "held $i" --group calm --source "cross-project:grp" --description d --steps s --expected e --actual a >/dev/null 2>"$TEST_DIR/err"
+done
+assert_eq "six bugs went into the group" 6 "$(grep -l 'calm' bugs/open/*/bug.md 2>/dev/null | wc -l | tr -d ' ')"
+"$S/lv-surge.sh" --show >/dev/null 2>&1; assert_eq "…and start no surge while it is open" 1 "$?"
 rm -f "$ORCH/surge" "$ORCH/surge-filings"
 export LV_SURGE_LOAD5=9999
 for i in 11 12 13 14 15; do file "$i" "cross-project:busy"; done

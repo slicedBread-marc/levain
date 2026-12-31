@@ -59,6 +59,15 @@ HTML
   assert_has "an unlabeled button" '{"rule":"button-name","impact":"critical","target":"#go","count":1}' "$out"
   out=$("$S/lv-headless-a11y.sh" "file://$W/ok.html"); rc=$?
   assert_eq "a clean page: exit 0, []" "0|[]" "$rc|$out"
+  for f in form ok; do
+    sed "s#<head>#<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'none'\">#" "$W/$f.html" > "$W/csp-$f.html"
+  done
+  out=$("$S/lv-headless-a11y.sh" "file://$W/csp-form.html"); rc=$?
+  assert_has "a page that forbids every script is still checked (a client's LVI-055)" '"rule":"label"' "$rc $out"
+  assert_eq "…and a clean one passes" "0|[]" "$(out=$("$S/lv-headless-a11y.sh" "file://$W/csp-ok.html"); echo "$?|$out")"
+  away='[{"type":"goto","url":"file://'"$W"'/form.html"}]'
+  out=$("$S/lv-headless-a11y.sh" "file://$W/ok.html" "$away")
+  assert_has "actions that end on another page are no verdict (LVI-109)" "ERROR the actions ended on" "$out"
 
   C="$TEST_DIR/client"; git init -q -b develop "$C"; cd "$C" || exit 1
   git config user.email t@t; git config user.name t

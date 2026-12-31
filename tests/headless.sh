@@ -29,6 +29,7 @@ ok()  { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad() { echo "  ✗ $1"; [ $# -gt 1 ] && echo "      $2"; FAIL=$((FAIL + 1)); }
 assert_eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "want [$2], got [$3]"; fi; }
 has() { if printf '%s\n' "$2" | grep -E -- "$3" >/dev/null; then ok "$1"; else bad "$1" "no /$3/ in: $2"; fi; }
+hasnt() { if printf '%s\n' "$2" | grep -E -- "$3" >/dev/null; then bad "$1" "unexpected /$3/ in: $2"; else ok "$1"; fi; }
 
 # run <script> args… → "<exit>|<first stdout line>"
 run() { local out rc; out=$(bash "$SD/$1" "${@:2}" 2>/dev/null); rc=$?; printf '%s|%s' "$rc" "$(printf '%s' "$out" | tail -1)"; }
@@ -515,6 +516,15 @@ PY
   assert_eq "--sizes picks the widths"                      "1|FAIL layout 1280x800: 3 problem(s) — target 2, text 1" \
     "$(run lv-headless-layout.sh "$L/layout-bad.html" --sizes 1280x800)"
   has "actions run before the audit"                        "$(run lv-headless-layout.sh "$U" '[{"type":"click","selector":"#b"}]' --sizes 390x844)" '^[01]\|(PASS|FAIL) layout 390x844'
+  has "ending on another page is an ERROR, not its verdict (LVI-109)" \
+    "$(run lv-headless-layout.sh "$L/layout-good.html" "[{\"type\":\"goto\",\"url\":\"$L/layout-bad.html\"}]" --sizes 390x844)" '^2\|ERROR the actions ended on .*layout-bad'
+  has "…unless that page is the one meant" \
+    "$(LV_HEADLESS_ANY_PAGE=1 run lv-headless-layout.sh "$L/layout-good.html" "[{\"type\":\"goto\",\"url\":\"$L/layout-bad.html\"}]" --sizes 390x844)" '^1\|FAIL layout.* — on .*layout-bad'
+  cat > "$TEST_DIR/www/layout-closed.html" <<'HTML'
+<!doctype html><title>Closed</title><body><details><summary style="display:inline-block;height:30px">Menu</summary>
+<ul style="width:60px;padding:0"><li style="width:40px">Unbreakablelongwordinhere</li></ul></details></body>
+HTML
+  has "text inside a closed details is not measured (a client's LVI-066)" "$(run lv-headless-layout.sh "$L/layout-closed.html")" '^0\|PASS'
   r=$(run lv-headless-layout.sh "http://127.0.0.1:$DEAD/")
   assert_eq "a server that is not there is ERROR"           "2" "${r%%|*}"
 
@@ -598,6 +608,21 @@ assert_eq "replay: any FAIL exits 1" "1" "$rc"
 has "it prints one REPLAY line per criterion" "$out" '^REPLAY c1 PASS true'
 has "…with the saved check's verdict line" "$out" '^REPLAY c2 FAIL false'
 assert_eq "and points the saved URLs at FEATURE_PORT" "http://localhost:6123/round" "$(head -1 "$STUB_LOG")"
+# A sign-in server on another local port is another app (a client's LVI-067).
+SIGNIN='[{"type":"goto","url":"http://localhost:8084/dev/login"},{"type":"goto","url":"http://localhost:5001/round"}]'
+for port in "" 5001; do
+  (cd "$P" && FEATURE_PORT=$port "$SAVE_SD/lv-headless-run.sh" PLN-001 1 eval "http://localhost:5001/round" true "$SIGNIN" >/dev/null 2>&1)
+  (cd "$P" && FEATURE_PORT=6123 "$SAVE_SD/lv-headless-replay.sh" PLN-001 1 >/dev/null 2>&1)
+  has "replay leaves the sign-in server's port alone (saved with port '$port')" "$(cat "$H/c1.json")" 'localhost:8084/dev/login.*localhost:6123/round'
+  hasnt "…and moves every one of the app's" "$(cat "$H/c1.json")" 'localhost:5001'
+done
+PW='[{"type":"fill","selector":"#Password","value":"hunter2 \"x"},{"type":"fill","selector":"#email","value":"a@x"}]'
+(cd "$P" && "$SAVE_SD/lv-headless-run.sh" PLN-001 1 eval "http://localhost:5001/round" true "$PW" >/dev/null 2>&1)
+hasnt "a typed password is not saved (a client's LVI-010)" "$(cat "$H/c1.json")" 'hunter2'
+has "…its place is" "$(cat "$H/c1.json")" 'LV_TEST_PASSWORD'
+has "…and the rest of the steps are" "$(cat "$H/c1.json")" 'a@x'
+(cd "$P" && FEATURE_PORT=6123 "$SAVE_SD/lv-headless-run.sh" PLN-001 1 eval "http://localhost:6123/round" true "$SIGNIN" >/dev/null 2>&1)
+has "the app's port is recorded" "$(cat "$H/c1.json")" '"appPort": "6123"'
 (cd "$P" && "$SAVE_SD/lv-headless-replay.sh" PLN-001 >/dev/null 2>&1); rc=$?
 assert_eq "replay with no FEATURE_PORT is usage" "64" "$rc"
 out=$(cd "$P" && FEATURE_PORT=1 "$SAVE_SD/lv-headless-replay.sh" PLN-001 9 2>/dev/null); rc=$?

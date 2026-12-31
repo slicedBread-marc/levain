@@ -335,7 +335,9 @@ fi
 # a sweep — so this is the one place that sees the whole batch. Best-effort:
 # its stdout is discarded because ours is the eval contract; the line saying a
 # surge started reaches the filer on stderr.
-if $do_commit; then
+# Not into an Open group: nothing in it can be worked until it is sealed, so a
+# surge would only add workers for everything else (the coordinator's LVI-116).
+if $do_commit && ! { [ -n "$group" ] && grep -qE '^> \*\*Status:\*\* Open' "$(wf_develop_root)/bugs/groups/$group.md" 2>/dev/null; }; then
   "$SELF_DIR/lv-surge.sh" --filed "${group:-$source_who}" >/dev/null || true
 fi
 

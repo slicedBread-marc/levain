@@ -218,7 +218,7 @@ if [ -f "$resolved_file" ]; then
   # it means changes underneath it. A client's PLN-028 was approved-in-waiting
   # on an allow-list its upstream PLN-026 had just been told to drop.
   if [ -n "$ctx_at_open" ] && ! $withdrawn; then
-    ctx_changed=$(wf_context_changed "$ctx_at_open" "$(wf_plan_context "$id")")
+    ctx_changed=$(wf_context_changed "$ctx_at_open" "$(wf_plan_context "$id" "$ctx_at_open")")
     if [ -n "$ctx_changed" ]; then
       ctx_stale=true
       if $answered; then answered=false; basis=none; stale=true; fi
@@ -273,7 +273,7 @@ fi
 if [ "$open" = "true" ]; then
   open_ctx=$(wf_gate_field "$gate_file" GATE_PLAN_CONTEXT_AT_OPEN)
   if [ -n "$open_ctx" ]; then
-    ctx_changed=$(wf_context_changed "$open_ctx" "$(wf_plan_context "$id")")
+    ctx_changed=$(wf_context_changed "$open_ctx" "$(wf_plan_context "$id" "$open_ctx")")
     if [ -n "$ctx_changed" ]; then
       ctx_stale=true
       question_stale=true

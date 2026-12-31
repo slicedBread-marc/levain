@@ -3171,15 +3171,29 @@ wf_gate_answers_stamp() {
 # is empty, which is different from one never taken (an empty field in an older
 # record) — a directive added later must still read as a change.
 # Words rather than one hash so a change can be NAMED: wf_context_changed.
+#
+# wf_plan_context <PLN-NNN> [<stored context>] — deferring a criterion ticks it
+# and appends " — deferred as DC-NNN". That is bookkeeping, but the suffix was
+# hashed, so it withdrew the open approval of every plan built on this one (a
+# client's LVI-024). The suffix is left out, unless the stored context holds
+# this plan's word as the text stands with it: those were asked before the
+# change, and must not all read as moved at once.
 wf_plan_context() {
-  local id="$1" words="" cid _slug _state h d
+  local id="$1" stored="${2:-}" words="" cid _slug _state h d rest md old
   while IFS=$'\t' read -r cid _slug _state; do
     [ -n "$cid" ] || continue
     # v1, not the versioned fingerprint: every stored context is words hashed
     # from v1 values and carries no version, so a v2 word would read as a
     # change in every open gate's context (LVI-033).
-    h=$(printf '%s|%s|%s' "$(wf_plan_body_fingerprint_as "" "$cid")" "$(wf_directives_hash "$cid")" \
-          "$(wf_gate_answers_stamp "$cid")" | shasum | awk '{print substr($1, 1, 12)}')
+    rest="$(wf_directives_hash "$cid")|$(wf_gate_answers_stamp "$cid")"
+    h=$(printf '%s|%s' "$(wf_plan_body_fingerprint_as "" "$cid")" "$rest" | shasum | awk '{print substr($1, 1, 12)}')
+    md="$(wf_develop_root)/plans/$cid-$_slug/plan.md"
+    if grep -q ' — deferred as [A-Z]*-[0-9]' "$md" 2>/dev/null; then
+      old="$h"
+      h=$(printf '%s|%s' "$(sed -E 's/ — deferred as [A-Z]+-[0-9]+[[:space:]]*$//' "$md" | wf_plan_body_hash_v1)" "$rest" \
+            | shasum | awk '{print substr($1, 1, 12)}')
+      case " $stored " in *" $cid=$old "*) h="$old" ;; esac
+    fi
     words="$words $cid=$h"
   done < <("$(dirname "${BASH_SOURCE[0]}")/lv-list-closure.sh" "$id" 2>/dev/null || true)
   d=$(wf_directives_hash "$id")

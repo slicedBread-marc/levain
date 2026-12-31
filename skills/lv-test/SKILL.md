@@ -208,7 +208,7 @@ Exit 1 here means you are standing somewhere else — almost always the develop 
 ```bash
 cd /abs/path/to/feature-branches/PLN-NNN-<slug> \
   && ../../scripts/lv-exec.sh lv-test-tree.sh PLN-NNN-<slug> \
-  && ../../scripts/lv-exec.sh lv-suite-run.sh --label test-PLN-NNN --only-e2e --extra-args "$E2E_SCOPE" --reuse
+  && ../../scripts/lv-exec.sh lv-suite-run.sh --label test-PLN-NNN --only-e2e --e2e-scope-from ../../plans/PLN-NNN-<slug>/plan.md --reuse
 ```
 It prints a `TREE … @ feature/… <sha> (<time>)` stamp. **Record that stamp in `test-progress.md` immediately above the totals it belongs to — copied verbatim from the tool output, character for character.** Never compose the line yourself and never write a `$(…)` into a document: client-a's PLN-153 carries `TREE … @ feature/PLN-153-projectname-path-guard $(git rev-parse HEAD) ($(date '+%b %d %H:%M'))` as literal text (WFI-183), which records neither the commit nor the time — the two facts the stamp exists to record. A stamp whose sha is unresolved is worth less than no stamp, because it looks like provenance. A test result is a measurement of one working tree and nothing in `dotnet test`'s output says which — an unattended tester recorded develop's 1120 tests against a plan whose tree holds 1123, and opened a gate saying the implementation "appears incomplete" while verify's own run of the same plan was 1123 passed / 0 failed (WFI-132). A totals line without a stamp above it is not a result; re-run it.
 
@@ -227,6 +227,8 @@ It prints a `TREE … @ feature/… <sha> (<time>)` stamp. **Record that stamp i
    ../../scripts/lv-exec.sh lv-headless-replay.sh PLN-NNN
    ```
    Each `REPLAY c<N> <verdict line>` is that criterion's result on this build, recorded like any other run (a screenshot replays as `CAPTURED`: Read it, then `lv-headless-run.sh PLN-NNN <N> --judge PASS|FAIL`). Write a new check only for a criterion with no saved file, or whose replay still prints `ERROR`.
+
+   **A replay that fails because the data has moved on is not a finding, and not a question.** Checks change the dev database, so their starting state is gone the second time. Reset it the way `test_account_note` says (or take a fresh account, `lv-fresh-account.sh`), replay again, and only then write the check anew. An `ERROR` naming `LV_TEST_PASSWORD` wants that variable exported from the same recipe: passwords are never saved with a check. Ask a person only when the note gives no way to reset (a client's LVI-075).
 2b. **Bring a branch older than the test recipe up to it — before the container is built.** The sign-in recipe (`test_account_note`, `test_account_command`, `test_signin_url`) is read from develop's `levain.yml`, but it runs against *this branch's* build. A branch cut before the recipe changed can lack the very route the recipe calls: a client's LVI-020 tester followed develop's note to `GET /dev/round` on a branch cut before the plan that added it, got a 404, and could not reach the step under test. The operator's answer of record is to merge develop into such a branch first, so the recipe and the route arrive together:
    ```bash
    ../../scripts/lv-exec.sh lv-merge-develop.sh --if-recipe-stale
@@ -268,9 +270,8 @@ It prints a `TREE … @ feature/… <sha> (<time>)` stamp. **Record that stamp i
 3a. **Start the suite section — detached, so nothing waits on it.** Once the app is up, and before step 3c drives a single criterion, in one call:
    ```bash
    cd /abs/path/to/feature-branches/PLN-NNN-<slug> \
-     && E2E_SCOPE=$(awk '/^## E2E Scope/{found=1;next} found && /^## /{exit} found && /[^[:space:]]/ && !/^_/{print}' ../../plans/PLN-NNN-<slug>/plan.md | tr '\n' ' ' | xargs) \
      && ../../scripts/lv-exec.sh lv-test-tree.sh PLN-NNN-<slug> \
-     && ../../scripts/lv-exec.sh lv-suite-run.sh --label test-PLN-NNN --only-e2e --extra-args "$E2E_SCOPE" --reuse --detach
+     && ../../scripts/lv-exec.sh lv-suite-run.sh --label test-PLN-NNN --only-e2e --e2e-scope-from ../../plans/PLN-NNN-<slug>/plan.md --reuse --detach
    ```
    **Note the `TREE` line and the `SUITE_HANDLE=` it prints** — Testing step 4 collects the verdict with that handle, and nothing else will.
 

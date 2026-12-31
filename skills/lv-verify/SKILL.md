@@ -337,6 +337,7 @@ The reason this exists: `#### Manual` used to cost the planner nothing, so crite
 - All tests pass (including new tests from this plan)
 - Code follows project conventions
 - No debugging artifacts remain
+- **No test in the diff asserts on a process-wide measure while others run beside it** (heap size, thread or handle count, wall-clock time). One green run does not show it is stable: it must run alone or measure only its own work, else `**Code**` (a client's LVI-004)
 
 **2. Spec completeness**
 - Work through the Verification Checklist in `plan.md`
@@ -407,12 +408,10 @@ Rules:
 
 ### Security finding scope tags
 
-Every `**Security**:` finding must end with exactly one scope tag:
+**A defect the implementer can fix in code inside this plan takes no tag**, and routes to `active` like any code finding. A tag says the finding needs something else, and is exactly one of (the scan's `introduced` findings above keep the tag shown there):
 
-- `← PLAN-SCOPED` — the vulnerability is within this plan's scope (introduced by it or fixable within it). **Routes the plan back to draft for replanning.**
+- `← PLAN-SCOPED` — the plan itself has to change to fix it: its design, a step or a criterion. **Routes the plan back to draft for replanning.**
 - `← BROAD-SCOPE BUG-NNN` — the vulnerability is outside this plan's scope or requires refactoring across multiple modules. **File the bug first** (see *Broad-scope security bugs* below) and name it after the tag, so it can be planned and fixed independently. `lv-findings-route.sh` answers `active` on any unchecked `← BROAD-SCOPE` line, security or not, that does not name a bug existing under `bugs/{open,triaged,closed}/` (a client's LVI-068): a tag with no bug behind it is a finding nobody will read.
-
-Security findings without a scope tag are treated as ordinary code-level findings (fixable by the implementer in the current active cycle).
 
 **A clean security pass is plain text, never a checkbox.** Write it as one line, `Security: no findings (<model>)`, naming the model the security reviewer ran on. A `- [x] **Security**: none` line is a checkbox the router and the findings guard read as a finding.
 

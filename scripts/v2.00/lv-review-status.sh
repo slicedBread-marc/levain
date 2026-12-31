@@ -116,8 +116,25 @@ result_of() {
 
 # The LATEST date in a block: a multi-round record carries one per round, and
 # the current verdict is the newest.
+#
+# A finding or an amendment may QUOTE a date, and the newest one in the block
+# was then taken for the review's own (a client's LVI-057: a date four days in
+# the future). So with `entry`, only a date that opens a line counts (a heading,
+# a "**Reviewed:** …", a dated bullet), never one in a table row; where a
+# record has a dated heading, its headings alone decide. A record with none of
+# these falls back to every date it holds.
 latest_date_of() {
-  printf '%s\n' "$1" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | sort -r | head -1 || true
+  local d=""
+  case "${2:-}" in
+    review) d=$(printf '%s\n' "$1" | { grep -E '^[ \t>]*#+ ' || true; } | latest_date_in) ;;
+  esac
+  [ -n "$d" ] || [ -z "${2:-}" ] || d=$(printf '%s\n' "$1" | { grep -vE '^[ \t>]*\|' || true; } \
+    | { grep -oE '^.{0,40}[0-9]{4}-[0-9]{2}-[0-9]{2}' || true; } | latest_date_in)
+  [ -n "$d" ] || d=$(printf '%s\n' "$1" | latest_date_in)
+  printf '%s' "$d"
+}
+latest_date_in() {
+  { grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true; } | sort -r | head -1 || true
 }
 
 review_location=none
@@ -158,7 +175,7 @@ review_result=""
 review_date=""
 if [ "$review_location" != "none" ]; then
   review_result=$(result_of "$review_body")
-  review_date=$(latest_date_of "$review_body")
+  review_date=$(latest_date_of "$review_body" review)
   # findings.md dates its sections in the HEADING ("## Spec Review — 2026-08-03"),
   # which section_body does not return. Read it from the heading rather than
   # splicing it into the body — result_of reads that same body.
@@ -169,7 +186,7 @@ fi
 
 amendment_body=$(section_body "$plan_file" "Amendments")
 amendment_unquoted=$(printf '%s\n' "$amendment_body" | { grep -vE '^[ \t]*>' || true; })
-amendment_date=$(latest_date_of "$amendment_unquoted")
+amendment_date=$(latest_date_of "$amendment_unquoted" entry)
 
 # Three answers, not two. Dates are day-granular, and a plan reviewed and
 # amended on the SAME day is the ordinary case — review, findings, amendment,

@@ -135,10 +135,12 @@ assert_eq "…and no gate is written" false "$([ -f $G/PLN-001.gate ] && echo tr
 out=$("$S/lv-gate-open.sh" PLN-001 needs-input "Which colour?" 2>&1)
 assert_has "attended, no --recommend: parked, saying why" "none was given" "$out"
 assert_eq "…the gate is open" true "$([ -f $G/PLN-001.gate ] && echo true || echo false)"
-"$S/lv-gate-close.sh" PLN-001 "blue" --only needs-input >/dev/null 2>&1
+CLAUDECODE=1 "$S/lv-gate-close.sh" PLN-001 "blue" --only needs-input >/dev/null 2>&1
+assert_has "an answer an agent typed is recorded as that (LVI-110)" "Answered by:** an agent in an attended session" "$(cat plans/PLN-001-*/findings.md)"
 LV_UNATTENDED=1 "$S/lv-gate-open.sh" PLN-001 stuck "attempt budget spent" --recommend "retry" >/dev/null 2>&1
 assert_eq "stuck is never self-answered" true "$([ -f $G/PLN-001.gate ] && echo true || echo false)"
-"$S/lv-gate-close.sh" PLN-001 "reset" --only stuck >/dev/null 2>&1
+env -u CLAUDECODE "$S/lv-gate-close.sh" PLN-001 "reset" --only stuck >/dev/null 2>&1
+assert_has "…and one a person typed as theirs" "Answered by:** a human at an attended terminal" "$(tail -8 plans/PLN-001-*/findings.md)"
 
 # ── 3. spec-approval ───────────────────────────────────────────────────────
 echo ""

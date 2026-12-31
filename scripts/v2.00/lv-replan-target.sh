@@ -157,12 +157,34 @@ amendment_headings() {
   '
 }
 
+# nothing_open <plan-dir> — no finding the builder has to act on. The router
+# decides, not a grep for an open box: a BROAD-SCOPE line naming its filed bug
+# stays unticked by design, and counting it sent a finished plan round the
+# builder and verify again (a client's LVI-059).
+nothing_open() {
+  grep -q '^- \[ \]' "$1/findings.md" || return 0
+  [ "$("$SELF_DIR/lv-findings-route.sh" "$1" 2>/dev/null | tail -1)" = "clean" ]
+}
+
 target="ready"
 if [ -n "$branch" ] && [ "$branch" != "—" ]; then
   if git worktree list --porcelain 2>/dev/null \
      | awk '/^branch /{ sub(/^branch refs\/heads\//, ""); print }' \
      | grep -x "$branch" >/dev/null; then
     target="active"
+  elif [ -n "$slug" ] && git show-ref --verify --quiet "refs/heads/$branch" \
+       && [ "$(git rev-list --count "develop..$branch" 2>/dev/null || echo 0)" -gt 0 ]; then
+    # Built, and somebody removed the worktree. `ready` would send it to
+    # /lv-implement Phase 1, which stops at a branch that already exists (a
+    # client's LVI-008): put the worktree back and carry on from the branch.
+    wt="feature-branches/$plan_id-$slug"
+    if ! $apply; then
+      echo "$plan_id: $branch has work and no worktree — --apply puts $wt back" >&2
+      target="active"
+    elif git worktree prune 2>/dev/null; git worktree add -q "$wt" "$branch" >&2; then
+      echo "$plan_id: put $wt back on $branch" >&2
+      target="active"
+    fi
   fi
 fi
 
@@ -181,7 +203,7 @@ if [ "$target" = "active" ]; then
   progress="$plan_dir/progress.md"
   plan_md="$plan_dir/plan.md"
   if [ -f "$findings" ] \
-     && ! grep -q '^- \[ \]' "$findings" \
+     && nothing_open "$plan_dir" \
      && [ "$(grep -E "^## ($TESTER_HEADS|Verify|Implement|Consistency)" "$findings" \
              | tail -1 | grep -cE "^## ($TESTER_HEADS)")" = "1" ]; then
     steps_open=0

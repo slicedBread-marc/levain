@@ -6,6 +6,39 @@ commits.
 
 ## Unreleased
 
+## 16.120.0 — 2026-12-30
+
+- **A lock can no longer be held by two programs at once.** When its owner had died, every program waiting for
+  it removed it, and the second one deleted the lock the first had just taken. That could start two workers on
+  one plan.
+- **Accessibility checks work on pages with a strict content security policy.** They used to fail before
+  checking anything, so those pages went unaudited.
+- **Layout and accessibility checks refuse to judge the wrong page.** Actions that end on another page, or a page
+  that answers with a server error, are an error rather than a verdict. Text inside a closed `<details>` is no
+  longer measured.
+- **"None" in a plan's E2E Scope means none**, however it is worded. `lv-suite-run.sh --e2e-scope-from <plan.md>`
+  reads the section, and `/lv-test` uses it.
+- **The dependency audit tries again when a tool fails without a word**, up to three times, and logs which tool
+  ran. It is still a failure if the silence continues, and an unreadable audit is never reused.
+- **Replaying saved browser checks moves only the app's own address**, not a sign-in server's on another port.
+- **Starting a plan's app from the main folder starts the plan's version**, not develop's, and a saved browser
+  check records the commit it ran on. Informational log lines no longer count as startup warnings.
+- **A library sweep groups issues by cause.** It takes the oldest issue's cause first, then the causes that close
+  the most issues, instead of the three oldest reports.
+- **A test run waiting in the queue is not treated as hung.** The three-hour limit on a parked worker counts from
+  when its tests start.
+- **Passwords typed by a browser check are not saved with it.** Replaying one needs `LV_TEST_PASSWORD`.
+- **Fewer plans sent round again for nothing.** A finding tracked as its own bug no longer sends a finished plan
+  back to the builder; a built plan whose worktree was removed gets it back; deferring a criterion no longer
+  withdraws the approvals of the plans built on it.
+- **Specs and reviews ask for more:** a test for every sign-in claim a page shows, a fault test before the only
+  copy of data is deleted, and no test that measures the whole process while others run.
+- **A bug handed from one worker to another is not started a third time.** The first worker's exit used to delete
+  the second one's claim.
+- **Smaller fixes:** a date quoted in a review finding is not the review's date; "Not found at the sources" is
+  not a new version; bugs filed into an open group do not start a surge; an answer an agent gives to a gate is
+  recorded as an agent's.
+
 ## 16.119.0 — 2026-12-30
 
 - **The rack draws correctly in a small window.** Rows wider or longer than the window used to wrap and push the

@@ -313,8 +313,16 @@ else
     ran=$((ran + 1))
     out="$work/audit.out"
     echo "\$ $cmd" >> "$log"
-    bash -c "$cmd" > "$out" 2>&1; rc=$?
-    cat "$out" >> "$log"
+    # A command that fails without printing a word has audited nothing: run it
+    # again before calling the gate red. Seven releases of one client were
+    # rolled back on such an exit, and each by-hand run passed (its LVI-015).
+    for try in 1 2 3; do
+      bash -c "$cmd" > "$out" 2>&1; rc=$?
+      cat "$out" >> "$log"
+      echo "(exit $rc; $tool is $(command -v "$tool"); DOTNET_ROOT=${DOTNET_ROOT:-unset})" >> "$log"
+      if [ "$rc" -eq 0 ] || [ -s "$out" ] || [ "$try" = 3 ]; then break; fi
+      sleep "${LV_SECSCAN_RETRY_SECS:-5}"
+    done
     if grep -q 'ENOLOCK' "$out"; then ran=$((ran - 1)); skipped_why="${skipped_why:+$skipped_why; }no package-lock.json for npm audit"; continue; fi
     parsed="$work/audit.parsed"; parse_audit "$out" > "$parsed"
     while IFS=$'\t' read -r sev pkg advisory; do
@@ -380,4 +388,7 @@ fi
 cat "$work/receipt"
 { cat "$work/receipt"; echo "SECSCAN_EXIT=$exit_code"; echo "SECSCAN_MODE=$mode"; echo "SECSCAN_AT=$(wf_now)"; } > "$receipt"
 cp "$receipt" "$sec_dir/last-$mode.receipt"
+# An audit that could not be read says nothing about the tree, so the next scan
+# must run instead of reusing it (a client's LVI-016).
+case "$audit_result" in *"no findings parsed"*) rm -f "$receipt" ;; esac
 exit "$exit_code"

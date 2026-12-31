@@ -94,6 +94,7 @@ RUNNER="$CACHE_DIR/run-layout.mjs"
 cat > "$RUNNER" <<'NODE'
 import { chromium } from 'playwright';
 import { runActions } from './actions.mjs';
+import { watchPage, wrongPage, landedOn } from './page-check.mjs';
 
 const [, , url, actionsJson, sizesArg, minTargetArg] = process.argv;
 const minTarget = Number(minTargetArg);
@@ -124,6 +125,8 @@ function audit(minTarget) {
     return false;
   };
   const visible = (el) => {
+    // Inside a closed <details>: laid out, never painted (a client's LVI-066).
+    if (el.checkVisibility && !el.checkVisibility()) return false;
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
     const r = el.getBoundingClientRect();
@@ -252,18 +255,24 @@ try {
   const sizes = sizesArg.split(',').filter(Boolean).map((s) => s.split('x').map(Number));
   browser = await chromium.launch();
   const problems = [];
+  let on = '';
   for (const [width, height] of sizes) {
     const page = await browser.newPage({ viewport: { width, height } });
+    const seen = watchPage(page);
     await page.goto(url, { waitUntil: 'load', timeout: 15000 });
+    seen.landed = page.url();
     await page.waitForTimeout(300);
     await runActions(page, actions);
+    const wrong = wrongPage(page, url, seen);
+    if (wrong) throw new Error(wrong);
+    on = landedOn(page, url);
     for (const p of await page.evaluate(audit, minTarget)) problems.push({ size: `${width}x${height}`, ...p });
     await page.close();
   }
   await browser.close();
   const label = sizes.map(([w, h]) => `${w}x${h}`).join(' ');
   if (problems.length === 0) {
-    console.log(`PASS layout ${label}: no overflow, targets >= ${minTarget}px, radios and checkboxes on their label's line, no text overflow`);
+    console.log(`PASS layout ${label}: no overflow, targets >= ${minTarget}px, radios and checkboxes on their label's line, no text overflow${on}`);
     process.exit(0);
   }
   const shown = problems.slice(0, 40);
@@ -271,7 +280,7 @@ try {
   if (problems.length > shown.length) console.log(`… and ${problems.length - shown.length} more`);
   const counts = {};
   for (const p of problems) counts[p.check] = (counts[p.check] || 0) + 1;
-  console.log(`FAIL layout ${label}: ${problems.length} problem(s) — ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+  console.log(`FAIL layout ${label}: ${problems.length} problem(s) — ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}${on}`);
   process.exit(1);
 } catch (err) {
   if (browser) { try { await browser.close(); } catch {} }

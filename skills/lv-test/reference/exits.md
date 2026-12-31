@@ -388,6 +388,7 @@ Steps below run from **project root** — use absolute path `cd /absolute/path/t
    ```bash
    ../../scripts/lv-exec.sh lv-docker-down.sh $PLAN_NAME
    ```
+   **Keep the worktree and the branch.** Only the all-pass exit removes them; the fix is built there (a client's LVI-008).
 
 Steps below run from **project root** — use absolute path `cd /absolute/path/to/project`:
 

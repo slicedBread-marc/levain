@@ -930,6 +930,12 @@ if [ "${#add_files[@]}" -gt 0 ]; then
   add_files=("${split_files[@]+"${split_files[@]}"}")
   for i in "${!add_files[@]}"; do
     f="${add_files[$i]}"
+    # The verify record a caller just wrote can be gone again: another process
+    # reset the shared checkout between the write and this commit, and the plan
+    # moved on without it, reported as committed (a client's LVI-060).
+    if [ -f "$f" ] && [ "${f##*/}" = findings.md ] && [ -z "$(git status --porcelain -- "$f" 2>/dev/null)" ]; then
+      echo "lv-registry-update: $f has no change to commit. If you just wrote to it, something reset the checkout: read it, write it again if it is missing, and commit it with lv-commit.sh" >&2
+    fi
     [ -e "$f" ] && continue
     if [ -n "${folded_tp:-}" ]; then
       case "$f" in "$folded_tp"|test-progress.md) continue ;; esac

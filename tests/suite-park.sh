@@ -103,7 +103,12 @@ for _ in $(seq 1 50); do ls "$ORCH"/logs/*-test.pid >/dev/null 2>&1 || break; sl
 echo "5. a park older than 3 hours is dropped"
 : > "$TEST_DIR/stuck.log"
 LV_WORKER_SESSION=sess-3 LV_ROLE=test LV_ARTIFACT=PLN-004-p "$S/lv-suite-wait.sh" "$TEST_DIR/stuck.log" --park >/dev/null 2>&1
-sed -i.bak "s/^PARK_AT=.*/PARK_AT=$(( $(date +%s) - 10801 ))/" "$pf"; rm -f "$pf.bak"
+old_park() { sed -i.bak "s/^PARK_AT=.*/PARK_AT=$(( $(date +%s) - 10801 ))/" "$pf"; rm -f "$pf.bak"; }
+old_park; echo "SUITE_QUEUED=behind another" > "$TEST_DIR/stuck.log.queued"
+"$S/lv-orchestrate.sh" --sweep >/dev/null 2>&1
+assert_eq "one still waiting for its slot is kept (a client's LVI-010)" "true" "$([ -f "$pf" ] && echo true || echo false)"
+assert_eq "…its clock starting again" "true" "$([ $(( $(date +%s) - $(sed -n 's/^PARK_AT=//p' "$pf") )) -lt 60 ] && echo true || echo false)"
+rm -f "$TEST_DIR/stuck.log.queued"; old_park
 : > "$TEST_DIR/claude.log"
 "$S/lv-orchestrate.sh" --sweep >/dev/null 2>&1; sleep 1
 assert_eq "the record is removed, freeing the item" "false" "$([ -f "$pf" ] && echo true || echo false)"
@@ -114,6 +119,26 @@ echo "6. a verdict already in is returned, not parked"
 out=$(LV_WORKER_SESSION=sess-4 LV_ROLE=test LV_ARTIFACT=PLN-004-p "$S/lv-suite-wait.sh" "$H" --park); rc=$?
 assert_eq "exit 0 on a pass" "0" "$rc"
 assert_has "…with the verdict" "SUITE_RESULT=pass" "$out"
+
+echo "7. a worker's exit drops its own claim, not one it handed over (a client's LVI-074)"
+rm -f "$pf"; for _ in $(seq 1 50); do ls "$ORCH"/logs/*-test.pid >/dev/null 2>&1 || break; sleep 0.2; done
+sleep 60 & other=$!
+cat > "$STUB_BIN/claude" <<STUB
+#!/usr/bin/env bash
+sleep 1   # lv-spawn.sh stamps the claim with this pid just after the launch
+f=\$(ls "$ORCH"/claims/*/.wf-claim | head -1)
+[ -f "$TEST_DIR/hand-over" ] && sed -i.bak "2s/.*/$other/" "\$f"
+sed -n 2p "\$f" > "$TEST_DIR/held-during"
+STUB
+for mode in keep hand-over; do
+  rm -f "$ORCH"/claims/*/.wf-claim* "$TEST_DIR/hand-over" "$TEST_DIR/held-during"; [ $mode = hand-over ] && : > "$TEST_DIR/hand-over"
+  "$S/lv-spawn.sh" test PLN-004-p >/dev/null 2>&1
+  for _ in $(seq 1 50); do [ -s "$TEST_DIR/held-during" ] && ! ls "$ORCH"/logs/*-test.pid >/dev/null 2>&1 && break; sleep 0.2; done; sleep 0.5
+  [ $mode = keep ] && want="" || want="$other"
+  assert_eq "$mode: the worker ran under a claim" true "$([ -s "$TEST_DIR/held-during" ] && echo true || echo false)"
+  assert_eq "$mode: what is left once it exits" "$want" "$(cat "$ORCH"/claims/*/.wf-claim 2>/dev/null | sed -n 2p)"
+done
+kill "$other" 2>/dev/null; wait "$other" 2>/dev/null
 
 echo ""
 echo "suite-park: $PASS passed, $FAIL failed"

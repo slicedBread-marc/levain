@@ -996,7 +996,8 @@ withdraw_moot_approvals() {
     gid=$(wf_gate_field "$gf" GATE_ID)
     [[ "$gid" =~ ^($LV_PLN_RE)-[0-9]+$ ]] || continue
     [ -n "$(wf_gate_field "$gf" GATE_PLAN_CONTEXT_AT_OPEN)" ] || continue
-    changed=$(wf_context_changed "$(wf_gate_field "$gf" GATE_PLAN_CONTEXT_AT_OPEN)" "$(wf_plan_context "$gid")")
+    changed=$(wf_gate_field "$gf" GATE_PLAN_CONTEXT_AT_OPEN)
+    changed=$(wf_context_changed "$changed" "$(wf_plan_context "$gid" "$changed")")
     [ -n "$changed" ] || continue
     case " $changed " in
       *" directives "*) ;;
@@ -1267,6 +1268,14 @@ parked_tick() {
     rc=0
     out=$(LV_SUITE_WAIT_NO_CAFFEINATE=1 "$SELF_DIR/lv-suite-wait.sh" "$handle" --timeout 0 2>&1) || rc=$?
     if [ "$rc" -eq 3 ]; then
+      # The limit is for a suite that hangs. One still waiting for its slot has
+      # not started, so its clock starts then: three suites behind each other
+      # in a queue were dropped as hung, and all three went on to run (a
+      # client's LVI-010, LVI-011, LVI-012).
+      if [ -f "$handle.queued" ]; then
+        $dry_run || { sed "s/^PARK_AT=.*/PARK_AT=$(date +%s)/" "$pf" > "$pf.tmp" && mv -f "$pf.tmp" "$pf"; }
+        age=0
+      fi
       if [ "$age" -ge "$maxs" ]; then
         if $dry_run; then echo "would drop the park of $art ($role): suite still running after ${age}s"; continue; fi
         "$SELF_DIR/lv-issue.sh" --source lv-orchestrate.sh \

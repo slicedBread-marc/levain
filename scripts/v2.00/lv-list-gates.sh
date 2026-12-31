@@ -144,7 +144,7 @@ question_fit() {
     fi
   fi
   if [ -n "$ctx" ] && [[ "$qid" =~ ^($LV_PLN_RE)- ]] \
-     && [ -n "$(wf_context_changed "$ctx" "$(wf_plan_context "$qid" 2>/dev/null)")" ]; then
+     && [ -n "$(wf_context_changed "$ctx" "$(wf_plan_context "$qid" "$ctx" 2>/dev/null)")" ]; then
     printf 'moved'; return 0
   fi
   printf 'current'

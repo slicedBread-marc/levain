@@ -672,7 +672,13 @@ nohup bash -c "
         '$event_fallback' lv-usage.sh \"\$sid\" '$ROOT' --id '$id' --role '$role' --model '$model' >/dev/null 2>&1 || true
       fi
     done
-    [ -n '$claimfile' ] && rm -f '$claimfile'
+    # Its own claim only. A spec worker that hands its bug to another one's plan
+    # gives that worker the claim; removing it here freed the bug, and a second
+    # worker was started on it (a client's LVI-074).
+    if [ -n '$claimfile' ]; then
+      held_by=\$(sed -n 2p '$claimfile' 2>/dev/null | tr -cd 0-9)
+      if [ -z \"\$held_by\" ] || [ \"\$held_by\" = \"\$\$\" ] || ! kill -0 \"\$held_by\" 2>/dev/null; then rm -f '$claimfile'; fi
+    fi
     # Before the exit event, so the refund is on the record above the rc that
     # explains it. The marker check below only proves \`bash -c\` began; a
     # session refused by the API dies after it and looks healthy from outside

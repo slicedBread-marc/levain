@@ -105,7 +105,7 @@ else
   [ -f "$rf" ] && ctx=$(wf_gate_field "$rf" GATE_PLAN_CONTEXT_AT_OPEN)
 fi
 if [ -n "$ctx" ]; then
-  moved=$(wf_context_changed "$ctx" "$(wf_plan_context "$id")")
+  moved=$(wf_context_changed "$ctx" "$(wf_plan_context "$id" "$ctx")")
   echo
   if [ -n "$moved" ]; then
     echo "MOVED since this plan's spec-approval was asked: $moved"

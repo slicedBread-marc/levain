@@ -145,6 +145,10 @@ wf_claim_held "$artifact" 2>/dev/null || exit 0
 # parked every plan that reached testing (WFI-073, WFI-075).
 wf_claim_mine "$LV_CLAIM_HELD_DIR" 2>/dev/null && exit 0
 
+# The escape review runs beside the bug's own fix by design and writes this one
+# file, which the fix never does (a client's LVI-006).
+[[ "$target" =~ (^|/)bugs/[^/]+/[^/]+/escape\.md$ ]] && exit 0
+
 holder=$(sed -n '2p' "$LV_CLAIM_HELD_DIR/.wf-claim" 2>/dev/null | tr -cd '0-9')
 age_min=$(( ${LV_CLAIM_AGE:-0} / 60 ))
 

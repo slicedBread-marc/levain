@@ -126,7 +126,8 @@ for line in t.splitlines():
         continue
     m = re.match(r"^\s*>\s*(\S+)\s+(\S+)\s+(\S+)\s+(\S+)", line)
     if m:
-        if m.group(3) != m.group(4): print("%s\t%s\t%s\t%s" % (m.group(1), m.group(3), m.group(4), tfm))
+        # "Not found at the sources" is no version (LVI-021, from a client).
+        if m.group(3) != m.group(4) and m.group(4)[0].isdigit(): print("%s\t%s\t%s\t%s" % (m.group(1), m.group(3), m.group(4), tfm))
         continue
     p = line.split("\t")
     if len(p) == 3 and p[1] != p[2]: print(line)

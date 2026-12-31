@@ -947,6 +947,11 @@ artifact_record() {   # → the tracked file a bug's or brief's answers go into
   return 0
 }
 
+# An agent relaying or giving the answer is not a person typing it, and a later
+# worker reads this line as a person's approval (the coordinator's LVI-110).
+answered_by="a human at an attended terminal"
+[ -z "${CLAUDECODE:-}" ] || answered_by="an agent in an attended session (the Resolution says on whose word)"
+
 transcribe_resolution() {
   local root plan_dir findings heading='## Decisions' commit_path
   root="$(wf_develop_root)"
@@ -970,7 +975,7 @@ transcribe_resolution() {
     if $withdraw; then
       printf '> **Withdrawn:** the question became moot and was not answered — nothing was approved. Re-spec against the reason above.\n'
     else
-      printf '> **Answered by:** %s\n' "${basis:-a human at an attended terminal}"
+      printf '> **Answered by:** %s\n' "${basis:-$answered_by}"
     fi
     printf '> **State at close:** %s\n' "${gate_state:-—}"
     [ -n "$hold_until" ] && printf '> **Held until:** %s — recorded in Deps, so the dispatcher holds this plan until then\n' "$hold_what"

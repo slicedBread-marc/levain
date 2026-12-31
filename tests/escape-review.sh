@@ -56,6 +56,14 @@ out=$("$S/lv-escape.sh" --candidates)
 assert_has "a bug regressing a plan is a candidate" "$B1" "$out"
 if printf '%s' "$out" | grep -x "$B3" >/dev/null; then bad "pre-existing is not"; else ok "pre-existing is not"; fi
 
+echo "1b. the review may write its file while the bug's fix holds the claim (a client's LVI-006)"
+sleep 60 & holder=$!
+"$S/lv-claim.sh" "$B1" --pid "$holder" >/dev/null 2>&1
+may() { printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$1" | "$S/lv-guard-write.sh" >/dev/null 2>&1; echo $?; }
+assert_eq "the bug itself is guarded" 2 "$(may "$(dir "$B1")/bug.md")"
+assert_eq "escape.md is not" 0 "$(may "$(dir "$B1")/escape.md")"
+"$S/lv-unclaim.sh" "$B1" >/dev/null 2>&1; kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+
 echo "2. --file"
 esc "$B1" verify
 out=$("$S/lv-escape.sh" --file "$B1"); rc=$?

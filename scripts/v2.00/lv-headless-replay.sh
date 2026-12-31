@@ -12,8 +12,8 @@
 # lv-test had already attempted two days earlier.
 #
 # The saved URLs carry the port of the run that wrote them; every
-# http://localhost:<port> and http://127.0.0.1:<port> in the arguments is
-# pointed at $FEATURE_PORT before the run. The account is the saved one.
+# http://localhost:<port> and http://127.0.0.1:<port> in the arguments, where
+# <port> is the app's own (never a sign-in server's), is pointed at $FEATURE_PORT before the run. The account is the saved one.
 # A screenshot replays as CAPTURED: Read it and record the verdict with
 # `lv-headless-run.sh <PLN-ID> <N> --judge PASS|FAIL`.
 #
@@ -69,8 +69,16 @@ for n in ${wanted[@]+"${wanted[@]}"}; do
   while IFS= read -r -d '' a; do args+=("$a"); done < <(node -e '
     const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
     for (const a of j.args || []) process.stdout.write(String(a) + "\0");' "$f" 2>/dev/null)
+  # Only the app's own port moves: a sign-in server on another local port is
+  # another app, and pointing it at this one broke every check that signs in
+  # (a client's LVI-067). The port is recorded as appPort; a file saved before
+  # that has the app's in its first URL, the page the check opens.
+  app_port=$(field "$f" appPort)
+  [ -n "$app_port" ] || app_port=$(printf '%s\n' ${args[@]+"${args[@]}"} \
+    | grep -oE 'https?://(localhost|127\.0\.0\.1):[0-9]+' | head -1 | sed 's/.*://')
   for i in "${!args[@]}"; do
-    args[$i]=$(printf '%s' "${args[$i]}" | sed -E "s#(https?://(localhost|127\.0\.0\.1)):[0-9]+#\1:$FEATURE_PORT#g")
+    [ -n "$app_port" ] || break
+    args[$i]=$(printf '%s' "${args[$i]}" | sed -E "s#(https?://(localhost|127\.0\.0\.1)):$app_port([^0-9]|\$)#\1:$FEATURE_PORT\3#g")
   done
   if [ "$runner" = mjs ]; then
     [ -f "$DIR/c$n.mjs" ] || { echo "REPLAY c$n ERROR c$n.mjs is missing beside c$n.json"; any_error=true; continue; }

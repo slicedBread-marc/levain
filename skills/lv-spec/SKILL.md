@@ -533,6 +533,8 @@ If the user picks a bug BUG-NNN:
    | Route redirect by auth state | "Unauthenticated /apps/lessons → /login" | Integration test asserting 302 + Location |
    | Dialog open / close / field presence | "Clicking CREATE USER opens dialog with Roles field visible" | E2E / component test |
    | Admin table filter / pagination / layout | "Filter by GameType shows only matching rows" | Service test + DOM/E2E assertion |
+   | A claim or field from an external identity provider that a page shows or a rule reads | "The account page shows the signed-in name and email" | Integration test driving the sign-in callback against an in-process issuer with a signed token, asserting each claim in the response (a client's LVI-022: a real sign-in was the only check, was deferred, and the email never arrived) |
+   | A step that deletes or replaces the only copy of data | "The original is deleted once its thinned copy checks out" | Test with one structural fault at a time in the source (a renamed, skipped or oversized element) that must leave the source in place, judged by evidence independent of the reader that made the replacement (a client's LVI-007) |
    | Element presence on direct URL vs client nav | "Footer shows build date on direct load AND after client-side nav" | Two E2E tests, one per entry mode |
 
    Only escape to Human Test Criteria when the check genuinely requires human judgment (subjective animation feel, visual polish, cross-device ergonomics).

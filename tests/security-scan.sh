@@ -73,6 +73,19 @@ assert_has "the tree sha is on the receipt" "SECSCAN_TREE=$(git rev-parse HEAD)"
 findings=$(printf '%s' "$out" | sed -n 's/^SECSCAN_FINDINGS=//p')
 assert_has "the finding names package and advisory" "OpenTelemetry.Api	GHSA-aaaa-bbbb-cccc" "$(cat "$findings")"
 
+echo "1b. an audit that fails without a word (a client's LVI-015)"
+printf '#!/bin/sh\necho x >> "%s"\n[ "$(wc -l < "%s")" -ge "${QUIET_UNTIL:-2}" ] || exit 1\necho "no vulnerable packages"\n' "$C/tries" "$C/tries" > "$C/bin/audit-quiet"
+chmod +x "$C/bin/audit-quiet"; cfg "$C/bin/audit-quiet"; : > "$C/tries"
+out=$(LV_SECSCAN_RETRY_SECS=0 "$SCAN" --tree 2>&1); rc=$?
+assert_eq "is run again, and its answer counts" "0 2" "$rc $(wc -l < "$C/tries" | tr -d ' ')"
+: > "$C/tries"
+out=$(LV_SECSCAN_REUSE=1 QUIET_UNTIL=99 LV_SECSCAN_RETRY_SECS=0 "$SCAN" --tree --no-reuse 2>&1); rc=$?
+assert_eq "three silent failures are still a red gate" "1 3" "$rc $(wc -l < "$C/tries" | tr -d ' ')"
+out=$(LV_SECSCAN_REUSE=1 "$SCAN" --tree 2>&1); rc=$?
+assert_eq "and the next scan runs, not reusing it" "0" "$rc"
+assert_not "…" "SECSCAN_REUSED" "$out"
+rm -f "$C/tries" "$C/bin/audit-quiet"; cfg "$C/bin/audit-stub"
+
 echo "2. allowlist"
 printf 'GHSA-aaaa-bbbb-cccc %s accepted until the upgrade lands\n' "$(day +30)" > .levain/security-allow.txt
 out=$("$SCAN" --tree 2>&1); assert_eq "a valid entry suppresses" "0" "$?"

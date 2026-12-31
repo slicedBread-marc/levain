@@ -127,6 +127,13 @@ has "names the unbuilt dependent and its open gate" "$q" "PLN-028 (draft, spec-a
 section "5. context"
 st=$(status_of PLN-028)
 assert_eq "fresh question: context not stale" "$(field "$st" GATE_PLAN_CONTEXT_STALE)" "false"
+# Deferring a criterion on the upstream is bookkeeping (a client's LVI-024).
+md26=$(ls plans/PLN-026-*/plan.md); cp "$md26" "$TEST_DIR/md26"
+printf '\n#### Manual\n- [x] (external) a real mail arrives — deferred as DC-001\n' >> "$md26"
+with=$(bash -c 'source "$1/lv-orch-lib.sh"; wf_plan_context PLN-028' x "$S")
+sed -i.bak 's/ — deferred as DC-001//; s/\[x\] (external)/[ ] (external)/' "$md26"; rm -f "$md26.bak"
+assert_eq "a deferral on the upstream is no change of context" "$with" "$(bash -c 'source "$1/lv-orch-lib.sh"; wf_plan_context PLN-028' x "$S")"
+cp "$TEST_DIR/md26" "$md26"
 # The operator answers PLN-026's spec-stuck: drop the allow-list.
 "$S/lv-gate-close.sh" PLN-026 "Remove the Folder allow-list" --only spec-stuck >/dev/null 2>&1
 st=$(status_of PLN-028)

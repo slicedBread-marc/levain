@@ -1376,6 +1376,21 @@ PLAN20
 eval "$("$SCRIPT_DIR/lv-review-status.sh" PLN-020 2>/dev/null)"
 assert_eq "a same-day review and amendment is neither, and says so" "unknown" "$REVIEW_STALE"
 
+# A date a finding or an amendment quotes is not its own (LVI-020, LVI-057).
+mkdir -p plans/PLN-021-quoted-dates
+cat > plans/PLN-021-quoted-dates/plan.md <<'PLAN21'
+## Review
+**2026-08-04 — Plan Review (round 1)**
+**Result:** Approved with notes
+| # | Finding |
+|-|-|
+| 1 | The fixture's test date 2027-01-02 is a Saturday |
+## Amendments
+A1 — 2026-08-03 — the deadline the page shows for a learner moves from 2026-12-20 to 2026-12-27
+PLAN21
+eval "$("$SCRIPT_DIR/lv-review-status.sh" PLN-021 2>/dev/null)"
+assert_eq "a date quoted in a finding or an amendment is not taken for its own" "2026-08-04 2026-08-03 false" "$REVIEW_DATE $AMENDMENT_DATE $REVIEW_STALE"
+
 assert_eq "lv-attend looks in both places before crying harness fault" "true" \
   "$(grep -q 'lv-review-status.sh' "$LIB_ROOT/skills/lv-attend/SKILL.md" && echo true || echo false)"
 assert_eq "and re-reviews a plan amended since its verdict" "true" \
@@ -3434,6 +3449,26 @@ cat > plans/PLN-911-not-reproducible/progress.md << 'PEOF'
 PEOF
 assert_eq "an answered human-test bounce with a live worktree goes to testing" "testing" \
   "$("$SCRIPT_DIR/lv-replan-target.sh" PLN-911)"
+# A security finding tracked as its own bug stays unticked (a client's LVI-059).
+mkdir -p bugs/open/BUG-911-elsewhere
+echo '- [ ] **Security**: no CSRF anywhere ← BROAD-SCOPE BUG-911' >> plans/PLN-911-not-reproducible/findings.md
+assert_eq "…a BROAD-SCOPE finding with its bug filed is not open work" "testing" \
+  "$("$SCRIPT_DIR/lv-replan-target.sh" PLN-911 2>/dev/null)"
+sed -i.bak 's/BUG-911/BUG-912/' plans/PLN-911-not-reproducible/findings.md; rm -f plans/PLN-911-not-reproducible/findings.md.bak
+assert_eq "…one whose bug was never filed is" "active" \
+  "$("$SCRIPT_DIR/lv-replan-target.sh" PLN-911 2>/dev/null)"
+sed -i.bak '/BROAD-SCOPE/d' plans/PLN-911-not-reproducible/findings.md; rm -f plans/PLN-911-not-reproducible/findings.md.bak
+rm -rf bugs/open/BUG-911-elsewhere
+# The tester removed the worktree of a built plan (a client's LVI-008).
+registry_add_row PLN-991 lost-worktree draft feature/PLN-991-lost-worktree
+git add -A >/dev/null 2>&1 && git commit -qm "add PLN-991" >/dev/null 2>&1
+git branch -q feature/PLN-991-lost-worktree
+assert_eq "a branch with nothing on it is still a build from scratch" "ready" "$("$SCRIPT_DIR/lv-replan-target.sh" PLN-991 2>/dev/null)"
+git branch -q -f feature/PLN-991-lost-worktree "$(git commit-tree -p HEAD -m built 'HEAD^{tree}')"
+assert_eq "a built branch whose worktree is gone goes to active, not ready" "active" "$("$SCRIPT_DIR/lv-replan-target.sh" PLN-991 2>/dev/null)"
+"$SCRIPT_DIR/lv-replan-target.sh" PLN-991 --apply >/dev/null 2>&1
+assert_eq "…and --apply puts the worktree back" "feature/PLN-991-lost-worktree" "$(git -C feature-branches/PLN-991-lost-worktree branch --show-current 2>/dev/null)"
+git worktree remove --force feature-branches/PLN-991-lost-worktree >/dev/null 2>&1
 
 # One outstanding finding and it is a fix cycle again.
 printf -- '- [ ] **Behavior**: the second one does reproduce\n' >> plans/PLN-911-not-reproducible/findings.md

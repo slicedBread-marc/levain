@@ -56,7 +56,7 @@ Read from [../SKILL.md](../SKILL.md) Testing step 3 (sign-in, container, devices
 
    **Never type step 3a's scope flags yourself.** The script appends them through `eval`, which keeps several flags several arguments. Wrapped in one pair of quotes they do not error — the runner takes the lot as a single unrecognised argument, ignores the filter, and runs the **whole suite** while reporting it as the scoped result. Measured on client-a's PLN-007: quoted, `total: 435`; the same flags unquoted, `total: 1`. Nothing in the output distinguishes them (WFI-080), and every "scoped" run was really a full-suite run hammering the rate limiter — a 429 cascade that two verify passes had blamed on daemon contention.
 
-   **So check the count, not just the exit code.** If `$E2E_SCOPE` named a handful of tests and the run reports hundreds, the filter did not apply: fix the command form and re-run before reading anything into the result.
+   **So check the count, not just the exit code.** If the plan's E2E Scope named a handful of tests and the run reports hundreds, the filter did not apply: fix the command form and re-run before reading anything into the result.
 
    **A runner that could not run is not a suite that failed.** Before you read a single number, decide which of the two you are looking at:
 
