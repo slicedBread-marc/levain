@@ -126,6 +126,69 @@ HTML
   out=$("$S/lv-a11y-check.sh" --refresh "file://$W"); rc=$?
   assert_has "--refresh rewrites the baseline from what is there now" "A11y baseline refreshed" "$out"
   assert_has "…so the page's violations are known" '"/page.html|label|#email"' "$(cat .levain/a11y-baseline.json)"
+
+  # Pages that were not served, and pages behind a sign-in (the coordinator's
+  # LVI-126, clients' LVI-081 and LVI-083), on a real server.
+  cat > "$TEST_DIR/srv.py" <<'PY'
+import http.server, sys
+from urllib.parse import urlsplit, quote
+OK = '<!doctype html><html lang="en"><head><title>P</title></head><body><main><h1>P</h1>%s</main></body></html>'
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, code, body="", ctype="text/html", **h):
+        b = body.encode(); self.send_response(code)
+        for k, v in h.items(): self.send_header(k.replace("_", "-"), v)
+        self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        u = urlsplit(self.path); signed = "in=1" in (self.headers.get("Cookie") or "")
+        if u.path == "/code": return self.send(200, OK % "") if u.query else self.send(404)
+        if u.path == "/health": return self.send(200, "Healthy", "text/plain")
+        if u.path == "/open": return self.send(200, OK % "")
+        if u.path == "/signin": return self.send(200, OK % '<a id="go" href="/enter">Enter</a>')
+        if u.path == "/enter": return self.send(302, Location="/open", Set_Cookie="in=1")
+        if u.path == "/account":
+            return self.send(200, OK % '<button id="bare"></button>') if signed else self.send(302, Location="/signin?returnUrl=" + quote(self.path, safe=""))
+        self.send(404)
+s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); print(s.server_port, flush=True); s.serve_forever()
+PY
+  python3 "$TEST_DIR/srv.py" > "$TEST_DIR/port" & srv=$!
+  trap 'kill "$srv" 2>/dev/null; cleanup' EXIT
+  for _ in $(seq 50); do [ -s "$TEST_DIR/port" ] && break; sleep 0.1; done
+  U="http://127.0.0.1:$(cat "$TEST_DIR/port")"
+  steps='[{"type":"goto","url":"'"$U"'/signin"},{"type":"click","selector":"#go"}]'
+  a11y() { "$S/lv-headless-a11y.sh" "$U$1" > "$TEST_DIR/r$2" 2>&1; echo "rc=$?" >> "$TEST_DIR/r$2"; }
+  a11y /code 1 & p1=$!; a11y "/code?x=1" 2 & p2=$!; a11y /health 3 & p3=$!; a11y /account 4 & p4=$!
+  wait "$p1" "$p2" "$p3" "$p4"
+  assert_has "an empty 404 is no result, with its status (LVI-126)" "ERROR the page answered 404" "$(cat "$TEST_DIR/r1")"
+  assert_has "…exit 2" "rc=2" "$(cat "$TEST_DIR/r1")"
+  assert_eq "the same page with its query passes" "[] rc=0" "$(paste -sd' ' - < "$TEST_DIR/r2")"
+  assert_has "an answer that is not HTML is no result" "not HTML" "$(cat "$TEST_DIR/r3")"
+  assert_has "a redirect to sign-in is no result" "sent the browser to sign in" "$(cat "$TEST_DIR/r4")"
+
+  cp plans/PLN-008-form/findings.md "$TEST_DIR/f0"
+  out=$("$S/lv-a11y-check.sh" PLN-008 "$U" /code /open 2>&1); rc=$?
+  assert_has "a path that answers 404 is reported as not checked" "/code@390x844(the page answered 404" "$out"
+  assert_eq "…and is no finding" "0|same" "$rc|$(cmp -s plans/PLN-008-form/findings.md "$TEST_DIR/f0" && echo same)"
+  assert_eq "…nor kept for --refresh" "" "$(grep -xF /code .claude/orchestrator/state/a11y-paths)"
+  mkdir -p plans/PLN-008-form/headless
+  printf '{"runner":"eval","args":["http://localhost:8108/code?x=1","true","[]"]}\n' > plans/PLN-008-form/headless/c1.json
+  out=$("$S/lv-a11y-check.sh" PLN-008 "$U" /code 2>&1); rc=$?
+  assert_has "a bare path is checked at the address its saved check used (LVI-083)" "/code is checked as /code?x=1" "$out"
+  assert_eq "…and passes" "0|A11Y=pass" "$rc|$(printf '%s\n' "$out" | tail -1)"
+  assert_has "without --sign-in a signed-in page is an error" "A11Y=error" "$("$S/lv-a11y-check.sh" PLN-008 "$U" /account 2>&1)"
+  out=$("$S/lv-a11y-check.sh" PLN-008 "$U" --sign-in "$steps" /account /open 2>&1); rc=$?
+  assert_eq "--sign-in checks the page behind it (LVI-081)" "1" "$rc"
+  assert_has "…against the page's own path" "/account button-name (critical) #bare ← PLAN-SCOPED" "$out"
+  assert_not "…and nothing is left unchecked" "not checked" "$out"
+  "$S/lv-a11y-check.sh" PLN-008 "$U" --sign-in nope /open >/dev/null 2>&1; assert_eq "--sign-in that is no array: exit 2" "2" "$?"
+
+  printf '{"/account|button-name|#bare": {"impact": "critical"}, "/code|html-has-lang|html": {"impact": "serious"}, "/health|document-title|html": {"impact": "serious"}, "__paths__": ["/account", "/code", "/health", "/open"]}\n' > .levain/a11y-baseline.json
+  : > .claude/orchestrator/state/a11y-paths
+  "$S/lv-a11y-check.sh" --refresh "$U" --no-commit >/dev/null 2>&1
+  bl=$(cat .levain/a11y-baseline.json)
+  assert_has "--refresh keeps what it knew of a page it could not open signed out" '"/account|button-name|#bare"' "$bl"
+  assert_not "…drops a page production does not have" '/code' "$bl"
+  assert_not "…and one that is not HTML" '/health' "$bl"
 fi
 
 echo ""

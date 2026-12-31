@@ -15,6 +15,13 @@
 # lv-a11y-check.sh can tell a layout's violation from the page's own (a
 # client's LVI-090).
 #
+# A page that was not served is no result (the coordinator's LVI-126): a status
+# of 400 or more, an answer that is not HTML, or a redirect to a sign-in page
+# that carries the asked-for path as its return address. axe reported a
+# missing title and lang on the browser's blank document for an empty 404, and
+# a finished plan went back to its builder with nothing to fix.
+# LV_A11Y_EXACT_PAGE=1 refuses any other redirect too.
+#
 # Exit 0 no violations · 1 violations (the JSON says which) · 2 no result:
 # stdout "ERROR <reason>" (no node, install failed, navigation or an action
 # failed) — never a pass.
@@ -56,8 +63,20 @@ try {
   seen.landed = page.url();
   await page.waitForTimeout(300);
   await runActions(page, JSON.parse(actionsJson || '[]'));
+  if (seen.status >= 400) throw new Error(`the page answered ${seen.status}, so there is nothing to audit: ${page.url()}`);
+  const asked = new URL(url), at = new URL(page.url());
+  if (at.host !== asked.host || at.pathname !== asked.pathname) {
+    // "/account" sent to "/signin?returnUrl=%2Faccount" is the sign-in page.
+    const back = [...at.searchParams.values()].some((v) => {
+      try { const u = new URL(v, asked); return u.host === asked.host && u.pathname === asked.pathname && /^(\/|https?:)/.test(v); } catch { return false; }
+    });
+    if (back) throw new Error(`the page sent the browser to sign in, so it was not audited: ${page.url()}`);
+    if (process.env.LV_A11Y_EXACT_PAGE === '1') throw new Error(`the page redirected to ${page.url()}`);
+  }
   const wrong = wrongPage(page, url, seen);
   if (wrong) throw new Error(wrong);
+  const type = await page.evaluate(() => document.contentType);
+  if (!/html/.test(type)) throw new Error(`the page answered ${type}, not HTML, so there is nothing to audit: ${page.url()}`);
   // Evaluated over the browser's own protocol, not added as a <script>: a page
   // whose Content-Security-Policy forbids inline script refused the tag, so an
   // app with a strict policy could never be checked at all (a client's

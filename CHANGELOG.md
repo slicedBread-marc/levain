@@ -6,6 +6,15 @@ commits.
 
 ## Unreleased
 
+## 16.124.0 — 2026-12-31
+
+- **Accessibility checks no longer judge a page that was not served.** A page that answers an error, is not HTML, or
+  sends the browser to sign in is listed as not checked, with the reason. It used to be reported for the blank
+  page's missing title, which sent finished plans back to the builder. The refresh after a deploy drops such
+  entries from the baseline, and keeps what it knew of pages it could not open (the coordinator's LVI-126).
+- **Pages are checked at the address the criteria used**, query string included (a client's LVI-083).
+- **Pages behind a sign-in can be checked:** `lv-a11y-check.sh --sign-in '<actions-json>'` (a client's LVI-081).
+
 ## 16.123.0 — 2026-12-31
 
 - **New skill: `/lv-prototype`.** For something that works but feels wrong. You and Claude change a throwaway local
