@@ -420,6 +420,24 @@ def head(words):
     return words[k:]
 
 
+# The two scripts that file a bug. Workers are told to run them as
+# eval "$(scripts/lv-exec.sh lv-bug-new.sh ...)", and running eval's string
+# again as a script never ended, so it fell back to matching anywhere: a
+# security bug that quoted a refused command was itself refused (a client's
+# LVI-082; the operator approved these two, 2026-12-30). They print the new
+# bug's id and folder, never the text they were given. Add no script here that
+# prints its arguments.
+BUG_FILERS = {"lv-bug-new.sh", "lv-dep-bug.sh"}
+
+
+def files_a_bug(w):
+    """True when w is one $(...), nothing around it, holding one filing and no substitution."""
+    if not w.startswith("$(") or close_paren(w, 1) != len(w) - 1:
+        return False
+    cmds, _, subs = lex(w[2:-1])
+    return len(cmds) == 1 and not subs and cmds[0][:1] == ["scripts/lv-exec.sh"] and cmds[0][1:2] != [] and cmds[0][1] in BUG_FILERS
+
+
 def commands(text, depth=0):
     """Each simple command in text, as its words from the command name on."""
     if depth > 4:
@@ -438,6 +456,9 @@ def commands(text, depth=0):
         # ssh runs its string arguments.
         if re.search(r"\s", h[0]):
             found += commands(h[0], depth + 1)
+        # The filing itself was checked above, as one of subs.
+        if name == "eval" and len(h) == 2 and files_a_bug(h[1]):
+            continue
         if name in STRING_RUNNERS:
             for w in h[1:]:
                 if re.search(r"\s", w):

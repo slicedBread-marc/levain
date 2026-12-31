@@ -6,6 +6,12 @@ commits.
 
 ## Unreleased
 
+## 16.120.1 — 2026-12-30
+
+- **An unattended worker can file a bug that quotes a forbidden command.** The permission guard refused the filing
+  itself when it was run the way the skills say to. Only the two bug-filing scripts are let through, and running
+  such a command is refused as before.
+
 ## 16.120.0 — 2026-12-30
 
 - **A lock can no longer be held by two programs at once.** When its owner had died, every program waiting for

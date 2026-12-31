@@ -326,5 +326,32 @@ else
 fi
 
 echo ""
+echo "── 1a''. a bug filing may quote a refused command, and only a filing (a client's LVI-082) ──"
+X='scripts/lv-exec.sh'; S='acmectl secrets unset K'
+bash_in() { python3 -c 'import json,sys; print(json.dumps({"command": sys.argv[1]}))' "$1"; }
+may()    { allows "$1" Bash "$(bash_in "$2")"; }
+maynot() { refuses "$1" provider-secrets Bash "$(bash_in "$2")"; }
+may "a filing through eval, as the skills write it" "cd . && git status
+eval \"\$($X lv-bug-new.sh \"security: t\" \\
+  --severity Low \\
+  --description \"the abandon '$S' step\")\"; echo \"BUG=\$BUG_ID\""
+may "a dependency's bug"               "eval \"\$($X lv-dep-bug.sh t --description \"the $S step\")\""
+may "a filing without eval"            "$X lv-bug-new.sh t --description \"the $S step\""
+maynot "the command itself"            "$S"
+maynot "in eval"                       "eval \"$S\""
+maynot "echoed into eval"              "eval \"\$(echo $S)\""
+maynot "echoed into eval, quoted"      "eval \"\$(echo '$S')\""
+maynot "chained inside the filing"     "eval \"\$($X lv-bug-new.sh t; $S)\""
+maynot "piped inside the filing"       "eval \"\$($X lv-bug-new.sh t | $S)\""
+maynot "substituted into the text"     "eval \"\$($X lv-bug-new.sh \"x \$($S)\")\""
+maynot "in backticks in the text"      "eval \"\$($X lv-bug-new.sh \"x \`$S\`\")\""
+maynot "after the filing"              "eval \"\$($X lv-bug-new.sh t)\"; $S"
+maynot "after it, inside the string"   "eval \"\$($X lv-bug-new.sh t); $S\""
+maynot "as a second word of eval"      "eval \"\$($X lv-bug-new.sh t)\" \"; $S\""
+maynot "another script's path"         "eval \"\$(/tmp/lv-exec.sh lv-bug-new.sh '$S')\""
+maynot "another harness script"        "eval \"\$($X lv-plan-info.sh '$S')\""
+maynot "the same, under bash -c"       "bash -c \"\$(echo $S)\""
+
+echo ""
 echo "Passed: $PASS   Failed: $FAIL"
 [ "$FAIL" -eq 0 ]
