@@ -850,14 +850,17 @@ render() {
     [ "$release_field" -lt 0 ] 2>/dev/null && release_field="-"
     local deploy_field="$deploy_pending"
     [ "$deploy_field" -lt 0 ] 2>/dev/null && deploy_field="-"
-    printf 'daemon=%s\tenabled=%s\tspawns=%s/%s\trunning=%s\tgates=%s\tgates_stuck=%s\tgates_blocked=%s\tdraft=%s\tready=%s\tactive=%s\tverify=%s\ttesting=%s\tcomplete=%s\trolled_back=%s\tabandoned=%s\tregistry=%s\tattn=%s\trelease_pending=%s\tdeploy_pending=%s\tbrainstorms=%s\tbrainstorms_drift=%s\taccept=%s\tclaims=%s\tsurge=%s\trunning_ids=%s\t%s\n' \
+    # Last, after the intake fields: when a paced push may go (LVI-128).
+    local push_wait
+    push_wait=$("$SELF_DIR/lv-push-pace.sh" --field 2>/dev/null || true)
+    printf 'daemon=%s\tenabled=%s\tspawns=%s/%s\trunning=%s\tgates=%s\tgates_stuck=%s\tgates_blocked=%s\tdraft=%s\tready=%s\tactive=%s\tverify=%s\ttesting=%s\tcomplete=%s\trolled_back=%s\tabandoned=%s\tregistry=%s\tattn=%s\trelease_pending=%s\tdeploy_pending=%s\tbrainstorms=%s\tbrainstorms_drift=%s\taccept=%s\tclaims=%s\tsurge=%s\trunning_ids=%s\t%s\tpush_wait=%s\n' \
       "$daemon_raw" "$enabled" "$budget_used" "$budget_max" \
       "$running_n" "$gates_n" "$gates_stuck" "$gates_blocked" \
       "$st_draft" "$st_ready" "$st_active" "$st_verify" "$st_testing" \
       "$st_complete" "$st_rolled_back" "$st_abandoned" \
       "$registry_field" "$attn" "$release_field" "$deploy_field" \
       "$brainstorms" "$brainstorms_drift" "$st_accept" "$claims" \
-      "$(wf_surge_until || printf -- '-')" "$running_ids" "$intake_fields"
+      "$(wf_surge_until || printf -- '-')" "$running_ids" "$intake_fields" "${push_wait:--}"
     return
   fi
 
@@ -1067,10 +1070,14 @@ render() {
       fi
     fi
     if [ "$deploy_pending" -ge 0 ] 2>/dev/null; then
+      # When a paced push may go (the coordinator's LVI-128). Asked at zero
+      # too: a promoted main that is not pushed yet counts no plan here.
+      local pace
+      pace=$("$SELF_DIR/lv-push-pace.sh" --status 2>/dev/null || true)
       if [ "$deploy_pending" -gt 0 ]; then
-        printf '  %s%-9s %s%s\n' "$YEL" "deploy" "$deploy_pending" "$R"
+        printf '  %s%-9s %s%s%s\n' "$YEL" "deploy" "$deploy_pending" "$R" "${pace:+  $DIM$pace$R}"
       else
-        printf '  %s%-9s %s%s\n' "$DIM" "deploy" "$deploy_pending" "$R"
+        printf '  %s%-9s %s%s%s\n' "$DIM" "deploy" "$deploy_pending" "$R" "${pace:+  $DIM$pace$R}"
       fi
     fi
     # Why plans went to a person, last 30 days (a client's LVI-058).

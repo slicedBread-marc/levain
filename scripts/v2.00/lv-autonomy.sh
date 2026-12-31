@@ -162,6 +162,13 @@ DEFAULT_UNATTENDED="release deploy"
 cfg_attended_for=$(wf_cfg_list orchestrator.autonomy.attended_for | tr '\n' ' ')
 cfg_max_unattended=$(wf_cfg orchestrator.autonomy.max_unattended_per_day 12)
 
+# A paced project (lv-push-pace.sh, the coordinator's LVI-128) spaces its pushes
+# with a gap, so the daily number is only there to stop a loop, and one that
+# fits releases and deploys is the wrong one for pushes. When set, it replaces
+# both ceilings above for production-push, and touches nothing else.
+cfg_push_gap=$(wf_cfg orchestrator.autonomy.push_gap_minutes "")
+cfg_max_push=$(wf_cfg orchestrator.autonomy.max_pushes_per_day "")
+
 # ── Pre-launch: production-push unattended until the project goes live (LVI-036) ──
 #
 # The one place projectProfile is read as a switch. A project declared
@@ -248,6 +255,12 @@ for a in $cfg_attended_for; do
     || note "attended_for lists '$a' — only '$DEFAULT_UNATTENDED' (and production-push while pre-launch) run unattended by default, so it changes nothing"
 done
 
+for d in "$cfg_push_gap:push_gap_minutes" "$cfg_max_push:max_pushes_per_day"; do
+  case "${d%:*}" in
+    *[!0-9]*) note "${d##*:} is '${d%:*}' — it must be a whole number" ;;
+  esac
+done
+
 if [ -n "$cfg_live_from" ] && ! printf '%s' "$cfg_live_from" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' >/dev/null; then
   note "projectProfile.live_from is '$cfg_live_from' — it must be YYYY-MM-DD, or absent while there are no users"
 fi
@@ -288,6 +301,12 @@ if [ "$mode" = "show" ]; then
     else
       echo "pre-launch:     production-push taken back under attended_for"
     fi
+  fi
+  if [ "${cfg_push_gap:-0}" != 0 ]; then
+    echo "push gap:       ${cfg_push_gap}m between production pushes (lv-push-pace.sh)"
+  fi
+  if [ -n "$cfg_max_push" ]; then
+    echo "push ceiling:   $cfg_max_push production-push/day, in place of the ceilings for the other actions"
   fi
   echo "never grantable: $NEVER"
   if [ -n "$problems" ]; then
@@ -417,6 +436,9 @@ fi
 # The count matches on the message this script itself writes below, anchored at
 # position 1 so `release` never matches a `production-push` line. Historical
 # lines carry the same wording, so an existing log counts correctly.
+if [ "$action" = production-push ] && [ -n "$cfg_max_push" ]; then
+  cfg_max="$cfg_max_push"; cfg_max_unattended="$cfg_max_push"
+fi
 log="$(wf_orch_dir)/events.log"
 used=0
 if [ -f "$log" ]; then

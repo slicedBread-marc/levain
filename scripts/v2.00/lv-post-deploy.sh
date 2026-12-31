@@ -172,6 +172,11 @@ if [ "$verdict" = red ]; then
   } > "$ctx"
   wf_event deploy-health "${plans%% *}" "red after push of ${sha:0:12}: CI $ci; health $health; smoke $smoke" 2>/dev/null || true
   gate_on="${plans%% *}"
+  # A paced project's next push waits on this gate (lv-push-pace.sh), so a
+  # batch that names no plan still needs one to hold.
+  if [ -z "$gate_on" ]; then
+    case "$(wf_cfg orchestrator.autonomy.push_gap_minutes 0)" in ''|0|*[!0-9]*) ;; *) gate_on=DEPLOY ;; esac
+  fi
   if [ -n "$gate_on" ]; then
     if "$SELF_DIR/lv-gate-open.sh" "$gate_on" deploy-health \
          "Production is not healthy after the push of ${sha:0:12} (CI: $ci; health: $health; smoke: $smoke). Batch: $plans. Roll back, fix forward, or accept? Each plan's Rollback section is in the context file." \

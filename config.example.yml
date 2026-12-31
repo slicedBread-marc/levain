@@ -87,7 +87,7 @@ suiteReuse: deploy
 # batchWindowMinutes, or batchMax are waiting, whichever comes first, so plans
 # finishing close together ship in one release and pay for one full suite. A
 # fix for a High or Critical bug goes at once, and so does an explicit
-# /lv-release or `lv-orchestrate.sh RELEASE`. 0 turns batching off.
+# /lv-release. 0 turns batching off.
 #
 #   release:
 #     batchWindowMinutes: 120
@@ -1079,6 +1079,15 @@ orchestrator:
   # Hard ceiling on worker launches per hour, across all roles. The backstop
   # for a runaway pipeline.
   max_spawns_per_hour: 20
+
+  # Room between production pushes (lv-push-pace.sh, docs/autonomy.md). The
+  # daemon holds the next deploy until the gap has passed, without a gate, and
+  # what finishes meanwhile ships with it. Unset or 0: no pacing.
+  # max_pushes_per_day is production-push's own daily ceiling.
+  #
+  #   autonomy:
+  #     push_gap_minutes: 120
+  #     max_pushes_per_day: 8
 
   # Stand-down threshold for launches that die BEFORE their worker starts.
   # This counts the daemon, not the plan: when the launch itself fails, the

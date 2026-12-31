@@ -137,6 +137,9 @@ A lead of harness bookkeeping only — `plans/`, `bugs/`, `WORKFLOW.md`, `WORKFL
 waits and rides along with the next batch that ships code (a client's LVI-061, LVI-067), or until
 an operator runs `/lv-deploy --push`.
 
+With `orchestrator.autonomy.push_gap_minutes` set, the daemon also waits for the gap since the last
+push (`lv-push-pace.sh`; see [`autonomy.md`](autonomy.md)).
+
 Artifact id `DEPLOY`, capped at 1 in flight, same shape as `lv-list-release.sh` above. This
 signal is only safe because `/lv-release` pushes `release` *after* its local E2E run passes, not
 before — so "release is ahead of main" means "these commits passed E2E," for both attended and

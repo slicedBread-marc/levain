@@ -6,6 +6,14 @@ commits.
 
 ## Unreleased
 
+## 16.122.0 — 2026-12-31
+
+- **Production pushes can be spaced out instead of counted.** With `orchestrator.autonomy.push_gap_minutes` set,
+  the daemon waits that long between two pushes, asks nobody, and ships whatever finished meanwhile in the same
+  push. It starts no deploy after one that left production unhealthy until a person has answered. `/lv-tray` and the
+  rack show the time a waiting push may go. `max_pushes_per_day` gives pushes a daily ceiling of their own (the
+  coordinator's LVI-128).
+
 ## 16.121.0 — 2026-12-30
 
 - **Locks hold on Ubuntu 26.04.** Its new `mkdir` can tell two programs they both made the same folder, and every

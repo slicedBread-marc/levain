@@ -687,6 +687,16 @@ fetch_one() {
     "$running_ids" "$intake" "$intake_group" "$svc" "$line" "$dormant"
 }
 
+# push_wait_of <index> — when that project's paced push may go (14:29), `held`
+# after a failed deploy, or nothing. From the tray line; an older client sends
+# no such key.
+push_wait_of() {
+  local t="${f_tray[$1]:-}"
+  case "$t" in *push_wait=*) ;; *) return 0 ;; esac
+  t="${t##*push_wait=}"; t="${t%%$'\t'*}"
+  [ "$t" = "-" ] || printf '%s' "$t"
+}
+
 # apply_record <record> <append|index> — write a fetch_one record into the
 # f_* arrays, either appended (initial collect) or at one index (refresh
 # after a menu action). Keeps the two call sites from drifting apart.
@@ -2213,6 +2223,16 @@ render_text() {
   for ((i = win_start; i < win_end; i++)); do
     local dv="${f_deploy[$i]}"
     local dsel=""; sel_cell "deploy" "$i" && dsel="$REV"
+    # A paced push waiting its turn (LVI-128) says when it may go, dim: it
+    # needs nobody. `held` does, so it stays yellow.
+    local pw; pw=$(push_wait_of "$i")
+    if [ "${statuses[$i]}" = "ok" ] && [ "$dv" != "-" ] && [ -n "$pw" ]; then
+      local ptxt="$pw" pcol="$YEL"
+      [ "$pw" = held ] || { ptxt="@$pw"; pcol="$DIM"; }
+      [ "$dv" = 0 ] || ptxt="$dv $ptxt"
+      cell "$cw" "$ptxt" "${pcol}${dsel}"
+      continue
+    fi
     if [ "${statuses[$i]}" != "ok" ] || [ "$dv" = "-" ]; then
       cell "$cw" "-" "${DIM}${dsel}"
     elif [ "$dv" -gt 0 ] 2>/dev/null; then
@@ -3455,7 +3475,12 @@ drill_rows_lines() {
       complete) val="${f_complete[$i]}" ;;
       abandoned) val="${f_abandoned[$i]}" ;;
       release)  val="${f_release[$i]}" ;;
-      deploy)   val="${f_deploy[$i]}" ;;
+      deploy)   val="${f_deploy[$i]}"
+                case "$(push_wait_of "$i")" in
+                  "")   ;;
+                  held) val="$val (held: deploy-health is open)" ;;
+                  *)    val="$val (next push at $(push_wait_of "$i") or later)" ;;
+                esac ;;
       registry) val="${f_registry[$i]}" ;;
       *)        val="" ;;
     esac

@@ -663,7 +663,7 @@ dispatch() {
           # The reason text is what skip_note latches on, so this stays silent
           # while the situation holds and speaks again the moment it changes —
           # a grant written, an approval answered, an expiry passed, a ceiling
-          # rolling over at UTC midnight.
+          # rolling over at local midnight.
           skip_note "$role" "$id" "not authorized unattended — $awhy" autonomy
           return 1
         fi
@@ -910,7 +910,7 @@ candidates_implement() {
 # A release waits for its batch (a client's LVI-074): one plan each, a client
 # promoted ~6 times in 36 hours, and every promotion paid for the release,
 # deploy and post-merge suites. lv-release-batch.sh decides when; an explicit
-# /lv-release or `lv-orchestrate.sh RELEASE` never comes through here.
+# /lv-release never comes through here.
 candidates_release() {
   local out why peek=""
   out=$("$SELF_DIR/lv-list-release.sh" 2>/dev/null) || true
@@ -930,8 +930,24 @@ candidates_release() {
   return 0
 }
 
+# A production push waits its turn (the coordinator's LVI-128): with
+# push_gap_minutes set, lv-push-pace.sh holds the whole deploy until the gap
+# since the last push has passed, so nothing parks a gate and what finishes
+# meanwhile joins the same push. An explicit /lv-deploy
+# never comes through here.
 candidates_deploy() {
-  "$SELF_DIR/lv-list-deploy.sh" 2>/dev/null || true
+  local out why
+  out=$("$SELF_DIR/lv-list-deploy.sh" 2>/dev/null) || true
+  [ -n "$out" ] || return 0
+  if why=$("$SELF_DIR/lv-push-pace.sh" --due 2>/dev/null); then
+    case "$(wf_read1 "$ORCH/skips/deploy.DEPLOY" 2>/dev/null)" in
+      "waiting its turn"*) skip_clear deploy DEPLOY ;;
+    esac
+    printf '%s\n' "$out"
+  else
+    skip_note deploy DEPLOY "waiting its turn: ${why:-lv-push-pace.sh gave no reason}" pace
+  fi
+  return 0
 }
 
 # The whole-project security audit (a client's LVI-080): a daemon role, one
@@ -1034,7 +1050,7 @@ withdraw_moot_approvals() {
 #
 # /lv-deploy step 14 parks `production-push` when lv-autonomy.sh refuses the
 # push. The refusal can lift underneath the open gate — a grant written, the
-# daily ceiling rolled over at UTC midnight, or LVI-036 making a pre-launch
+# daily ceiling rolled over at local midnight, or LVI-036 making a pre-launch
 # push unattended by default — and the gate does not notice: dispatch() skips
 # DEPLOY while any gate is open, so the very run that would now push is never
 # started. Three clients on 14.43.0 sat with such gates after LVI-036

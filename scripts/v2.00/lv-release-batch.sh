@@ -28,7 +28,7 @@
 #   - batchWindowMinutes: 0 (batching off)
 #   - a waiting plan that fixes a High or Critical bug
 #   - an unfinished release: local release ahead of origin/release
-# An explicit /lv-release or `lv-orchestrate.sh RELEASE` never asks this
+# An explicit /lv-release never asks this
 # script, so it is never held. Every tier batches; a governed project keeps its
 # deploy gate, which is downstream of this.
 #

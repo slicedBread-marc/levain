@@ -67,7 +67,7 @@ orchestrator:
   the push needs a grant, the express lane, or a person, as below. `production-push` under
   `attended_for` opts out. See `docs/project-profile.md` → Going live.
 - `max_unattended_per_day` bounds the default the way `max_per_day` bounds a grant: a role
-  dispatching in a loop is still stopped, per action, per UTC day.
+  dispatching in a loop is still stopped, per action, per local day.
 - A standing grant still works as before for anything listed under `attended_for`, and is
   still the only *standing* route to `production-push`. Without one, an unattended deploy
   that finishes the promotion opens a `production-push` gate naming `main`'s tip; approving
@@ -162,6 +162,32 @@ measuring the wrong thing.
 
 Per action, the runaway case the ceiling exists for is still caught: a role dispatching in a
 loop burns only its own budget, and burning it no longer disarms the other two.
+
+### Pacing production pushes
+
+A ceiling answers "how many", and a project that ships all day wants "how far apart": four
+pushes in a morning spent the grant, and the fifth parked a gate until midnight (the
+coordinator's LVI-128).
+
+```yaml
+orchestrator:
+  autonomy:
+    push_gap_minutes: 120     # at least this long between two pushes; unset or 0 = no pacing
+    max_pushes_per_day: 8     # optional: production-push's own ceiling, only to stop a loop
+```
+
+- The daemon holds the **whole deploy** until the gap has passed (`lv-push-pace.sh`). It starts
+  no worker and parks no gate, and whatever reaches `release` meanwhile goes in the same push.
+- The gap counts from the last push of `main` from this clone, whoever made it, and survives a
+  daemon restart.
+- After a push that left production unhealthy, nothing more is deployed while its
+  `deploy-health` gate is open, however long ago the push was.
+- `/lv-deploy` and an approved `DEPLOY` gate go at once, ahead of
+  the gap.
+- `/lv-tray` and the rack's `deploy` row show the time a waiting push may go (`1 @14:29`), or
+  `held` after a failed deploy.
+- `max_pushes_per_day` replaces `max_per_day` and `max_unattended_per_day` for
+  `production-push` only. The gap authorizes nothing: without a grant the push still asks.
 
 Audit it before trusting it:
 
