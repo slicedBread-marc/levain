@@ -51,9 +51,11 @@ between "and its memory" "$(f SUITE_MEM_PEAK)" 150 400
 eq "one line of history" 1 "$(wc -l < "$U" | tr -d ' ')"
 has "for this project, stage and scope" "$(cat "$U")" $'\tfixture\tverify-PLN-1\tfull\tpass\t'
 out=$("$SD/lv-suite-run.sh" --label verify-PLN-1 --reuse 2>&1)
-eq "a reused verdict adds none" 1 "$(wc -l < "$U" | tr -d ' ')"
-# It ran again: show what the two keys were made of.
-grep -q 'reused' <<< "$out" || { tail -5 <<< "$out"; grep -HE '^SUITE_(KEY|TOOLCHAIN|TREE|CLEAN)' .claude/orchestrator/logs/*.meta; }
+# It ran again on GitHub's Macs, which show only this line of a failure, so it
+# names the parts of the two keys that differ and whether each tree was clean.
+n=$(wc -l < "$U" | tr -d ' '); why=""
+[ "$n" = 1 ] || why=" lines; $(cat .claude/orchestrator/logs/*.meta | grep -E '^SUITE_(KEY|TOOLCHAIN|TREE|CLEAN|RESULT)' | sort | uniq -u | tr '\n' ' ')$(cat .claude/orchestrator/logs/*.meta | grep '^SUITE_CLEAN' | tr '\n' ' ')$(git status --porcelain | tr '\n' ' ')"
+eq "a reused verdict adds none" 1 "$n$why"
 
 section "waiting is not running"
 mkdir -p "$XDG_CACHE_HOME/levain/suite-slots/slot-0"; sleep 4 & h=$!
